@@ -73,7 +73,9 @@ class RemoteDialogA50Test {
         assertEquals(fontScale, configuration.fontScale, 0f)
 
         compose.onNodeWithText(context.getString(R.string.connection_message)).assertIsDisplayed()
-        compose.waitUntil(FIELDS_TIMEOUT) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size == 2 }
+        compose.waitUntil(FIELDS_TIMEOUT) {
+            compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes(atLeastOneRootRequired = false).size == 2
+        }
         val heights = compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.size.height }
         val minHeight = MIN_FIELD_HEIGHT_DP * configuration.densityDpi / 160
         assertEquals(2, heights.size)

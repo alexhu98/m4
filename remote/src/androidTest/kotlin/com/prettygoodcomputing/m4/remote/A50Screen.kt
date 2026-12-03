@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4.remote
 
 import android.content.res.Resources
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assume.assumeFalse
 import org.junit.AssumptionViolatedException
 import org.junit.rules.ExternalResource
 
@@ -16,7 +17,8 @@ class A50Screen : ExternalResource() {
     private var savedFontScale: String? = null
     private var ownDensityDpi = 0
     private var ownFontScale = 0f
-    private var ownLongerSideDp = 0
+    private var ownScreenDp = emptyList<Int>()
+    private var watchScreenDp = false
 
     override fun before() {
         size = shown(DeviceShell.run("wm size"), "Override")
@@ -24,18 +26,22 @@ class A50Screen : ExternalResource() {
         savedFontScale = DeviceShell.run("settings get system font_scale").trim().takeUnless { it == "null" || it.isEmpty() }
         ownDensityDpi = Resources.getSystem().displayMetrics.densityDpi
         ownFontScale = Resources.getSystem().configuration.fontScale
-        ownLongerSideDp = longerSideDp()
+        ownScreenDp = screenDp()
         try {
             val ownSize = DeviceShell.run("wm size").let { shown(it, "Override") ?: shown(it, "Physical") }
             DeviceShell.run("wm size ${WIDTH}x$HEIGHT")
             val taken = DeviceShell.run("wm size").let { shown(it, "Override") ?: shown(it, "Physical") }
-            if (taken != "${WIDTH}x$HEIGHT") {
-                throw AssumptionViolatedException("the device took a screen of $taken, not the A50's ${WIDTH}x$HEIGHT")
+            val tooSmall = tooSmall(taken)
+            check(tooSmall || taken == "${WIDTH}x$HEIGHT") { "the device took a screen of $taken, not the A50's ${WIDTH}x$HEIGHT" }
+            watchScreenDp = taken != ownSize
+            if (watchScreenDp) {
+                DeviceShell.waitFor("a screen of $taken") { screenDp() != ownScreenDp }
             }
+            assumeFalse("the device took a screen of $taken, too small for the A50's ${WIDTH}x$HEIGHT", tooSmall)
             DeviceShell.run("wm density $DENSITY")
             DeviceShell.waitFor("the A50's density") { Resources.getSystem().displayMetrics.densityDpi == DENSITY }
-            if (ownSize != taken || ownDensityDpi != DENSITY) {
-                DeviceShell.waitFor("the A50's screen size") { longerSideDp() != ownLongerSideDp }
+            if (ownDensityDpi != DENSITY) {
+                watchScreenDp = false
             }
         }
         catch (e: Throwable) {
@@ -43,6 +49,10 @@ class A50Screen : ExternalResource() {
                 after()
             }
             catch (restore: Throwable) {
+                if (e is AssumptionViolatedException) {
+                    restore.addSuppressed(e)
+                    throw restore
+                }
                 e.addSuppressed(restore)
             }
             throw e
@@ -58,17 +68,22 @@ class A50Screen : ExternalResource() {
         DeviceShell.run(size?.let { "wm size $it" } ?: "wm size reset")
         DeviceShell.run(density?.let { "wm density $it" } ?: "wm density reset")
         DeviceShell.run(savedFontScale?.let { "settings put system font_scale $it" } ?: "settings delete system font_scale")
-        DeviceShell.waitFor("the device's own density and font scale") {
+        DeviceShell.waitFor("the device's own screen, density and font scale") {
             Resources.getSystem().displayMetrics.densityDpi == ownDensityDpi &&
                 Resources.getSystem().configuration.fontScale == ownFontScale &&
-                longerSideDp() == ownLongerSideDp
+                (!watchScreenDp || screenDp() == ownScreenDp)
         }
     }
 
-    private fun longerSideDp() =
+    private fun screenDp() =
         InstrumentationRegistry.getInstrumentation().targetContext.applicationContext.resources.configuration.let {
-            maxOf(it.screenWidthDp, it.screenHeightDp)
+            listOf(it.screenWidthDp, it.screenHeightDp).sorted()
         }
+
+    private fun tooSmall(size: String?): Boolean {
+        val sides = size?.split("x")?.mapNotNull { it.toIntOrNull() } ?: return false
+        return sides.size == 2 && (sides[0] < WIDTH || sides[1] < HEIGHT)
+    }
 
     private fun shown(output: String, label: String) =
         output.lines().firstOrNull { it.startsWith(label) }?.substringAfter(":")?.trim()
