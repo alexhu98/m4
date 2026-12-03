@@ -40,7 +40,10 @@ Repeat for each remaining step:
    - `STOP-5H`, `STOP-WEEKLY` or `UNKNOWN`: don't start the step. Go to section 5.
 2. Launch one `general-purpose` subagent for the step, named `p<n>-step<k>`, with the brief below. It runs in the background; wait for its report. The main session never edits code itself, so its context stays small across the phase.
 3. Start the check-in timer in the background (`run_in_background`): `python3 .claude/skills/m4-phase/watchdog.py <step name>`. It watches the step's transcript and its review's, and exits STALLED when neither has been written for 15 minutes, TIMEOUT after 4 hours, and GONE when no subagent has that name.
+   - Pass `--since <the step's start, epoch seconds>` every time, so TIMEOUT counts from the step's start and not from the latest restart.
    - STALLED: read the end of the step's transcript (a few lines only), then message the step (SendMessage to its name) with what it is waiting for, for example the review's result file. Start the timer again. A second STALLED for the same step with nothing new on disk is a showstopper.
+   - TIMEOUT: the step has run 4 hours. Showstopper.
+   - GONE: check the name and whether the step has already reported. Restart with the right name, or carry on if it reported.
    - A step's `/code-review` runs in the background, and its finish notice reaches the main session, not the step. Forward it to the step right away, without waiting for the timer.
    - When the step reports, stop its timer (TaskStop).
 4. Read the step's report.

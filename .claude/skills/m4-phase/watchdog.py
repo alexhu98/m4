@@ -46,10 +46,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument("name", help="the step subagent's name, e.g. p1-step5")
 parser.add_argument("--idle", type=float, default=15, help="minutes without a write that count as stalled")
 parser.add_argument("--max", type=float, default=240, help="minutes after which the watchdog gives up")
+parser.add_argument("--since", type=float, help="epoch seconds the step started; TIMEOUT counts from here")
 parser.add_argument("--check", action="store_true", help="print the state once and exit")
 args = parser.parse_args()
 
 started = time.time()
+step_start = args.since or started
 while True:
     agent_id, folder = find_step(args.name)
     if agent_id is None:
@@ -59,6 +61,12 @@ while True:
         time.sleep(15)
         continue
     files = transcripts(agent_id, folder)
+    if not files:
+        if args.check:
+            print(f"{args.name}: no transcript written yet")
+            sys.exit(0)
+        time.sleep(15)
+        continue
     written, newest = last_write(files)
     idle = (time.time() - written) / 60
     state = f"{args.name}: last write {time.strftime('%H:%M:%S', time.localtime(written))} ({idle:.1f} min ago) in {os.path.basename(newest)}; {len(files)} transcript(s) watched"
@@ -68,7 +76,7 @@ while True:
     if idle >= args.idle:
         print(f"STALLED: {state}")
         sys.exit(1)
-    if (time.time() - started) / 60 >= args.max:
+    if (time.time() - step_start) / 60 >= args.max:
         print(f"TIMEOUT: {state}")
         sys.exit(3)
     time.sleep(30)
