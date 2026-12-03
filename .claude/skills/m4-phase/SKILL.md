@@ -5,52 +5,62 @@ description: How M4 rewrite phases run. Questions are asked once at phase start 
 
 # Running an M4 phase
 
-Agreed with the user on 2026-12-02. It replaces the per-step "plan, then wait for approval" stop. Approval now happens once per phase start or resume.
+Agreed with the user on 2026-12-02. It replaces the per-step "plan, then wait for approval" stop. Approval now happens once per phase start or resume. Context rules added 2026-12-03.
 
 ## Files
 
 - `docs/PHASE<n>-PLAN.md`: the phase's steps and Progress.
 - `docs/PHASE<n>-DECISIONS.md`: judgement calls and parked items.
+- `docs/PHASE<n>-START.md`: the phase-start plan and questions, written by the start subagent.
 - `docs/HANDOFF-*.md`: hands work over to a fresh session.
 
-All three are kept out of git through `.git/info/exclude`, because the repo is public. Add each new file there before writing it.
+All of them are kept out of git through `.git/info/exclude`, because the repo is public. Add each new file there before writing it.
+
+State lives on disk. The plan's Progress and the decisions file are the only record of the run. After a context compaction, re-read Progress and `git log origin/main --oneline -10` and carry on from them, not from the summary. Before launching the next step, run `python3 .claude/skills/m4-phase/watchdog.py <its name> --check`: if a subagent of that name wrote in the last 15 minutes, it is still running, so start its timer again (`--since` is `date -d <the timestamp on its transcript's first line> +%s`) and wait for its report instead of launching it again. Nothing stops for context size.
 
 ## 1. Phase start or resume (main session, the user is available)
 
 This applies to a new phase, a user resume after a manual stop, and a resume after a showstopper or usage stop.
 
-1. Read the phase plan, its Progress, the decisions file and the handoff. Then read every K4 source the remaining steps port.
-2. Send one message containing:
-   - a short plan for every remaining step (files, approach, risks);
-   - every question the remaining steps will raise, as numbered decisions with lettered options, the recommended option first as A;
-   - as the last numbered decision, always: "Start <phase/step>?" with "A. Start now" and "B. Not yet".
-3. Don't ask what can be found out, or details the user never sees (see the decide-invisible-details note). Decide those and list them in the plan.
-4. Read the user's answers:
+1. The main session doesn't read K4 sources or the full plan, and reads the decisions file only at a stop (section 5) or phase end (section 6). Reading K4 code in the main session cost about 80k tokens in Phase 1. On a resume after a stop, first append the user's answers to the stop's questions to the decisions file, as in step 3. Add `docs/PHASE<n>-START.md` to `.git/info/exclude`, then launch one `general-purpose` subagent named `p<n>-start`. Its brief says, in full:
+   - you are `p<n>-start`: do the reading and writing below yourself. Don't launch subagents or ask the user, even where the handoff or the m4-phase skill's section 1 says to;
+   - read the phase plan, its Progress, the decisions file and the handoff, then every K4 source the remaining steps port;
+   - for a new phase with no `docs/PHASE<n>-PLAN.md` yet: add it and `docs/PHASE<n>-DECISIONS.md` to `.git/info/exclude`, then write the plan in `docs/PHASE1-PLAN.md`'s shape with an empty Progress section, and the decisions file in the m4-phase skill's section 3 format, as the handoff describes;
+   - write to `docs/PHASE<n>-START.md` a short plan for every remaining step (files, approach, risks), and every question the remaining steps will raise, as numbered decisions with lettered options, the recommended option first as A;
+   - make the last numbered decision always "Start <phase/step>?" with "A. Start now" and "B. Not yet";
+   - keep one area per step: split a step in two when it would change both a screen and the lifecycle, or more than about 8 files. Phase 1 steps 5 and 6 peaked at 631k and 517k tokens. Write a split into the plan's order of steps in place and renumber the later steps, so step names, briefs and Progress follow it;
+   - don't ask what can be found out, or details the user never sees (see the decide-invisible-details note). Decide those and list them in the plan;
+   - return at most 40 lines.
+2. Check that `docs/PHASE<n>-START.md` was written after the launch (`ls -l --time-style=+%H:%M docs/PHASE<n>-START.md`). If it wasn't, the start failed: tell the user instead of sending an older plan. Otherwise read only that file, and send its plan and questions in one message.
+3. Read the user's answers:
    - a bare number means A;
-   - a decision the user leaves out, or answers with a question, stays open. Answer it and ask again, with the Start decision last again;
+   - a decision the user leaves out, or answers with a question, stays open. Answer it from `docs/PHASE<n>-START.md`, or ask `p<n>-start` (SendMessage) when the answer needs K4 code or the decisions file. Then ask again, with the Start decision last again;
    - the run starts only when the user answers the Start decision with A, or says go in words. Answering the other questions is not a go. If the run later reaches a decision that is still open, take the option that changes nothing (usually: stop before that action) and log it;
-   - a reply that could mean two things gets one clarifying line before the run starts.
+   - a reply that could mean two things gets one clarifying line before the run starts;
+   - once the run starts, append the answers to the decisions file under `## User answers at the <phase/step> start (<date>)`, as Phase 1 did. After a compaction, step briefs point at that section instead of quoting the answers.
 
 ## 2. The run (main session = orchestrator only)
+
+The main session stays thin: about 10k tokens per step, where Phase 1 cost about 29k. Per step it only runs `usage.py`, launches the step, starts the timer, forwards the review notice, reads the step's report (at most 15 lines), and checks the result with `git log --oneline <origin/main at the step's start>..origin/main` and `gh run view <id> --json conclusion,headSha`. It doesn't read the decisions file during the run. It reads a transcript only when STALLED fires, and then only its last entries' types (see STALLED below). When the user asks for status, answer with `python3 .claude/skills/m4-phase/watchdog.py <name> --check` and the latest step entry in Progress (`grep -n '^- \*\*Step ' docs/PHASE<n>-PLAN.md | tail -n 1`).
 
 Repeat for each remaining step:
 
 1. Run `python3 .claude/skills/m4-phase/usage.py`.
    - `GO`: launch the step.
    - `STOP-5H`, `STOP-WEEKLY` or `UNKNOWN`: don't start the step. Go to section 5.
-2. Launch one `general-purpose` subagent for the step, named `p<n>-step<k>`, with the brief below. It runs in the background; wait for its report. The main session never edits code itself, so its context stays small across the phase.
+2. Note origin/main's head (`git rev-parse --short origin/main`) and the time (`date +%s`), the step's start. Launch one `general-purpose` subagent for the step, named `p<n>-step<k>`, with the brief below. It runs in the background; wait for its report. The main session never edits code itself, so its context stays small across the phase.
 3. Start the check-in timer in the background (`run_in_background`): `python3 .claude/skills/m4-phase/watchdog.py <step name>`. It watches the step's transcript and its review's, and exits STALLED when neither has been written for 15 minutes, TIMEOUT after 4 hours, and GONE when no subagent has that name.
    - Pass `--since <the step's start, epoch seconds>` every time, so TIMEOUT counts from the step's start and not from the latest restart.
-   - STALLED: read the end of the step's transcript (a few lines only), then message the step (SendMessage to its name) with what it is waiting for, for example the review's result file. Start the timer again. A second STALLED for the same step with nothing new on disk is a showstopper.
+   - STALLED: read the types of the step's last entries, not their contents, since one raw transcript line can be hundreds of KB: `tail -n 20 <transcript> | jq -c '{type, at: .timestamp, stop: .message.stop_reason}'`, where the transcript is the newest `~/.claude/projects/-mnt-data-Workspace-M4/*/subagents/agent-a<step name>-????????????????.jsonl`. A message reaches the step only if it is idle or waiting, for example on a review's result: its last `assistant` entry has `stop` `end_turn`. If it is, message it (SendMessage to its name) with what it is waiting for, for example the review's result file. If that entry has `stop` `tool_use` and no `user` entry follows it, the step is busy in a tool call: a message would only arrive after it reports, so don't send one. Start the timer again. A second STALLED for the same step with nothing new on disk is a showstopper.
    - TIMEOUT: the step has run 4 hours. Showstopper.
    - GONE: check the name and whether the step has already reported. Restart with the right name, or carry on if it reported.
    - A step's `/code-review` runs in the background, and its finish notice reaches the main session, not the step. Forward it to the step right away, without waiting for the timer.
    - When the step reports, stop its timer (TaskStop).
-   - Messages reach a busy step only after it reports; it then resumes on them. Everything a step must do goes in its brief. Work that comes up while it runs goes into a new step after it reports, not into a message. A message may only forward a review's result or answer a STALLED check, and it repeats every open task in full.
+   - Messages reach a busy step only after it reports; it then resumes on them. A message reaches a step in time only when it is idle or waiting, for example on a review's result. Everything a step must do goes in its brief. Work that comes up while it runs goes into a new step after it reports, not into a message. A message may only forward a review's result, or answer a STALLED check for a step that is idle or waiting, and it repeats every open task in full.
    - When a step reports, check its commits against every task it was given before starting the next one.
 4. Read the step's report.
    - A showstopper: go to section 5.
-   - Otherwise check what is on disk: `git log origin/main -1`, the CI result, and the Progress section. Then start the next step.
+   - Otherwise check what is on disk: every commit the step pushed (`git log --oneline <origin/main at the step's start>..origin/main`), the CI run for origin/main's head (`gh run view <id> --json conclusion,headSha`, its `headSha` matching `git rev-parse origin/main`), and the step's Progress entry (`grep -n '^- \*\*Step ' docs/PHASE<n>-PLAN.md | tail -n 1`). Then start the next step.
 
 ### Step brief (fill in the <> parts)
 
@@ -101,3 +111,6 @@ Phase end is the step where the rest of the phase needs the user. For Phase 1, t
 1. Open with one line on what was done.
 2. List the "Needs your review" entries as numbered decisions, with the choice made as A, so the user can answer "3B 7B" to reverse calls.
 3. Apply the corrections before the next phase starts.
+4. When phase end needs the user at a phone, add `docs/HANDOFF-PHASE<n>-PHONES.md` to `.git/info/exclude`, write the phone work to it, and stop. Its first line says the phone session skips section 1 and does only the phone work. The user starts a new session for the phone work. Phone work cost about 97k tokens in Phase 1's main session. In the phone session:
+   - downscale screenshots to a third before viewing them, for example `convert in.png -resize 33% out.png`. Measure sizes and positions (look checks within a few pixels) on the full-size image or a full-size crop;
+   - cut adb and logcat output with `tail` or `grep` before reading it.
