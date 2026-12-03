@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4.core.remote
 
 import com.prettygoodcomputing.m4.core.remote.RecordedTouches.toTouchEvent
 import com.prettygoodcomputing.m4.protocol.RemoteStatus
+import com.prettygoodcomputing.m4.testing.FakeRemoteClient
 import com.prettygoodcomputing.m4.testing.FakeTimers
 
 /** A RemoteControl with its pad, on virtual time, talking to a FakeRemoteClient. */

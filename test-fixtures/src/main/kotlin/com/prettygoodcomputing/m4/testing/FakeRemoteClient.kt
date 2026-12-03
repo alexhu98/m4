@@ -1,8 +1,9 @@
-package com.prettygoodcomputing.m4.core.remote
+package com.prettygoodcomputing.m4.testing
 
+import com.prettygoodcomputing.m4.core.remote.Cancelable
+import com.prettygoodcomputing.m4.core.remote.RemoteClient
 import com.prettygoodcomputing.m4.protocol.RemoteCommand
 import com.prettygoodcomputing.m4.protocol.RemoteStatus
-import com.prettygoodcomputing.m4.testing.FakeTimers
 
 /** Keeps every request until the test answers it; answers to a canceled request are dropped, as OkHttp drops them. */
 class FakeRemoteClient(private val timers: FakeTimers) : RemoteClient {

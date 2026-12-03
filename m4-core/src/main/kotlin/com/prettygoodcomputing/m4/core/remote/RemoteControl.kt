@@ -102,6 +102,21 @@ class RemoteControl(
         poller.poll()
     }
 
+    /** Find again in the menu: the saved address is cleared, and discovery runs until it finds the player. */
+    fun findAgain() {
+        poller.disconnect()
+        discovery.start()
+    }
+
+    /** The connection dialog saved a pairing code and an address. */
+    fun onConnectionSaved() {
+        poller.reset()
+        if (!host.hasAddress() && inFront) {
+            discovery.start()
+        }
+        poller.poll()
+    }
+
     fun isControllable() = poller.connected && poller.status.active
 
     fun sendCommand(name: String, onDone: (() -> Unit)? = null) = sendCommand(RemoteCommand.Plain(name), onDone)

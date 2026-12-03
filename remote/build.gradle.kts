@@ -30,6 +30,10 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // -PlookCheck=<png path> renders the playing screen at the A50's size for the look check
+            it.systemProperty("m4.lookCheck", project.findProperty("lookCheck")?.toString().orEmpty())
+        }
     }
 }
 

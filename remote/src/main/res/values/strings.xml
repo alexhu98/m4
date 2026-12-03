@@ -1,3 +1,27 @@
 <resources>
     <string name="app_name">M4 Remote</string>
+
+    <string name="searching">Searching for K4 on this Wi-Fi…</string>
+    <string name="connected_to">Connected to %1$s</string>
+    <string name="not_connected">Not connected to %1$s</string>
+    <string name="clock_text">%1$d%% %2$s</string>
+    <string name="wrong_pairing_code">Wrong pairing code. Check K4 Settings › Remote Control.</string>
+    <string name="state_playing">Playing</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_repeat">%1$s · Repeat</string>
+    <string name="state_repeat_fast">%1$s · Repeat fast</string>
+
+    <string name="connection">Connection</string>
+    <string name="connection_message">Enter the pairing code shown in K4 Settings › Remote Control. Leave the address blank to find K4 automatically.</string>
+    <string name="pairing_code">Pairing code</string>
+    <string name="address">Address (optional, e.g. 192.168.0.23)</string>
+    <string name="save">Save</string>
+    <string name="find_again">Find K4 again</string>
+
+    <string name="menu">Menu</string>
+    <string name="exit">Exit</string>
+    <string name="pause_when_idle">Pause K4 after 60 min idle</string>
+    <string name="gesture_hint">Top tap: play / forward\nTop left corner tap: speed 3x / 6x\nBottom tap: back\nSwipe left / right: jump back / forward\nSwipe up / down: previous / next video\nOne-finger hold: pause\nTwo-finger tap: repeat / fast, or opposite end of the list\nTwo-finger hold: file list / exit K4\nThree-finger hold: exit remote\nPinch / spread: fit / zoom video\nTwist: rotate video\nVolume up / down: K4 volume</string>
+    <string name="gesture_hint_flip">Flip face down: blank screen</string>
+    <string name="gesture_hint_rest">Rest a finger 5 s: blank screen</string>
 </resources>
