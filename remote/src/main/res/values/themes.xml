@@ -1,5 +1,7 @@
 <resources>
-    <style name="Theme.M4Remote" parent="@android:style/Theme.Material.NoActionBar">
+    <style name="Base.Theme.M4Remote" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+
+    <style name="Theme.M4Remote" parent="Base.Theme.M4Remote" />
 </resources>

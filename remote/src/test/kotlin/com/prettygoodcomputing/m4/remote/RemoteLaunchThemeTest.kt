@@ -1,7 +1,6 @@
 package com.prettygoodcomputing.m4.remote
 
 import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import org.junit.Assert.assertEquals
@@ -29,10 +28,7 @@ class RemoteLaunchThemeTest {
 
     @Test
     fun startingWindowAndSplashScreenAreBlack() {
-        val background = ContextThemeWrapper(app, R.style.Theme_M4Remote).theme
-            .obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))
-            .use { it.getDrawable(0) }
-        assertEquals(Color.BLACK, (background as ColorDrawable).color)
+        assertEquals(Color.BLACK, color(android.R.attr.windowBackground))
         assertEquals(Color.BLACK, color(android.R.attr.windowSplashScreenBackground))
     }
 }
