@@ -40,8 +40,9 @@ class RealPhoneWifiLocksTest {
             scenario.onActivity { covered = it.model.control.covered }
             return covered
         }
-        DeviceShell.waitFor("locks held in front, or the phone face down") { locksHeld() || covered() }
-        assertFalse("the phone is face down; lay it face up and rerun", covered())
+        var faceDown = false
+        DeviceShell.waitFor("locks held in front, or the phone face down") { locksHeld() || covered().also { faceDown = it } }
+        assertFalse("the phone is face down; lay it face up and rerun", faceDown)
 
         // the phone lies face up on the desk, so its own gravity readings are stopped before faking face down
         scenario.onActivity {
