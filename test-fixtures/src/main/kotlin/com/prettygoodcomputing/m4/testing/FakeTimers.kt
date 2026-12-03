@@ -1,4 +1,7 @@
-package com.prettygoodcomputing.m4.core.remote
+package com.prettygoodcomputing.m4.testing
+
+import com.prettygoodcomputing.m4.core.remote.Cancelable
+import com.prettygoodcomputing.m4.core.remote.Timers
 
 /** Timers on a virtual clock: advanceTo runs what is due by then, in time order, ties in the order posted. */
 class FakeTimers : Timers {
@@ -17,6 +20,9 @@ class FakeTimers : Timers {
         entries += entry
         return Cancelable { entry.canceled = true }
     }
+
+    /** When the next timer is due, or null with none waiting. */
+    val nextDue get() = entries.filter { !it.canceled }.minOfOrNull { it.due }
 
     fun advanceTo(time: Long) {
         require(time >= now) { "time only goes forward" }

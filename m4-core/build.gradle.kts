@@ -17,6 +17,7 @@ kotlin {
 }
 
 dependencies {
+    api(project(":remote-protocol"))
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(project(":test-fixtures"))
     testImplementation(libs.junit)

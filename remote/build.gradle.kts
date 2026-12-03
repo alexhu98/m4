@@ -35,6 +35,8 @@ android {
 
 dependencies {
     implementation(project(":m4-core"))
+    implementation(project(":remote-protocol"))
+    implementation(libs.okhttp)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -49,6 +51,7 @@ dependencies {
     testImplementation(project(":test-fixtures"))
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

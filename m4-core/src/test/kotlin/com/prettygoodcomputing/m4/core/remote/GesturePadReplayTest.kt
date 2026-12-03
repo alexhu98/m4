@@ -1,6 +1,8 @@
 package com.prettygoodcomputing.m4.core.remote
 
+import com.prettygoodcomputing.m4.core.remote.RecordedTouches.toTouchEvent
 import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeTimers
 import com.prettygoodcomputing.m4.testing.RemoteGestures
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -73,28 +75,9 @@ class GesturePadReplayTest(private val name: String, private val case: RemoteGes
         }
     }
 
-    private fun RemoteGestures.Step.toTouchEvent() = TouchEvent(
-        action = when (action) {
-            "down" -> TouchAction.DOWN
-            "pointer_down" -> TouchAction.POINTER_DOWN
-            "move" -> TouchAction.MOVE
-            "pointer_up" -> TouchAction.POINTER_UP
-            "up" -> TouchAction.UP
-            "cancel" -> TouchAction.CANCEL
-            else -> error("unknown action $action")
-        },
-        actionIndex = index ?: 0,
-        pointers = pointers.orEmpty().map { TouchPointer(it.id, it.x, it.y, it.major) },
-        canceled = canceled == true,
-        velocityX = vx ?: 0f,
-        velocityY = vy ?: 0f,
-    )
-
     companion object {
-        private val recording = RemoteGestures.load()
-        private val config = recording.environment.let {
-            PadConfig(it.density, it.xdpi, it.touchSlop, honorsCanceledFlag = it.sdk >= 33)
-        }
+        private val recording = RecordedTouches.recording
+        private val config = RecordedTouches.config
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
