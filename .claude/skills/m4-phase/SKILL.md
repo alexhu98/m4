@@ -30,14 +30,15 @@ This applies to a new phase, a user resume after a manual stop, and a resume aft
    - make the last numbered decision always "Start <phase/step>?" with "A. Start now" and "B. Not yet";
    - keep one area per step: split a step in two when it would change both a screen and the lifecycle, or more than about 8 files. Phase 1 steps 5 and 6 peaked at 631k and 517k tokens. Write a split into the plan's order of steps in place and renumber the later steps, so step names, briefs and Progress follow it;
    - don't ask what can be found out, or details the user never sees (see the decide-invisible-details note). Decide those and list them in the plan;
+   - K4 is the spec: never ask a question whose answer is what K4 does. Read K4's code and do what it does. When a row depends on a K4 behaviour whose row sits in a later phase, match K4 by pulling that row in if it costs under about half a day, counting the rows it brings with it; ask only when it costs more, or K4 has no answer. A pulled-in row goes into the plan's rows for the step that ports it, as a split does; that step moves the row's phase in `docs/features.json`; it is logged under "Decided, FYI" once the run starts (step 3); it is the one change to the user's picks made without asking. Give the phase's total for pulled-in rows in `docs/PHASE<n>-START.md`'s plan. At the Phase 2 start, about half the questions were answerable from K4 this way. The only questions left for the user: other changes to their picks, things K4 doesn't do, deliberate differences from K4 (a K4 bug fix), costs and risks, and actions only the user can do. List each dropped question and pulled-in row in `docs/PHASE<n>-START.md` in one line as decided ("matches K4: …, read <file:line>");
    - return at most 40 lines.
-2. Check that `docs/PHASE<n>-START.md` was written after the launch (`ls -l --time-style=+%H:%M docs/PHASE<n>-START.md`). If it wasn't, the start failed: tell the user instead of sending an older plan. Otherwise read only that file, and send its plan and questions in one message.
+2. Check that `docs/PHASE<n>-START.md` was written after the launch (`ls -l --time-style=+%H:%M docs/PHASE<n>-START.md`). If it wasn't, the start failed: tell the user instead of sending an older plan. Otherwise read only that file. If a question's recommended option is "as K4 does", or the file says K4's behaviour settles it, and it isn't one of the kinds the K4 bullet above leaves for the user, ask `p<n>-start` (SendMessage) to move it to the file's decided list with its K4 file:line and renumber the rest, then read the file again. Send its plan and questions in one message, numbered as in the file.
 3. Read the user's answers:
    - a bare number means A;
    - a decision the user leaves out, or answers with a question, stays open. Answer it from `docs/PHASE<n>-START.md`, or ask `p<n>-start` (SendMessage) when the answer needs K4 code or the decisions file. Then ask again, with the Start decision last again;
    - the run starts only when the user answers the Start decision with A, or says go in words. Answering the other questions is not a go. If the run later reaches a decision that is still open, take the option that changes nothing (usually: stop before that action) and log it;
    - a reply that could mean two things gets one clarifying line before the run starts;
-   - once the run starts, append the answers to the decisions file under `## User answers at the <phase/step> start (<date>)`, as Phase 1 did. After a compaction, step briefs point at that section instead of quoting the answers.
+   - once the run starts, append the answers to the decisions file under `## User answers at the <phase/step> start (<date>)`, as Phase 1 did, with the decided list from `docs/PHASE<n>-START.md`; pulled-in rows go under "Decided, FYI". Where a decided line changes an earlier entry's choice, change that entry too. After a compaction, step briefs point at that section instead of quoting the answers.
 
 ## 2. The run (main session = orchestrator only)
 
@@ -67,7 +68,7 @@ Repeat for each remaining step:
 > You are running Phase <n>, step <k> of M4 (/mnt/data/Workspace/M4), with a fresh context. Read docs/PHASE<n>-PLAN.md (the step's row and Progress), docs/PHASE<n>-DECISIONS.md (user answers and earlier calls bind you), and the K4 files this step ports. The user's phase-start answers: <answers>.
 > Do: implement the step; build and test (`./gradlew assembleDebug testDebugUnitTest :m4-core:test :remote-protocol:test :test-fixtures:test`); run the Skill `code-review` with args `xhigh --fix`; build and test again; commit with explicit paths; run `python3 .claude/hooks/review-mark.py <the review's transcript .jsonl under ~/.claude/projects/-mnt-data-Workspace-M4/*/subagents/>`; push; watch CI to the end.
 > Fixing red CI or a refused mark: at most 3 attempts. A third failure is a showstopper.
-> You can't ask the user. For a judgement call, take the recommended option and append it to the decisions file (format in the m4-phase skill). If something needs the user but doesn't block this step, park it there and carry on. Stop only for a showstopper from the m4-phase skill's list.
+> You can't ask the user. K4 is the spec: where K4's code settles a behaviour in this step's rows, do what it does, unless the plan or the decisions file says otherwise. For any other judgement call, take the recommended option and append it to the decisions file (format in the m4-phase skill). If something needs the user but doesn't block this step, park it there and carry on. Stop only for a showstopper from the m4-phase skill's list.
 > At the end, update the plan's Progress. Return at most 15 lines: commits, CI run id and result, decision IDs added, parked IDs, rows tagged @Covers, and "SHOWSTOPPER: <reason>" or "OK".
 
 ## 3. Decisions file format
@@ -81,7 +82,7 @@ Two sections. IDs run `P<n>-D01`, `P<n>-D02` and so on across the phase.
   - the choice and why;
   - the cost of reversing it later (which steps get reworked);
   - for a parked item, "parked, not applied".
-- **Decided, FYI**: details the user never sees. One line each.
+- **Decided, FYI**: details the user never sees, and rows pulled in from a later phase to match K4 (section 1). One line each.
 
 Review findings that come back as questions are logged the same way.
 
