@@ -17,8 +17,11 @@ class RemoteConnectionTest {
         rig.connect(PLAYING)
         assertTrue(rig.poller.connected)
         rig.advanceTo(1000)
+        val held = rig.client.polls.last()
         rig.client.hasAddress = false
         rig.control.findAgain()
+        assertFalse(rig.poller.connected)
+        held.answer(PLAYING)
         assertFalse(rig.poller.connected)
         assertEquals(listOf(1000L), rig.discovery.starts)
         rig.advanceTo(400000)
@@ -38,6 +41,43 @@ class RemoteConnectionTest {
         assertFalse(rig.poller.unauthorized)
         assertEquals(listOf(20000L), rig.client.polls.drop(polls).map { it.time })
         assertEquals(emptyList<Long>(), rig.discovery.starts)
+    }
+
+    @Test
+    fun savingDropsTheOldConnectionUntilTheNewAddressAnswers() {
+        rig.connect(PLAYING)
+        rig.advanceTo(1000)
+        val held = rig.client.polls.last()
+        rig.control.onConnectionSaved()
+        assertFalse(rig.poller.connected)
+        held.answer(PLAYING)
+        assertFalse(rig.poller.connected)
+        val poll = rig.client.polls.last()
+        assertEquals(null, poll.waitVersion)
+        poll.answer(PLAYING)
+        assertTrue(rig.poller.connected)
+    }
+
+    @Test
+    fun savingABlankAddressWhileConnectedDropsTheConnection() {
+        rig.connect(PLAYING)
+        rig.advanceTo(1000)
+        val held = rig.client.polls.last()
+        rig.client.hasAddress = false
+        rig.control.onConnectionSaved()
+        held.answer(PLAYING)
+        assertFalse(rig.poller.connected)
+        assertEquals(listOf(1000L), rig.discovery.starts)
+    }
+
+    @Test
+    fun findAgainSearchesOnlyInFront() {
+        rig.control.start()
+        rig.control.leave()
+        rig.client.hasAddress = false
+        rig.control.findAgain()
+        assertEquals(emptyList<Long>(), rig.discovery.starts)
+        assertFalse(rig.discovery.running)
     }
 
     @Test

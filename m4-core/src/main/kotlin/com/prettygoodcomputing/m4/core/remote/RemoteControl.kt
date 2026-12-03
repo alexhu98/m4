@@ -102,15 +102,19 @@ class RemoteControl(
         poller.poll()
     }
 
-    /** Find again in the menu: the saved address is cleared, and discovery runs until it finds the player. */
+    /** Find again in the menu, once the host has cleared the saved address: discovery runs until it finds the player. */
     fun findAgain() {
         poller.disconnect()
-        discovery.start()
+        if (inFront) {
+            discovery.start()
+        }
+        poller.poll()
     }
 
     /** The connection dialog saved a pairing code and an address. */
     fun onConnectionSaved() {
         poller.reset()
+        poller.disconnect()
         if (!host.hasAddress() && inFront) {
             discovery.start()
         }

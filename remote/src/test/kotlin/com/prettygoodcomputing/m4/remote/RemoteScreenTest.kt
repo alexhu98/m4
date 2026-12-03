@@ -167,7 +167,6 @@ class RemoteScreenTest {
         show()
         connect()
         compose.onNodeWithText("Keep Running").assertIsDisplayed()
-        rig.client.hasAddress = true
         rig.model.findAgain()
         compose.waitForIdle()
         compose.onNodeWithText("Keep Running").assertDoesNotExist()

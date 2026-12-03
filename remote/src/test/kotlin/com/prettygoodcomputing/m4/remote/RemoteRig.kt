@@ -3,12 +3,17 @@ package com.prettygoodcomputing.m4.remote
 import android.content.Context
 import org.robolectric.RuntimeEnvironment
 import com.prettygoodcomputing.m4.core.remote.PadConfig
+import com.prettygoodcomputing.m4.core.remote.RemoteClient
 import com.prettygoodcomputing.m4.core.remote.RemoteControl
+import com.prettygoodcomputing.m4.protocol.RemoteCommand
 import com.prettygoodcomputing.m4.protocol.RemoteStatus
 import com.prettygoodcomputing.m4.testing.FakeRemoteClient
 import com.prettygoodcomputing.m4.testing.FakeTimers
 
-/** A RemoteModel on virtual time, talking to a FakeRemoteClient, with fake sensors, locks and window. */
+/**
+ * A RemoteModel on virtual time, talking to a FakeRemoteClient only while an address is saved, as HttpRemoteClient
+ * does, with fake sensors, locks and window.
+ */
 class RemoteRig(
     address: String = ADDRESS,
     pairingCode: String = "123456",
@@ -35,7 +40,13 @@ class RemoteRig(
     val model = RemoteModel(
         context = context,
         settings = settings,
-        client = client,
+        client = object : RemoteClient {
+            override fun getStatus(waitVersion: Long?, onResult: (RemoteClient.Result) -> Unit) =
+                if (settings.address.isEmpty()) null else client.getStatus(waitVersion, onResult)
+
+            override fun send(command: RemoteCommand, onResult: (RemoteClient.Result) -> Unit) =
+                if (settings.address.isEmpty()) null else client.send(command, onResult)
+        },
         padConfig = PadConfig(density = context.resources.displayMetrics.density, xdpi = context.resources.displayMetrics.xdpi, touchSlop = 8, honorsCanceledFlag = true),
         discovery = discovery,
         sensors = object : RemoteControl.Sensors {
