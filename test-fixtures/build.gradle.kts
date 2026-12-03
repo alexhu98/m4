@@ -11,7 +11,10 @@ java {
 }
 
 kotlin {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        freeCompilerArgs.add("-Xjdk-release=17")
+    }
 }
 
 dependencies {
@@ -20,5 +23,7 @@ dependencies {
 }
 
 tasks.test {
-    systemProperty("m4.features", rootProject.file("docs/features.json").path)
+    val features = rootProject.file("docs/features.json")
+    inputs.file(features).withPathSensitivity(PathSensitivity.NONE).withPropertyName("features")
+    systemProperty("m4.features", features.path)
 }

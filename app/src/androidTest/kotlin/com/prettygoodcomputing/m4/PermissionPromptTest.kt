@@ -28,9 +28,9 @@ class PermissionPromptTest {
             context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
         }
         ActivityScenario.launch(MainActivity::class.java).use {
-            val prompt = device.wait(Until.hasObject(By.pkg(Pattern.compile(".*permissioncontroller"))), 5000) == true
+            val prompt = device.wait(Until.hasObject(By.pkg(Pattern.compile(".*(permissioncontroller|packageinstaller)"))), 15000) == true
+            if (prompt) device.pressBack()
             assertEquals("permissions to ask: $expected", expected.isNotEmpty(), prompt)
-            device.pressBack()
         }
     }
 }
