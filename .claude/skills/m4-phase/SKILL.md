@@ -22,11 +22,13 @@ This applies to a new phase, a user resume after a manual stop, and a resume aft
 1. Read the phase plan, its Progress, the decisions file and the handoff. Then read every K4 source the remaining steps port.
 2. Send one message containing:
    - a short plan for every remaining step (files, approach, risks);
-   - every question the remaining steps will raise, as numbered decisions with lettered options, the recommended option first as A.
+   - every question the remaining steps will raise, as numbered decisions with lettered options, the recommended option first as A;
+   - as the last numbered decision, always: "Start <phase/step>?" with "A. Start now" and "B. Not yet".
 3. Don't ask what can be found out, or details the user never sees (see the decide-invisible-details note). Decide those and list them in the plan.
 4. Read the user's answers:
    - a bare number means A;
-   - a decision the user leaves out, or answers with a question, stays open. Answer it, ask again, and start the run anyway. If the run reaches a still-open decision, take the option that changes nothing (usually: stop before that action) and log it;
+   - a decision the user leaves out, or answers with a question, stays open. Answer it and ask again, with the Start decision last again;
+   - the run starts only when the user answers the Start decision with A, or says go in words. Answering the other questions is not a go. If the run later reaches a decision that is still open, take the option that changes nothing (usually: stop before that action) and log it;
    - a reply that could mean two things gets one clarifying line before the run starts.
 
 ## 2. The run (main session = orchestrator only)
