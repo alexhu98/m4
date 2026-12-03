@@ -17,8 +17,11 @@ def verdict(word, reason):
 if not os.path.isfile(CACHE):
     verdict("UNKNOWN", f"no {CACHE}; the status line has not saved usage yet")
 age = time.time() - os.path.getmtime(CACHE)
-with open(CACHE) as f:
-    data = json.load(f)
+try:
+    with open(CACHE) as f:
+        data = json.load(f)
+except (OSError, ValueError) as ex:
+    verdict("UNKNOWN", f"could not read {CACHE}: {ex}")
 
 five_hour = data.get("usage_pct")
 weekly = data.get("weekly_pct")
@@ -35,4 +38,6 @@ if weekly is not None and weekly >= LIMIT:
     verdict("STOP-WEEKLY", summary)
 if five_hour is not None and five_hour >= LIMIT:
     verdict("STOP-5H", summary)
+if five_hour is None or weekly is None:
+    verdict("UNKNOWN", f"{summary}; a figure is missing")
 verdict("GO", summary)

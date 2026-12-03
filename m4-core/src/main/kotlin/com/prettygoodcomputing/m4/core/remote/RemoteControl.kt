@@ -18,6 +18,7 @@ class RemoteControl(
 ) : GesturePad.Listener, StatusPoller.Listener {
 
     interface Host {
+        fun hasAddress(): Boolean
         fun isWatched(): Boolean
         fun onStatusResult()
         // a command went out at the user's hand
@@ -44,6 +45,9 @@ class RemoteControl(
     }
 
     fun start() {
+        if (!host.hasAddress()) {
+            discovery.start()
+        }
         poller.start()
     }
 

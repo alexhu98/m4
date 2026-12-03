@@ -69,6 +69,7 @@ class RemoteRediscoveryTest {
             }
         }
         val host = object : RemoteControl.Host {
+            override fun hasAddress() = true
             override fun isWatched() = true
             override fun onStatusResult() {}
             override fun onCommand() {}

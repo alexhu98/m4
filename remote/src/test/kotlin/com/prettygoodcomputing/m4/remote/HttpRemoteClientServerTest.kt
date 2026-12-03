@@ -15,6 +15,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.ServerSocket
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -157,6 +158,30 @@ class HttpRemoteClientServerTest {
         server.takeRequest()
         call.cancel()
         assertNull(results.poll(3, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun requestCanceledAfterItsAnswerCameNeverAnswers() {
+        val posted = LinkedBlockingQueue<() -> Unit>()
+        val queued = HttpRemoteClient({ "127.0.0.1:${server.port}" }, { "123456" }, { action -> posted.put(action) })
+        answer()
+        val call = queued.getStatus(4L) { results.put(it) }!!
+        val action = posted.poll(20, TimeUnit.SECONDS) ?: error("no answer")
+        call.cancel()
+        action()
+        assertNull(results.poll())
+    }
+
+    @Test
+    fun requestCanceledAfterItFailedNeverAnswers() {
+        val port = ServerSocket(0).use { it.localPort }
+        val posted = LinkedBlockingQueue<() -> Unit>()
+        val refused = HttpRemoteClient({ "127.0.0.1:$port" }, { "123456" }, { action -> posted.put(action) })
+        val call = refused.send(RemoteCommand.Plain(RemoteProtocol.COMMAND_TAP)) { results.put(it) }!!
+        val action = posted.poll(20, TimeUnit.SECONDS) ?: error("no answer")
+        call.cancel()
+        action()
+        assertNull(results.poll())
     }
 
     @Test

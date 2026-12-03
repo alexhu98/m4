@@ -99,14 +99,20 @@ class HttpRemoteClient(
             catch (ex: IOException) {
                 return onFailure(call, ex)
             }
-            postToMain { onResult(RemoteClient.Result(code, status)) }
+            deliver(call, RemoteClient.Result(code, status))
         }
 
         override fun onFailure(call: Call, e: IOException) {
-            // a cancelled poll has already been replaced by a newer one
-            if (!call.isCanceled()) {
-                val sent = call.request().tag(SendTracker::class.java)?.sent ?: true
-                postToMain { onResult(RemoteClient.Result(0, null, sent)) }
+            val sent = call.request().tag(SendTracker::class.java)?.sent ?: true
+            deliver(call, RemoteClient.Result(0, null, sent))
+        }
+
+        private fun deliver(call: Call, result: RemoteClient.Result) {
+            postToMain {
+                // a cancelled poll has already been replaced by a newer one
+                if (!call.isCanceled()) {
+                    onResult(result)
+                }
             }
         }
 

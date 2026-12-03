@@ -18,7 +18,7 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":m4-core"))
+    api(project(":m4-core"))
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

@@ -327,6 +327,25 @@ class RemoteControlTest {
     }
 
     @Test
+    fun noAddressLooksForThePlayerUntilItIsFound() {
+        rig.client.hasAddress = false
+        rig.control.start()
+        assertEquals(listOf(0L), rig.discovery.starts)
+        rig.advanceTo(400000)
+        assertTrue(rig.discovery.running)
+        rig.client.hasAddress = true
+        rig.control.onServerFound()
+        assertEquals(listOf(400000L), rig.discovery.stops)
+        assertEquals(listOf("400000 status"), rig.pollLog())
+    }
+
+    @Test
+    fun startWithAnAddressLeavesDiscoveryAlone() {
+        rig.connect(PLAYING)
+        assertEquals(emptyList<Long>(), rig.discovery.starts)
+    }
+
+    @Test
     @Covers(380)
     fun playerFoundStopsDiscoveryAndPollsAtOnce() {
         rig.control.start()

@@ -19,6 +19,8 @@ class RemoteRig {
     var commandsByHand = 0
 
     val control = RemoteControl(client, pad, discovery, object : RemoteControl.Host {
+        override fun hasAddress() = client.hasAddress
+
         override fun isWatched() = watched
 
         override fun onStatusResult() {
