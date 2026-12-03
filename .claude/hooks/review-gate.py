@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+MARKER = os.path.join(REPO, ".git", "m4-code-review-ok")
+MARK_SCRIPT = os.path.join(REPO, ".claude", "hooks", "review-mark.py")
+QUOTED_OR_WORD = r"(?:\"[^\"]*\"|'[^']*'|[^\s;&|()]+)"
+GIT_PUSH = re.compile(
+    r"\bgit(?:\s+(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|super-prefix))\s+" + QUOTED_OR_WORD
+    + r"|\s+--?[\w-]+(?:=\S+)?)*\s+push(?![\w-])"
+)
+DIRS = re.compile(r"(?:\bcd|(?<!\S)-C)\s+(" + QUOTED_OR_WORD + ")")
+
+
+def deny(reason):
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }))
+    sys.exit(0)
+
+
+def inside_repo(path):
+    path = os.path.realpath(path)
+    return path == REPO or path.startswith(REPO + os.sep)
+
+
+def targets_repo(command, cwd):
+    if re.search(re.escape(REPO) + r"(?![\w-])", command) or re.search(r"alexhu98/m4(?![\w-])", command.lower()):
+        return True
+    base = cwd or "/"
+    dirs = [os.path.join(base, os.path.expanduser(d.strip("\"'"))) for d in DIRS.findall(command)]
+    return inside_repo(base) or any(inside_repo(d) for d in dirs)
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        data = json.loads(raw)
+        command = str((data.get("tool_input") or {}).get("command") or "")
+        pushes = bool(GIT_PUSH.search(command)) and targets_repo(command, data.get("cwd"))
+    except Exception as e:
+        if "push" not in raw:
+            return
+        deny(f"Review gate could not read the command ({e}); push blocked.")
+    if not pushes:
+        return
+    try:
+        head = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        marked = open(MARKER).read().split()[0] if os.path.exists(MARKER) else ""
+    except Exception as e:
+        deny(f"Review gate could not check the review marker ({e}); push blocked.")
+    if marked != head:
+        deny(
+            f"Push blocked: no /code-review xhigh --fix recorded for HEAD {head[:7]}"
+            f" (marker has {marked[:7] or 'nothing'}). Run /code-review xhigh --fix on the"
+            f" unpushed changes, commit its fixes, then run"
+            f" `python3 {MARK_SCRIPT} <review transcript .jsonl>` and push again."
+        )
+
+
+main()
