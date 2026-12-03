@@ -1,0 +1,40 @@
+package com.prettygoodcomputing.m4.remote
+
+import android.os.ParcelFileDescriptor
+import androidx.test.platform.app.InstrumentationRegistry
+
+/** Shell commands on the device under test, run as the shell user, and waiting for what they show. */
+object DeviceShell {
+
+    // RFC 5737's documentation range, which no network routes
+    const val UNREACHABLE_ADDRESS = "192.0.2.1:8765"
+
+    fun run(command: String): String {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
+    }
+
+    fun waitFor(what: String, timeoutMillis: Long = 10000L, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMillis
+        while (!condition()) {
+            check(System.currentTimeMillis() < end) { "timed out waiting for $what" }
+            Thread.sleep(200)
+        }
+    }
+
+    // the apps listening now, not the earlier registrations listed below them; "active" before Android 10, "open event" since
+    fun activeSensorConnections(): String {
+        val dump = run("dumpsys sensorservice")
+        val start = Regex("(active|open event) connections").find(dump)?.range?.first
+        checkNotNull(start) { "no connections in dumpsys sensorservice" }
+        return dump.substring(start).substringBefore("direct connections").substringBefore("Previous Registrations")
+    }
+
+    // the indented lines under a heading in a dump
+    fun section(dump: String, heading: String): List<String> {
+        val lines = dump.lines()
+        val start = lines.indexOfFirst { it.trimStart().startsWith(heading) }
+        if (start < 0) return emptyList()
+        return lines.drop(start + 1).takeWhile { it.isNotBlank() && it.first().isWhitespace() }
+    }
+}

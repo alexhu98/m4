@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewConfiguration
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
@@ -14,7 +15,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.prettygoodcomputing.m4.core.remote.PadConfig
-import com.prettygoodcomputing.m4.core.remote.RemoteControl
 
 class RemoteActivity : ComponentActivity(), RemoteModel.Window {
 
@@ -23,20 +23,10 @@ class RemoteActivity : ComponentActivity(), RemoteModel.Window {
 
     private val haptics by lazy { Haptics(this) }
 
-    // NsdManager discovery comes with the Android wiring; until then the address is entered by hand
-    private val discovery = object : RemoteControl.Discovery {
-        private var running = false
-
-        override fun isRunning() = running
-
-        override fun start() {
-            running = true
-        }
-
-        override fun stop() {
-            running = false
-        }
-    }
+    lateinit var discovery: NsdDiscovery
+        private set
+    lateinit var sensors: BedSensors
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +35,8 @@ class RemoteActivity : ComponentActivity(), RemoteModel.Window {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         val settings = RemoteSettings(this)
+        discovery = NsdDiscovery(NsdDiscovery.SystemNsd(this)) { model.onServerFound(it) }
+        sensors = BedSensors(this) { model.onGravityChanged(it) }
         val metrics = resources.displayMetrics
         val padConfig = PadConfig(
             density = metrics.density,
@@ -58,7 +50,7 @@ class RemoteActivity : ComponentActivity(), RemoteModel.Window {
             client = HttpRemoteClient({ settings.address }, { settings.pairingCode }),
             padConfig = padConfig,
             discovery = discovery,
-            sensors = BedSensors(this) { model.onGravityChanged(it) },
+            sensors = sensors,
             wifiLocks = WifiLocks(this),
             window = this,
             timers = HandlerTimers(),
@@ -71,7 +63,7 @@ class RemoteActivity : ComponentActivity(), RemoteModel.Window {
                 RemoteScreen(model)
             }
         }
-        hideSystemBars()
+        setUpWindow()
         if (settings.pairingCode.isEmpty()) {
             model.showConnectionDialog()
         }
@@ -94,7 +86,22 @@ class RemoteActivity : ComponentActivity(), RemoteModel.Window {
 
     override fun exit() = finish()
 
-    override fun onIdleChanged(idle: Boolean) {
+    override fun onIdleChanged(idle: Boolean) = updateKeepScreenOn(idle)
+
+    private fun setUpWindow() {
+        window.attributes = window.attributes.apply {
+            screenBrightness = SCREEN_BRIGHTNESS
+        }
+        updateKeepScreenOn(model.control.idle)
+        setShowWhenLocked(true)
+        hideSystemBars()
+    }
+
+    private fun updateKeepScreenOn(idle: Boolean) {
+        when (idle) {
+            true -> window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            false -> window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     // a hidden navigation bar keeps a blanket off Home and Recents, but then it takes two swipes or presses to leave
@@ -104,5 +111,9 @@ class RemoteActivity : ComponentActivity(), RemoteModel.Window {
             isAppearanceLightNavigationBars = false
             hide(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    companion object {
+        const val SCREEN_BRIGHTNESS = 0.01f
     }
 }

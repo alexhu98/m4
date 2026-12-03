@@ -1,0 +1,132 @@
+package com.prettygoodcomputing.m4.remote
+
+import android.app.KeyguardManager
+import android.view.WindowManager
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.prettygoodcomputing.m4.testing.Covers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The Remote's window on an emulator, connected to a stub player. */
+@RunWith(AndroidJUnit4::class)
+class RemoteWindowTest {
+
+    @get:Rule
+    val k4 = StubK4()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+    private val device = UiDevice.getInstance(instrumentation)
+    private var scenario: ActivityScenario<RemoteActivity>? = null
+
+    @Before
+    fun setUp() {
+        RemoteSettings(context).apply {
+            address = k4.address
+            pairingCode = "123456"
+        }
+        device.wakeUp()
+        DeviceShell.run("wm dismiss-keyguard")
+    }
+
+    @After
+    fun tearDown() {
+        scenario?.close()
+        device.wakeUp()
+        DeviceShell.run("wm dismiss-keyguard")
+    }
+
+    private fun launch() = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
+
+    private fun <T> ActivityScenario<RemoteActivity>.read(block: (RemoteActivity) -> T): T {
+        var value: T? = null
+        onActivity { value = block(it) }
+        @Suppress("UNCHECKED_CAST")
+        return value as T
+    }
+
+    private fun keepsScreenOn(activity: RemoteActivity) =
+        activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+
+    // the window manager holds the screen awake for every visible window that asks to keep it on
+    private fun screenHeldOn() = DeviceShell.section(DeviceShell.run("dumpsys power"), "Wake Locks:").any {
+        it.contains("SCREEN_BRIGHT_WAKE_LOCK") && it.contains("'WindowManager")
+    }
+
+    private fun gravitySensorListening() = DeviceShell.activeSensorConnections().contains(context.packageName)
+
+    @Test
+    @Covers(342)
+    fun showsOverTheLockScreen() {
+        val lockScreenWasOff = DeviceShell.run("locksettings get-disabled").trim() == "true"
+        DeviceShell.run("locksettings set-disabled false")
+        try {
+            showsOverTheLockScreenOnceLocked()
+        }
+        finally {
+            DeviceShell.run("locksettings set-disabled $lockScreenWasOff")
+        }
+    }
+
+    private fun showsOverTheLockScreenOnceLocked() {
+        launch()
+        device.sleep()
+        DeviceShell.waitFor("screen off") { !device.isScreenOn }
+        device.wakeUp()
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        DeviceShell.waitFor("lock screen up") { keyguard.isKeyguardLocked }
+        assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), TIMEOUT))
+        DeviceShell.waitFor("Remote resumed") { scenario!!.state == Lifecycle.State.RESUMED }
+        assertTrue("still locked", keyguard.isKeyguardLocked)
+    }
+
+    @Test
+    @Covers(343)
+    fun brightnessIsForcedToOnePercent() {
+        assertEquals(0.01f, launch().read { it.window.attributes.screenBrightness }, 0f)
+    }
+
+    @Test
+    @Covers(396)
+    fun screenStaysOnUntilIdle() {
+        val scenario = launch()
+        assertFalse(scenario.read { it.model.control.idle })
+        assertTrue(scenario.read(::keepsScreenOn))
+        DeviceShell.waitFor("screen held on") { screenHeldOn() }
+
+        scenario.onActivity { it.model.onIdleChanged(true) }
+        assertFalse(scenario.read(::keepsScreenOn))
+        DeviceShell.waitFor("screen let go") { !screenHeldOn() }
+
+        scenario.onActivity { it.model.onIdleChanged(false) }
+        assertTrue(scenario.read(::keepsScreenOn))
+        DeviceShell.waitFor("screen held on again") { screenHeldOn() }
+    }
+
+    @Test
+    @Covers(400)
+    fun gravitySensorListensOnlyInFront() {
+        val scenario = launch()
+        DeviceShell.waitFor("sensor on in front") { gravitySensorListening() }
+        scenario.moveToState(Lifecycle.State.STARTED)
+        DeviceShell.waitFor("sensor off behind another screen") { !gravitySensorListening() }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        DeviceShell.waitFor("sensor on in front again") { gravitySensorListening() }
+    }
+
+    companion object {
+        const val TIMEOUT = 10000L
+    }
+}

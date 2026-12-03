@@ -225,6 +225,7 @@ class RemoteIdleTest {
     }
 
     @Test
+    @Covers(400)
     fun sensorsAndIdleTimersRunOnlyInFront() {
         assertFalse(rig.sensors.running)
         rig.connect(PLAYING)
