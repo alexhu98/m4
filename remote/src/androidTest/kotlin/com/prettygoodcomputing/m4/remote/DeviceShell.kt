@@ -30,11 +30,11 @@ object DeviceShell {
         return dump.substring(start).substringBefore("direct connections").substringBefore("Previous Registrations")
     }
 
-    // the indented lines under a heading in a dump
+    // the indented lines under every heading of that name in a dump: dumpsys wifi has two "Locks held:", the first empty
     fun section(dump: String, heading: String): List<String> {
         val lines = dump.lines()
-        val start = lines.indexOfFirst { it.trimStart().startsWith(heading) }
-        if (start < 0) return emptyList()
-        return lines.drop(start + 1).takeWhile { it.isNotBlank() && it.first().isWhitespace() }
+        return lines.indices.filter { lines[it].trimStart().startsWith(heading) }.flatMap { start ->
+            lines.drop(start + 1).takeWhile { it.isNotBlank() && it.first().isWhitespace() }
+        }
     }
 }
