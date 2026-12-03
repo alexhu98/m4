@@ -1,10 +1,13 @@
 package com.prettygoodcomputing.m4
 
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.prettygoodcomputing.m4.core.StartupPermissions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,6 +27,22 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         setContent { M4Theme { M4App() } }
+        if (savedInstanceState == null) requestStartupPermissions()
+    }
+
+    private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        M4Application.log.v(TAG, "startup permissions $results")
+    }
+
+    private fun requestStartupPermissions() {
+        val missing = StartupPermissions.toRequest(Build.VERSION.SDK_INT) {
+            checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) permissionRequest.launch(missing.toTypedArray())
+    }
+
+    private companion object {
+        const val TAG = "M4MainActivity"
     }
 }
 
