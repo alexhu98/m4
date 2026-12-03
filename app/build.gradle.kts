@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 android {
@@ -45,6 +47,8 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.crashlytics)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

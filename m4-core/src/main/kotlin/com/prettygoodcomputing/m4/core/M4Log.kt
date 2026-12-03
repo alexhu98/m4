@@ -6,9 +6,14 @@ fun interface LogSink {
     fun write(level: LogLevel, tag: String, message: String, error: Throwable?)
 }
 
+fun interface ErrorReporter {
+    fun report(tag: String, error: Throwable)
+}
+
 class M4Log(
     private val sink: LogSink,
     val verbose: Boolean,
+    private val reporter: ErrorReporter,
     private val clock: () -> Long,
 ) {
     fun v(tag: String, message: String) {
@@ -21,6 +26,17 @@ class M4Log(
 
     fun e(tag: String, message: String, error: Throwable? = null) {
         sink.write(LogLevel.ERROR, tag, message, error)
+    }
+
+    fun logException(tag: String, error: Throwable) {
+        sink.write(LogLevel.ERROR, tag, error.toString(), error)
+        reporter.report(tag, error)
+    }
+
+    fun logException(tag: String, reason: String) {
+        val error = IllegalStateException(reason)
+        error.stackTrace = error.stackTrace.dropWhile { it.className == M4Log::class.java.name }.toTypedArray()
+        logException(tag, error)
     }
 
     fun <T> trace(tag: String, name: String, block: () -> T): T {
