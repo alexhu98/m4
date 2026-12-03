@@ -22,12 +22,12 @@ class FaceDown(private val timers: Timers, private val listener: Listener) {
         when {
             !faceDown && z < FACE_DOWN_Z -> {
                 faceDown = true
-                listener.onCoveredChanged(true)
                 // only a phone that stays face down blanks the player, not one passing through while being picked up
                 faceDownTimer = timers.post(FACE_DOWN_DELAY) {
                     faceDownTimer = null
                     listener.onFaceDown()
                 }
+                listener.onCoveredChanged(true)
             }
             faceDown && z > FACE_UP_Z -> {
                 faceDown = false

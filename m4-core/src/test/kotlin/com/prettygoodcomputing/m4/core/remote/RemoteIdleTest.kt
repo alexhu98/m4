@@ -109,7 +109,7 @@ class RemoteIdleTest {
 
     @Test
     @Covers(397)
-    fun idleIsSentOnceAnHourWhileNothingHappens() {
+    fun idleIsSentOnlyOnceWhileNothingHappens() {
         rig.connect(PLAYING)
         rig.advanceTo(3 * IDLE_TIMEOUT)
         assertEquals(listOf("$IDLE_TIMEOUT idle"), rig.sent())

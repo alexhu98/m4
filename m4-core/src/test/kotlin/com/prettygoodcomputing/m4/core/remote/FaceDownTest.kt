@@ -93,4 +93,25 @@ class FaceDownTest {
         faceDown.stop()
         assertEquals(listOf("0 covered", "200 uncovered"), events)
     }
+
+    @Test
+    fun stoppingFromTheCoveredCallbackReportsNoFaceDown() {
+        val reports = mutableListOf<String>()
+        lateinit var stopping: FaceDown
+        stopping = FaceDown(timers, object : FaceDown.Listener {
+            override fun onFaceDown() {
+                reports += "face down"
+            }
+
+            override fun onCoveredChanged(covered: Boolean) {
+                reports += if (covered) "covered" else "uncovered"
+                if (covered) {
+                    stopping.stop()
+                }
+            }
+        })
+        stopping.onGravityChanged(-9.8f)
+        timers.advanceTo(5000)
+        assertEquals(listOf("covered", "uncovered"), reports)
+    }
 }
