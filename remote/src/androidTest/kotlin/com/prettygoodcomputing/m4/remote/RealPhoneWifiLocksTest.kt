@@ -13,6 +13,9 @@ import org.junit.runner.RunWith
 class RealPhoneWifiLocksTest {
 
     @get:Rule
+    val k4 = StubK4()
+
+    @get:Rule
     val phone = RealPhone()
 
     private var scenario: ActivityScenario<RemoteActivity>? = null
@@ -26,8 +29,8 @@ class RealPhoneWifiLocksTest {
 
     @Test
     fun locksAreHeldOnlyInFrontAndFaceUp() {
-        // nothing reaches K4, so turning face down blanks no player
-        phone.settings.address = DeviceShell.UNREACHABLE_ADDRESS
+        // a stub player on the phone, so turning face down blanks no real player and the Remote never searches for K4
+        phone.settings.address = k4.address
         val scenario = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
         DeviceShell.waitFor("locks held in front") { locksHeld() }
 
