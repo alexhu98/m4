@@ -26,6 +26,9 @@ class RemoteWindowTest {
     @get:Rule
     val k4 = StubK4()
 
+    @get:Rule
+    val connection = PutBackConnection()
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)

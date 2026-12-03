@@ -65,8 +65,7 @@ while True:
         if args.check:
             print(f"{args.name}: no transcript written yet")
             sys.exit(0)
-        time.sleep(15)
-        continue
+        files = [os.path.join(folder, f"agent-{agent_id}.meta.json")]
     written, newest = last_write(files)
     idle = (time.time() - written) / 60
     state = f"{args.name}: last write {time.strftime('%H:%M:%S', time.localtime(written))} ({idle:.1f} min ago) in {os.path.basename(newest)}; {len(files)} transcript(s) watched"

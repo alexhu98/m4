@@ -27,6 +27,9 @@ class RemoteDialogLandscapeTest {
     @get:Rule
     val k4 = StubK4()
 
+    @get:Rule
+    val connection = PutBackConnection()
+
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private var scenario: ActivityScenario<RemoteActivity>? = null
 

@@ -6,6 +6,7 @@ import android.os.Looper
 import com.prettygoodcomputing.m4.protocol.RemoteProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +20,7 @@ class NsdDiscoveryTest {
     private val discoveries = mutableListOf<NsdManager.DiscoveryListener>()
     private val stopped = mutableListOf<NsdManager.DiscoveryListener>()
     private val resolves = mutableListOf<NsdManager.ResolveListener>()
+    private val resolvedNames = mutableListOf<String>()
     private var stopThrows = false
     private val found = mutableListOf<String>()
 
@@ -34,6 +36,7 @@ class NsdDiscoveryTest {
 
         override fun resolve(serviceInfo: NsdServiceInfo, listener: NsdManager.ResolveListener) {
             resolves += listener
+            resolvedNames += serviceInfo.serviceName
         }
     }) { found += it }
 
@@ -92,12 +95,29 @@ class NsdDiscoveryTest {
         assertEquals(1, resolves.size)
         resolves.last().onResolveFailed(service("K4"), NsdManager.FAILURE_ALREADY_ACTIVE)
         idle()
-        discoveries.last().onServiceFound(service("K4 (2)"))
-        idle()
-        assertEquals(2, resolves.size)
+        assertEquals(listOf("K4", "K4 (2)"), resolvedNames)
         resolves.last().onServiceResolved(service(host = "192.0.2.14"))
         idle()
         assertEquals(listOf("192.0.2.14:8765"), found)
+    }
+
+    @Test
+    fun aServiceResolvedWithoutAUsableAddressIsSkipped() {
+        discovery.start()
+        discoveries.last().onServiceFound(service("K4"))
+        discoveries.last().onServiceFound(service("K4 (2)"))
+        idle()
+        resolves.last().onServiceResolved(service("K4"))
+        idle()
+        assertEquals(emptyList<String>(), found)
+        assertEquals(listOf("K4", "K4 (2)"), resolvedNames)
+        assertTrue(discovery.isRunning())
+    }
+
+    @Test
+    fun noHostOrAZonedAddressIsNoAddress() {
+        assertNull(NsdDiscovery.formatAddress(null, RemoteProtocol.DEFAULT_PORT))
+        assertNull(NsdDiscovery.formatAddress(InetAddress.getByName("fe80::13%1"), RemoteProtocol.DEFAULT_PORT))
     }
 
     @Test
