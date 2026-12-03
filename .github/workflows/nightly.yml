@@ -49,6 +49,7 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: ${{ matrix.arch }}
+          profile: pixel_6
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --console=plain
       - name: Keep test reports

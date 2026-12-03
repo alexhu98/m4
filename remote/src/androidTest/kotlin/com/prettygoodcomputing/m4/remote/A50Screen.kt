@@ -9,14 +9,31 @@ class A50Screen : ExternalResource() {
     private var size: String? = null
     private var density: String? = null
     private var savedFontScale: String? = null
+    private var ownDensityDpi = 0
+    private var ownFontScale = 0f
 
     override fun before() {
-        size = override(DeviceShell.run("wm size"))
-        density = override(DeviceShell.run("wm density"))
+        size = shown(DeviceShell.run("wm size"), "Override")
+        density = shown(DeviceShell.run("wm density"), "Override")
         savedFontScale = DeviceShell.run("settings get system font_scale").trim().takeUnless { it == "null" || it.isEmpty() }
-        DeviceShell.run("wm size ${WIDTH}x$HEIGHT")
-        DeviceShell.run("wm density $DENSITY")
-        DeviceShell.waitFor("the A50's density") { Resources.getSystem().displayMetrics.densityDpi == DENSITY }
+        ownDensityDpi = Resources.getSystem().displayMetrics.densityDpi
+        ownFontScale = Resources.getSystem().configuration.fontScale
+        try {
+            DeviceShell.run("wm size ${WIDTH}x$HEIGHT")
+            val taken = DeviceShell.run("wm size").let { shown(it, "Override") ?: shown(it, "Physical") }
+            check(taken == "${WIDTH}x$HEIGHT") { "the device took a screen of $taken, not the A50's ${WIDTH}x$HEIGHT" }
+            DeviceShell.run("wm density $DENSITY")
+            DeviceShell.waitFor("the A50's density") { Resources.getSystem().displayMetrics.densityDpi == DENSITY }
+        }
+        catch (e: Throwable) {
+            try {
+                after()
+            }
+            catch (restore: Throwable) {
+                e.addSuppressed(restore)
+            }
+            throw e
+        }
     }
 
     fun fontScale(scale: Float) {
@@ -28,10 +45,13 @@ class A50Screen : ExternalResource() {
         DeviceShell.run(size?.let { "wm size $it" } ?: "wm size reset")
         DeviceShell.run(density?.let { "wm density $it" } ?: "wm density reset")
         DeviceShell.run(savedFontScale?.let { "settings put system font_scale $it" } ?: "settings delete system font_scale")
+        DeviceShell.waitFor("the device's own density and font scale") {
+            Resources.getSystem().displayMetrics.densityDpi == ownDensityDpi && Resources.getSystem().configuration.fontScale == ownFontScale
+        }
     }
 
-    private fun override(output: String) =
-        output.lines().firstOrNull { it.startsWith("Override") }?.substringAfter(":")?.trim()
+    private fun shown(output: String, label: String) =
+        output.lines().firstOrNull { it.startsWith(label) }?.substringAfter(":")?.trim()
 
     companion object {
         const val WIDTH = 1080
