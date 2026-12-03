@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+captures/
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# kept out of the public repo
+google-services.json
+*.jks
+*.keystore
+keystore.properties
+servers.properties
