@@ -46,7 +46,7 @@ Repeat for each remaining step:
    - GONE: check the name and whether the step has already reported. Restart with the right name, or carry on if it reported.
    - A step's `/code-review` runs in the background, and its finish notice reaches the main session, not the step. Forward it to the step right away, without waiting for the timer.
    - When the step reports, stop its timer (TaskStop).
-   - Messages reach a busy step only after it reports; it then resumes on them. Everything a step must do goes in its brief. Work that comes up while it runs goes into a new step after it reports, not into a message. A message may only forward a review's result, and it repeats every open task in full.
+   - Messages reach a busy step only after it reports; it then resumes on them. Everything a step must do goes in its brief. Work that comes up while it runs goes into a new step after it reports, not into a message. A message may only forward a review's result or answer a STALLED check, and it repeats every open task in full.
    - When a step reports, check its commits against every task it was given before starting the next one.
 4. Read the step's report.
    - A showstopper: go to section 5.

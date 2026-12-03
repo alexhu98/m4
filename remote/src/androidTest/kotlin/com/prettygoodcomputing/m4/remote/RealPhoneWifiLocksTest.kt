@@ -3,7 +3,9 @@ package com.prettygoodcomputing.m4.remote
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,11 +30,18 @@ class RealPhoneWifiLocksTest {
     private fun locksHeld() = DeviceShell.section(DeviceShell.run("dumpsys wifi"), "Locks held:").any { it.contains(WifiLocks.TAG) }
 
     @Test
+    @Covers(399)
     fun locksAreHeldOnlyInFrontAndFaceUp() {
         // a stub player on the phone, so turning face down blanks no real player and the Remote never searches for K4
         phone.settings.address = k4.address
         val scenario = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
-        DeviceShell.waitFor("locks held in front") { locksHeld() }
+        fun covered(): Boolean {
+            var covered = false
+            scenario.onActivity { covered = it.model.control.covered }
+            return covered
+        }
+        DeviceShell.waitFor("locks held in front, or the phone face down") { locksHeld() || covered() }
+        assertFalse("the phone is face down; lay it face up and rerun", covered())
 
         // the phone lies face up on the desk, so its own gravity readings are stopped before faking face down
         scenario.onActivity {
