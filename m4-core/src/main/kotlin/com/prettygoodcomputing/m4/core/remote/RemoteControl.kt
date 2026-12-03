@@ -5,24 +5,28 @@ import com.prettygoodcomputing.m4.protocol.RemoteProtocol
 import com.prettygoodcomputing.m4.protocol.RemoteStatus
 
 /**
- * What K4 Remote's RemoteActivity does with the pad's gestures and the poller's results: which command each gesture
- * sends, which gestures tick, and when to look for the player again.
+ * What K4 Remote's RemoteActivity does with the pad's gestures, the poller's results and the phone's gravity: which
+ * command each gesture sends, which gestures tick, when to look for the player again, and when the Remote goes idle.
  */
 class RemoteControl(
     client: RemoteClient,
     private val pad: GesturePad,
     private val discovery: Discovery,
+    private val sensors: Sensors,
+    private val wifiLocks: WifiLocks,
     private val host: Host,
     private val timers: Timers,
     clock: () -> Long,
-) : GesturePad.Listener, StatusPoller.Listener {
+) : GesturePad.Listener, StatusPoller.Listener, FaceDown.Listener {
 
     interface Host {
         fun hasAddress(): Boolean
-        fun isWatched(): Boolean
+        fun pauseWhenIdle(): Boolean
         fun onStatusResult()
         // a command went out at the user's hand
         fun onCommand()
+        fun onIdleChanged(idle: Boolean)
+        fun onCoveredChanged(covered: Boolean)
         fun tick()
         fun exit()
     }
@@ -33,7 +37,30 @@ class RemoteControl(
         fun stop()
     }
 
+    /** The gravity sensor, which feeds onGravityChanged. */
+    interface Sensors {
+        fun start()
+        fun stop()
+    }
+
+    // keep the Remote's own Wi-Fi out of power save, so the first tap after a quiet spell is not late
+    fun interface WifiLocks {
+        fun hold(held: Boolean)
+    }
+
     val poller = StatusPoller(client, this, timers, clock)
+
+    // falling asleep with the Remote must not keep the screen and both phones' Wi-Fi awake all night:
+    // once idle the Wi-Fi locks are released and the screen may time out, which pauses polling,
+    // while the pad stays up so a blanket cannot press anything before it does
+    var idle = false
+        private set
+    var covered = false
+        private set
+    private var inFront = false
+    private val faceDown = FaceDown(timers, this)
+    private var idleTimer: Cancelable? = null
+    private var faceDownIdleTimer: Cancelable? = null
 
     // the hold's tap played the last item from the file list, so the hold must not pause it
     private var tapFromFileList = false
@@ -44,20 +71,28 @@ class RemoteControl(
         pad.listener = this
     }
 
+    /** The Remote came to the front. */
     fun start() {
+        inFront = true
         if (!host.hasAddress()) {
             discovery.start()
         }
+        startWatch()
         poller.start()
     }
 
     /** The Remote left the screen. */
     fun leave() {
+        inFront = false
         poller.stop()
         poller.sendDisconnect()
         cancelStopDiscovery()
         discovery.stop()
+        stopWatch()
     }
+
+    /** Gravity along the screen normal, in m/s². */
+    fun onGravityChanged(z: Float) = faceDown.onGravityChanged(z)
 
     /** Discovery found the player and its address is saved. */
     fun onServerFound() {
@@ -72,11 +107,12 @@ class RemoteControl(
     fun sendCommand(name: String, onDone: (() -> Unit)? = null) = sendCommand(RemoteCommand.Plain(name), onDone)
 
     fun sendCommand(command: RemoteCommand, onDone: (() -> Unit)? = null) {
+        restartIdleTimer()
         host.onCommand()
         poller.send(command, onDone)
     }
 
-    override fun isWatched() = host.isWatched()
+    override fun isWatched() = !idle && !covered
 
     override fun onStatusResult() {
         // in the file list a tap plays and a swipe only moves the selection, so a tap waits longer
@@ -144,6 +180,92 @@ class RemoteControl(
         sendCommand(RemoteCommand.Pinch(scale, angle))
     }
 
+    override fun onFaceDown() {
+        sendCommand(RemoteProtocol.COMMAND_BLANK) {
+            if (covered) {
+                poller.sendIdle()
+            }
+        }
+    }
+
+    override fun onCoveredChanged(covered: Boolean) {
+        this.covered = covered
+        pad.touchEnabled = !covered
+        host.onCoveredChanged(covered)
+        updateWifiLocks()
+        if (inFront) {
+            restartIdleTimer()
+        }
+        // back to the fast poll right away when uncovered, so what is playing is up to date
+        if (!covered && inFront) {
+            poller.poll()
+        }
+    }
+
+    private fun goIdle() {
+        setIdle(true)
+        // not sendCommand(), which would count as a command and keep the screen on for another idle time;
+        // idle goes after the pause, which would otherwise keep the player's Wi-Fi awake again
+        when (host.pauseWhenIdle()) {
+            true -> poller.send(RemoteCommand.Plain(RemoteProtocol.COMMAND_PAUSE)) { poller.sendIdle() }
+            false -> poller.sendIdle()
+        }
+    }
+
+    private fun setIdle(idle: Boolean) {
+        if (idle != this.idle) {
+            this.idle = idle
+            host.onIdleChanged(idle)
+            updateWifiLocks()
+            // back to waiting polls now, not after the slow poll
+            if (!idle && inFront) {
+                poller.poll()
+            }
+        }
+    }
+
+    private fun startWatch() {
+        restartIdleTimer()
+        sensors.start()
+        updateWifiLocks()
+    }
+
+    private fun stopWatch() {
+        cancelIdleTimers()
+        sensors.stop()
+        faceDown.stop()
+        updateWifiLocks()
+    }
+
+    private fun updateWifiLocks() {
+        wifiLocks.hold(inFront && !idle && !covered)
+    }
+
+    // the idle time only counts while the Remote is in front; every command, and coming to the front, restarts it
+    private fun restartIdleTimer() {
+        cancelIdleTimers()
+        if (inFront) {
+            setIdle(false)
+            idleTimer = timers.post(IDLE_TIMEOUT) {
+                idleTimer = null
+                goIdle()
+            }
+            if (covered) {
+                faceDownIdleTimer = timers.post(FACE_DOWN_IDLE_TIMEOUT) {
+                    faceDownIdleTimer = null
+                    setIdle(true)
+                }
+            }
+        }
+    }
+
+    private fun cancelIdleTimers() {
+        idleTimer?.cancel()
+        idleTimer = null
+        faceDownIdleTimer?.cancel()
+        faceDownIdleTimer = null
+    }
+
     private fun cancelStopDiscovery() {
         stopDiscoveryTimer?.cancel()
         stopDiscoveryTimer = null
@@ -201,6 +323,7 @@ class RemoteControl(
     }
 
     private fun sendToggleCommand(getCommand: (RemoteStatus) -> RemoteCommand?) {
+        restartIdleTimer()
         host.onCommand()
         poller.sendToggle(getCommand)
     }
@@ -214,6 +337,8 @@ class RemoteControl(
     }
 
     companion object {
+        const val IDLE_TIMEOUT = 60 * 60 * 1000L
+        const val FACE_DOWN_IDLE_TIMEOUT = 10 * 60 * 1000L
         const val TICK_DURATION = 30L
         const val OLD_PHONE_TICK_DURATION = 50L
         private const val ANDROID_10 = 29

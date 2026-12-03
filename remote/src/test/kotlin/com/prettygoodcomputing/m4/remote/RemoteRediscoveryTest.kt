@@ -68,15 +68,21 @@ class RemoteRediscoveryTest {
                 running = false
             }
         }
+        val sensors = object : RemoteControl.Sensors {
+            override fun start() {}
+            override fun stop() {}
+        }
         val host = object : RemoteControl.Host {
             override fun hasAddress() = true
-            override fun isWatched() = true
+            override fun pauseWhenIdle() = false
             override fun onStatusResult() {}
             override fun onCommand() {}
+            override fun onIdleChanged(idle: Boolean) {}
+            override fun onCoveredChanged(covered: Boolean) {}
             override fun tick() {}
             override fun exit() {}
         }
-        val control = RemoteControl(countingClient(http), pad, discovery, host, timers, timers::now)
+        val control = RemoteControl(countingClient(http), pad, discovery, sensors, {}, host, timers, timers::now)
 
         control.start()
         while (timers.now < END) {

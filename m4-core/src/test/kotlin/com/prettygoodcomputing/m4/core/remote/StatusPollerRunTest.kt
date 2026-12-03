@@ -31,8 +31,8 @@ class StatusPollerRunTest {
     @Test
     @Covers(382)
     fun unwatchedPollsPlainlyEveryTwentySeconds() {
-        rig.watched = false
         rig.control.start()
+        rig.faceDown()
         rig.runUntil(45000) { it.answer(PLAYING) }
         assertEquals(listOf("0 status", "20000 status", "40000 status"), rig.pollLog())
     }
@@ -40,11 +40,10 @@ class StatusPollerRunTest {
     @Test
     @Covers(381, 382)
     fun backToWaitingPollsOnceWatchedAgain() {
-        rig.watched = false
         rig.control.start()
+        rig.faceDown()
         rig.runUntil(25000) { it.answer(PLAYING) }
-        rig.watched = true
-        rig.poller.poll()
+        rig.faceUp()
         rig.runUntil(26500) { it.answer(PLAYING) }
         assertEquals(listOf("0 status", "20000 status", "25000 status?wait=7", "26000 status?wait=7"), rig.pollLog())
     }

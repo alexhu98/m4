@@ -12,16 +12,27 @@ class RemoteRig {
     val pad = GesturePad(RecordedTouches.config, timers).apply {
         height = RecordedTouches.recording.environment.height.toFloat()
     }
-    var watched = true
+    val sensors = FakeSensors()
+    var pauseWhenIdle = false
     val ticks = mutableListOf<Long>()
     val exits = mutableListOf<Long>()
     var statusResults = 0
     var commandsByHand = 0
+    val idleChanges = mutableListOf<String>()
+    val coveredChanges = mutableListOf<String>()
+    var wifiLocksHeld = false
+        private set
+    val wifiLockChanges = mutableListOf<String>()
 
-    val control = RemoteControl(client, pad, discovery, object : RemoteControl.Host {
+    val control = RemoteControl(client, pad, discovery, sensors, { held ->
+        if (held != wifiLocksHeld) {
+            wifiLocksHeld = held
+            wifiLockChanges += "${timers.now} ${if (held) "held" else "released"}"
+        }
+    }, object : RemoteControl.Host {
         override fun hasAddress() = client.hasAddress
 
-        override fun isWatched() = watched
+        override fun pauseWhenIdle() = pauseWhenIdle
 
         override fun onStatusResult() {
             statusResults++
@@ -29,6 +40,14 @@ class RemoteRig {
 
         override fun onCommand() {
             commandsByHand++
+        }
+
+        override fun onIdleChanged(idle: Boolean) {
+            idleChanges += "${timers.now} ${if (idle) "idle" else "awake"}"
+        }
+
+        override fun onCoveredChanged(covered: Boolean) {
+            coveredChanges += "${timers.now} ${if (covered) "covered" else "uncovered"}"
         }
 
         override fun tick() {
@@ -64,9 +83,25 @@ class RemoteRig {
         }
     }
 
+    class FakeSensors : RemoteControl.Sensors {
+        var running = false
+
+        override fun start() {
+            running = true
+        }
+
+        override fun stop() {
+            running = false
+        }
+    }
+
     init {
         discovery.timers = timers
     }
+
+    fun faceDown() = control.onGravityChanged(-9.8f)
+
+    fun faceUp() = control.onGravityChanged(9.8f)
 
     fun advanceTo(time: Long) = timers.advanceTo(time)
 
