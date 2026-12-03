@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "M4"
-include(":app", ":remote", ":m4-core", ":test-fixtures")
+include(":app", ":remote", ":remote-protocol", ":m4-core", ":test-fixtures")

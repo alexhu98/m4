@@ -28,7 +28,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Build and test
-        run: ./gradlew assembleDebug testDebugUnitTest :m4-core:test :test-fixtures:test --console=plain
+        run: ./gradlew assembleDebug testDebugUnitTest :m4-core:test :remote-protocol:test :test-fixtures:test --console=plain
       - name: Keep test reports
         if: failure()
         uses: actions/upload-artifact@v7
