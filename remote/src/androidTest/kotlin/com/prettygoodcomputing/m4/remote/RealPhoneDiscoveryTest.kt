@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.remote
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +43,7 @@ class RealPhoneDiscoveryTest {
     }
 
     @Test
+    @Covers(378)
     fun foundK4ReplacesATypedAddress() {
         phone.settings.address = DeviceShell.UNREACHABLE_ADDRESS
         launch()
@@ -50,6 +52,7 @@ class RealPhoneDiscoveryTest {
     }
 
     @Test
+    @Covers(379)
     fun searchesOnOpenWithNoAddress() {
         phone.settings.address = ""
         launch()
@@ -58,6 +61,7 @@ class RealPhoneDiscoveryTest {
     }
 
     @Test
+    @Covers(379)
     fun stopsSearchingWhenTheRemoteLeaves() {
         phone.settings.address = ""
         val scenario = launch()
