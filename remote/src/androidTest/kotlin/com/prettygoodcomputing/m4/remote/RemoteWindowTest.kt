@@ -77,22 +77,24 @@ class RemoteWindowTest {
     fun showsOverTheLockScreen() {
         val lockScreenWasOff = DeviceShell.run("locksettings get-disabled").trim() == "true"
         DeviceShell.run("locksettings set-disabled false")
+        val failure = runCatching { showsOverTheLockScreenOnceLocked() }.exceptionOrNull()
         try {
-            showsOverTheLockScreenOnceLocked()
+            unlockThroughTheRemote()
+        }
+        catch (e: Throwable) {
+            if (failure == null) throw e
+            failure.addSuppressed(e)
         }
         finally {
-            try {
-                unlockThroughTheRemote()
-            }
-            finally {
-                DeviceShell.run("locksettings set-disabled $lockScreenWasOff")
-            }
+            DeviceShell.run("locksettings set-disabled $lockScreenWasOff")
         }
+        failure?.let { throw it }
     }
 
     private fun unlockThroughTheRemote() {
-        if (!keyguard.isKeyguardLocked) return
-        scenario?.onActivity { keyguard.requestDismissKeyguard(it, null) }
+        val scenario = scenario ?: return
+        if (!keyguard.isKeyguardLocked || keyguard.isKeyguardSecure) return
+        scenario.onActivity { keyguard.requestDismissKeyguard(it, null) }
         DeviceShell.waitFor("lock screen gone") { !keyguard.isKeyguardLocked }
     }
 

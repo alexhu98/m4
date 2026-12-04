@@ -56,11 +56,17 @@ class DeviceSupport {
     }
 
     fun putBackNotificationRateLimit() {
-        when (val limit = notificationRateLimit ?: return) {
-            "null" -> shell("settings delete global $NOTIFICATION_RATE_LIMIT")
-            else -> shell("settings put global $NOTIFICATION_RATE_LIMIT $limit")
+        val found = (notificationRateLimit ?: return).takeUnless { it in listOf("null", "", LIFTED_NOTIFICATION_RATE) }
+        shell("settings put global $NOTIFICATION_RATE_LIMIT ${found ?: DEFAULT_NOTIFICATION_RATE}")
+        if (found != null) return
+        waitFor("Android's own notification rate limit", { "at ${notificationRate()}" }) {
+            notificationRate() == DEFAULT_NOTIFICATION_RATE.toFloat()
         }
+        shell("settings delete global $NOTIFICATION_RATE_LIMIT")
     }
+
+    private fun notificationRate(): Float? = shell("dumpsys notification").lines()
+        .firstOrNull { it.trim().startsWith(NOTIFICATION_RATE_DUMP) }?.substringAfter("=")?.toFloatOrNull()
 
     private fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
@@ -135,5 +141,7 @@ class DeviceSupport {
         private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
         private const val NOTIFICATION_RATE_LIMIT = "max_notification_enqueue_rate"
         private const val LIFTED_NOTIFICATION_RATE = "1000"
+        private const val DEFAULT_NOTIFICATION_RATE = "5"
+        private const val NOTIFICATION_RATE_DUMP = "mMaxPackageEnqueueRate="
     }
 }

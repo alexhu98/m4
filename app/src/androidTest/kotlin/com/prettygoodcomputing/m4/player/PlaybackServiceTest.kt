@@ -43,8 +43,11 @@ class PlaybackServiceTest {
 
     @After
     fun tearDown() {
-        device.stopServiceAndDeleteClips()
-        device.putBackNotificationRateLimit()
+        try {
+            device.stopServiceAndDeleteClips()
+        } finally {
+            device.putBackNotificationRateLimit()
+        }
     }
 
     private fun clip(asset: String, name: String) = device.clip(asset, name)
