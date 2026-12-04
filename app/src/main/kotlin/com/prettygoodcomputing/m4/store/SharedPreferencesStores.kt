@@ -7,7 +7,8 @@ import com.prettygoodcomputing.m4.core.store.KeyValueStore
 import com.prettygoodcomputing.m4.core.store.KeyValueStores
 
 /** The saved-data files as SharedPreferences, with K4's file names; writes go out with apply(), as K4's do. */
-class SharedPreferencesStores(private val context: Context) : KeyValueStores {
+class SharedPreferencesStores(context: Context) : KeyValueStores {
+    private val context = context.applicationContext
 
     override fun open(name: String): KeyValueStore = SharedPreferencesStore(context.getSharedPreferences(name, Context.MODE_PRIVATE))
 }

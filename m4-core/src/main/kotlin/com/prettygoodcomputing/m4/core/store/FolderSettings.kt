@@ -49,7 +49,7 @@ class FolderSettings(stores: KeyValueStores) {
     }
 
     @Synchronized
-    fun setOptions(folder: String, options: SelectedFolderOptions) {
+    internal fun setOptions(folder: String, options: SelectedFolderOptions) {
         folderOptions.edit { putString(FolderUrls.optionsKey(folder), JSON.encodeToString(options)) }
     }
 

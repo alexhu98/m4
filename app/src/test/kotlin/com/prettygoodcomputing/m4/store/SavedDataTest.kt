@@ -39,7 +39,7 @@ class SavedDataTest {
     private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, error -> errors += error }, { now })
     private val local = FakeLocalFolders()
     private val streaming = FakeStreamingFolders()
-    private val sorter = FileSorter()
+    private var sorter = FileSorter()
     private var files = FileItemStore(writes, { now })
     private var settings = FolderSettings(writes)
     private var lists = FileLists(files, settings, sorter, local, streaming, log)
@@ -57,6 +57,7 @@ class SavedDataTest {
     private fun restart() {
         files = FileItemStore(writes, { now })
         settings = FolderSettings(writes)
+        sorter = FileSorter()
         lists = FileLists(files, settings, sorter, local, streaming, log)
     }
 
@@ -362,6 +363,31 @@ class SavedDataTest {
         local.texts[urlT("b.streaming")] = "media/s/other.mp4\n4000\n30\n"
         lists.refresh(folderT)
         assertEquals(pointer, files[urlT("b.streaming")])
+    }
+
+    @Test
+    fun aChangeMadeWhileAPointerIsReadIsKept() = runTest {
+        listT("b.streaming")
+        local.texts[urlT("b.streaming")] = "media/s/b.mp4\n2000\n90\n"
+        local.onRead = { url -> files.update(url) { it.copy(position = 42_000L, finished = true) } }
+        lists.refresh(folderT)
+        val pointer = files[urlT("b.streaming")]
+        assertEquals(42_000L, pointer.position)
+        assertTrue(pointer.finished)
+        assertEquals("media/s/b.mp4", pointer.streamingUrl)
+        assertEquals(2_000L, pointer.fileSize)
+    }
+
+    @Test
+    fun aRecordWithAnUndefinedOrInfiniteScaleStillSaves() {
+        files.update(FileItem(urlT("a.mp4"), scaleFactor = Float.NaN))
+        files.update(FileItem(urlT("b.mp4"), scaleFactor = Float.POSITIVE_INFINITY))
+        files.update(FileItem(urlT("c.mp4"), position = 5_000L))
+        files.save()
+        restart()
+        assertTrue(files[urlT("a.mp4")].scaleFactor.isNaN())
+        assertEquals(Float.POSITIVE_INFINITY, files[urlT("b.mp4")].scaleFactor)
+        assertEquals(5_000L, files[urlT("c.mp4")].position)
     }
 
     private class CountingStores(private val inner: KeyValueStores) : KeyValueStores {

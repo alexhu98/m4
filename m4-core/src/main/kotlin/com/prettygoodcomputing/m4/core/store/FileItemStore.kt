@@ -9,7 +9,7 @@ import kotlinx.serialization.json.Json
  * when a field differs, and a save writes only changed records. Removed records stay in memory, marked deleted, as
  * in K4, so a file that comes back in the same session keeps its size and duration.
  */
-class FileItemStore(stores: KeyValueStores, private val clock: () -> Long) {
+class FileItemStore(stores: KeyValueStores, private val wallClock: () -> Long) {
     private val fileItems = stores.open(FILE_ITEMS)
     private val dataStore = stores.open(DATA_STORE)
     private val items = mutableMapOf<String, FileItem>()
@@ -34,7 +34,7 @@ class FileItemStore(stores: KeyValueStores, private val clock: () -> Long) {
         if (item.copy(lastUpdated = current.lastUpdated) == current || item.url.isEmpty()) {
             return current
         }
-        val stamped = item.copy(lastUpdated = clock())
+        val stamped = item.copy(lastUpdated = wallClock())
         items[item.url] = stamped
         changed += item.url
         return stamped
@@ -90,7 +90,7 @@ class FileItemStore(stores: KeyValueStores, private val clock: () -> Long) {
         }
         changed.clear()
         if (written) {
-            dataStore.edit { putLong(DATABASE_LAST_UPDATE, clock()) }
+            dataStore.edit { putLong(DATABASE_LAST_UPDATE, wallClock()) }
         }
     }
 
@@ -118,6 +118,7 @@ class FileItemStore(stores: KeyValueStores, private val clock: () -> Long) {
         private val JSON = Json {
             encodeDefaults = true
             ignoreUnknownKeys = true
+            allowSpecialFloatingPointValues = true
         }
     }
 }

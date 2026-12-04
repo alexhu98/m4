@@ -4,6 +4,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.MediaFiles
+import com.prettygoodcomputing.m4.core.library.StreamingPointer
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -26,35 +27,43 @@ class FileLists(
 
     suspend fun refresh(folder: String): List<String> {
         files.save(removeDeleted = true)
-        var sorted = emptyList<String>()
-        try {
+        val listed = try {
             val listed = when (FolderUrls.isStreamingLink(folder)) {
                 true -> listStreaming(folder)
                 false -> listLocal(folder)
             }
             files.removeMissing(listed)
-            val options = settings.options(folder)
-            sorted = sorter.sort(listed, options.sort, options.showPortraitVideosFirst).map { it.url }
+            listed
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log.logException(TAG, e)
+            null
         }
         synchronized(this) {
+            val sorted = listed?.let { sort(folder, it) }.orEmpty()
             cache[folder] = sorted
+            return sorted
         }
-        return sorted
     }
 
     // K4's setSelectedFolderOptions: a new sort order or portrait setting drops the folder's list and every sort score
     fun setOptions(folder: String, options: SelectedFolderOptions, resort: Boolean = true) {
-        settings.setOptions(folder, options)
-        if (resort) {
-            synchronized(this) {
+        synchronized(this) {
+            settings.setOptions(folder, options)
+            if (resort) {
                 cache.remove(folder)
+                sorter.clearScores()
             }
-            sorter.clearScores()
         }
+    }
+
+    private fun sort(folder: String, listed: List<FileItem>): List<String> = try {
+        val options = settings.options(folder)
+        sorter.sort(listed, options.sort, options.showPortraitVideosFirst).map { it.url }
+    } catch (e: Exception) {
+        log.logException(TAG, e)
+        emptyList()
     }
 
     private suspend fun listLocal(folder: String): List<FileItem> {
@@ -65,14 +74,17 @@ class FileLists(
         }
         val listed = mutableListOf<FileItem>()
         for (file in listing.filter { MediaFiles.isAccepted(it.url) }) {
-            var item = files[file.url]
-            if (item.fileSize == 0L) {
-                item = item.copy(fileSize = file.length, lastModified = file.lastModified, error = false)
-                if (MediaFiles.isStreamingPointer(file.url)) {
-                    item = withPointer(item)
-                }
+            val pointer = when (files[file.url].fileSize == 0L && MediaFiles.isStreamingPointer(file.url)) {
+                true -> readPointer(file.url)
+                false -> null
             }
-            listed += files.update(comeBack(item))
+            listed += files.update(file.url) { item ->
+                val sized = when (item.fileSize) {
+                    0L -> withPointer(item.copy(fileSize = file.length, lastModified = file.lastModified, error = false), pointer)
+                    else -> item
+                }
+                comeBack(sized)
+            }
         }
         if (listed.isEmpty()) {
             files.cleanUpFolder(folder)
@@ -80,17 +92,21 @@ class FileLists(
         return listed
     }
 
-    private suspend fun withPointer(item: FileItem): FileItem {
+    private suspend fun readPointer(url: String): StreamingPointer? {
         val text = try {
-            local.readText(item.url)
+            local.readText(url)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log.logException(TAG, e)
             null
-        } ?: return item
-        val pointer = MediaFiles.parseStreamingPointer(text)
-        return item.copy(
+        }
+        return text?.let { MediaFiles.parseStreamingPointer(it) }
+    }
+
+    private fun withPointer(item: FileItem, pointer: StreamingPointer?): FileItem = when (pointer) {
+        null -> item
+        else -> item.copy(
             streamingUrl = pointer.streamingUrl,
             fileSize = pointer.fileSize ?: item.fileSize,
             duration = pointer.duration ?: item.duration,
@@ -101,17 +117,19 @@ class FileLists(
         val listing = streaming.list(FolderUrls.parseStreamingFolderName(folder))
         val serverPath = streaming.serverPath()
         return listing.map { file ->
-            val item = files[serverPath + file.url]
-            val updated = item.copy(
-                fileSize = file.fileSize,
-                lastModified = file.lastModified,
-                duration = file.duration * 1000,
-                width = file.width,
-                height = file.height,
-                rotated = MediaFiles.rotatedFromServer(item.rotated, file.width, file.height),
-                streamingUrl = file.url,
-            )
-            files.update(comeBack(updated))
+            files.update(serverPath + file.url) { item ->
+                comeBack(
+                    item.copy(
+                        fileSize = file.fileSize,
+                        lastModified = file.lastModified,
+                        duration = file.duration * 1000,
+                        width = file.width,
+                        height = file.height,
+                        rotated = MediaFiles.rotatedFromServer(item.rotated, file.width, file.height),
+                        streamingUrl = file.url,
+                    ),
+                )
+            }
         }
     }
 

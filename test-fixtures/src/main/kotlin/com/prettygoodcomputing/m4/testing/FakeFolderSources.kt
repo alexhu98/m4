@@ -11,13 +11,17 @@ class FakeLocalFolders : LocalFolderSource {
     val listings = mutableMapOf<String, List<LocalFile>?>()
     val texts = mutableMapOf<String, String>()
     var error: Exception? = null
+    var onRead: (String) -> Unit = {}
 
     override suspend fun list(folder: String): List<LocalFile>? {
         error?.let { throw it }
         return listings[folder]
     }
 
-    override suspend fun readText(url: String): String? = texts[url]
+    override suspend fun readText(url: String): String? {
+        onRead(url)
+        return texts[url]
+    }
 
     companion object {
         fun folder(id: String): String = "content://com.android.externalstorage.documents/tree/${encode("primary:$id")}"
