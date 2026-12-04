@@ -110,7 +110,7 @@ class PlayerEngineTest {
         return Uri.fromFile(file).toString()
     }
 
-    private fun savedJson(url: String): JSONObject = JSONObject(savedText(url)!!)
+    private fun savedJson(url: String): JSONObject = JSONObject(checkNotNull(savedText(url)) { "no saved record for $url" })
 
     private fun savedText(url: String): String? =
         context.getSharedPreferences(FileItemStore.FILE_ITEMS, Context.MODE_PRIVATE).getString(url, null)
@@ -217,18 +217,21 @@ class PlayerEngineTest {
         val a = long("a.mp4")
         engine.open(a, listOf(a))
         ready()
+        engine.pause()
+        engine.seek(SeekAction.SeekTo(10_000L))
+        ready()
         val savedAt = mutableListOf<Long>()
         var last = savedText(a)?.let { JSONObject(it).getLong("position") }
-        for (second in 1..140) {
-            run(player).untilPositionAtLeast(second * 1_000L + 500L)
+        engine.resume()
+        for (second in 0..140) {
+            run(player).untilPositionAtLeast(10_000L + second * 1_000L + 500L)
             val saved = savedText(a)?.let { JSONObject(it).getLong("position") }
             if (saved != last) savedAt += second.toLong()
             last = saved
         }
         val gaps = savedAt.zipWithNext { earlier, later -> later - earlier }
-        assertTrue("first save $savedAt", savedAt.first() <= 5L)
-        assertTrue("each gap one tick longer, up to 15: $gaps", gaps.zipWithNext().all { (gap, next) -> next == minOf(gap + 1, 15L) })
-        assertEquals(15L, gaps.last())
+        assertEquals("first save on resuming: $savedAt", 0L, savedAt.firstOrNull())
+        assertEquals("each gap one tick longer, up to 15: $savedAt", (2L..15L).toList() + 15L, gaps)
     }
 
     @Test
