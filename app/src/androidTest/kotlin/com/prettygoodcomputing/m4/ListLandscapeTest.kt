@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 
 /**
  * The list on a device held upright, as the emulator starts: it turns to landscape, on either side as the sensor says
- * (K4's sensorLandscape), and isn't recreated by the turn.
+ * (K4's sensorLandscape), and isn't recreated by the turn; it shows no status bar, as K4's windowFullscreen theme.
  */
 @RunWith(AndroidJUnit4::class)
 class ListLandscapeTest {
@@ -47,6 +47,7 @@ class ListLandscapeTest {
                 activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
                     rotation(activity) in setOf(Surface.ROTATION_90, Surface.ROTATION_270)
             }
+            device.waitFor("no status bar") { !device.statusBarShown(activity) }
             var same = false
             scenario.onActivity { same = it === activity }
             assertFalse("the turn didn't recreate the screen", !same || device.onMain { activity.isFinishing })

@@ -18,8 +18,9 @@ import com.prettygoodcomputing.m4.core.player.PlayerOrientation
  * The activity's window while the player shows: the system bars hidden, hidden again whenever the window regains the
  * focus (App.enterImmersiveMode from MainActivity.showPlayer and onWindowFocusChanged); the screen kept on as the
  * 1 s tick says (PlayerFragment.updateKeepScreenOn); and landscape, one side only for a turned video
- * (PlayerFragment.lockRotatedVideo). When the player goes, the bars show, the screen may time out and the window keeps
- * sensor landscape, as K4's PlayerFragment.finish and showMainLayout leave it.
+ * (PlayerFragment.lockRotatedVideo). When the player goes, the screen may time out and the window keeps sensor
+ * landscape, as K4's PlayerFragment.finish and showMainLayout leave it; the bars stay hidden, transient by swipe, as
+ * App.exitImmersiveMode shows only the cutout under K4's windowFullscreen theme.
  */
 @Composable
 internal fun PlayerWindow(keepScreenOn: Boolean, orientation: PlayerOrientation) {
@@ -39,7 +40,7 @@ internal fun PlayerWindow(keepScreenOn: Boolean, orientation: PlayerOrientation)
     LaunchedEffect(orientation) { activity.requestedOrientation = orientation.activityInfo() }
     DisposableEffect(activity) {
         onDispose {
-            WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+            WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.displayCutout())
             window.keepScreenOn(false)
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }

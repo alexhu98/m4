@@ -26,7 +26,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The activity's window while the player screen shows, on Robolectric: the system bars hidden, the screen kept on as
- * K4's 1 s tick says, and landscape; and all three given back when the screen goes.
+ * K4's 1 s tick says, and landscape; when the screen goes, the screen may time out and sensor landscape is back, while
+ * the bars stay hidden as K4's App.exitImmersiveMode leaves them.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -59,14 +60,14 @@ class PlayerWindowTest {
 
     @Test
     @Covers(218)
-    fun theSystemBarsHideWhileThePlayerShowsAndComeBackWhenItGoes() {
+    fun theSystemBarsHideWhileThePlayerShowsAndStayHiddenWhenItGoes() {
         assertFalse(barVisible(WindowInsetsCompat.Type.statusBars()))
         assertFalse(barVisible(WindowInsetsCompat.Type.navigationBars()))
 
         shown = false
         compose.waitForIdle()
-        assertTrue(barVisible(WindowInsetsCompat.Type.statusBars()))
-        assertTrue(barVisible(WindowInsetsCompat.Type.navigationBars()))
+        assertFalse("the status bar after", barVisible(WindowInsetsCompat.Type.statusBars()))
+        assertFalse("the navigation bar after", barVisible(WindowInsetsCompat.Type.navigationBars()))
     }
 
     @Test

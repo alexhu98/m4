@@ -4,10 +4,7 @@ import android.app.ActivityManager
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.SystemClock
-import android.view.View
 import android.view.WindowManager
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.UiDevice
@@ -54,14 +51,6 @@ class PlayerLifecycleTest {
     private fun screenKeptOn(activity: MainActivity): Boolean =
         activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
 
-    // below Android 11, WindowInsetsCompat can't tell a hidden status bar from the root insets, so the window's flags
-    @Suppress("DEPRECATION")
-    private fun barsVisible(activity: MainActivity): Boolean {
-        val decor = activity.window.decorView
-        if (Build.VERSION.SDK_INT < 30) return decor.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
-        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
-    }
-
     private fun closedM4(activity: MainActivity): Boolean = activity.isFinishing || activity.isDestroyed
 
     @Test
@@ -69,7 +58,9 @@ class PlayerLifecycleTest {
     fun thePlayerShowsFullScreenInLandscapeWithTheScreenKeptOn() = play { activity ->
         device.waitFor("sensor landscape") { activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
         device.waitFor("the screen kept on") { screenKeptOn(activity) }
-        device.waitFor("the system bars to hide") { !barsVisible(activity) }
+        device.waitFor("the system bars to hide") {
+            !device.statusBarShown(activity) && !device.navigationBarShown(activity)
+        }
 
         device.onMain { activity.playback.pauseOrResume() }
         device.waitFor("paused") { activity.playback.controller?.playWhenReady == false }
@@ -126,7 +117,7 @@ class PlayerLifecycleTest {
         device.waitFor("the service to shut") { !device.serviceRunning() }
         assertFalse("M4 stays open", device.onMain { closedM4(activity) })
         device.waitFor("the screen allowed to time out") { !screenKeptOn(activity) }
-        device.waitFor("the system bars back") { barsVisible(activity) }
+        assertFalse("the status bar stays hidden", device.onMain { device.statusBarShown(activity) })
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, device.onMain { activity.requestedOrientation })
     }
 

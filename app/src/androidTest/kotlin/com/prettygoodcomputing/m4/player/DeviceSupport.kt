@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
 import android.Manifest
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -9,6 +10,10 @@ import android.media.session.MediaSession
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
+import android.view.WindowManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.library.FileItem
@@ -55,6 +60,25 @@ class DeviceSupport {
             if (SystemClock.elapsedRealtime() >= end) throw AssertionError("timed out waiting for $what ${onMain(state)}")
             SystemClock.sleep(100)
         }
+    }
+
+    // below Android 11, WindowInsetsCompat can't tell a hidden status bar from the root insets, so the window's
+    // windowFullscreen flag and the decor's flag from the insets controller; read on the main thread
+    @Suppress("DEPRECATION")
+    fun statusBarShown(activity: Activity): Boolean {
+        val window = activity.window
+        if (Build.VERSION.SDK_INT < 30) {
+            return window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN == 0 &&
+                window.decorView.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        }
+        return ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
+    }
+
+    @Suppress("DEPRECATION")
+    fun navigationBarShown(activity: Activity): Boolean {
+        val decor = activity.window.decorView
+        if (Build.VERSION.SDK_INT < 30) return decor.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true
     }
 
     fun serviceRunning(): Boolean {

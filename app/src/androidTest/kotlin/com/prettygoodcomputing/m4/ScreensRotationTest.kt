@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 
 /**
  * The Folders and Settings screens on a device held upright, as the emulator starts: unlike the list, each follows the
- * sensor (K4's "sensor"), so it shows upright.
+ * sensor (K4's "sensor"), so it shows upright, with no status bar as K4's windowFullscreen theme.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreensRotationTest {
@@ -52,6 +52,7 @@ class ScreensRotationTest {
             device.waitFor("the screen upright", { "orientation ${activity.resources.configuration.orientation}" }) {
                 activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
             }
+            device.waitFor("no status bar") { !device.statusBarShown(activity) }
         }
     }
 }
