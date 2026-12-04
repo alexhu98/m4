@@ -21,6 +21,7 @@ class FileSorter {
     private val scores = mutableMapOf<String, Long>()
 
     // the order K4 shows: the comparator, then for size and duration the non-JAV part of K4's alternateVideoType
+    @Synchronized
     fun sort(items: List<FileItem>, sortBy: SortBy, portraitFirst: Boolean = true): List<FileItem> {
         if (items.size <= 1) {
             return items
@@ -38,8 +39,10 @@ class FileSorter {
         }
     }
 
-    // the selection for a file that left the list: compared in the comparator's order, not the shown one
+    // the selection once the list changes: the same file while it is listed; for a file that left the list, compared in the comparator's order, not the shown one
+    @Synchronized
     fun findClosest(shown: List<FileItem>, selected: FileItem, sortBy: SortBy): FileItem? {
+        shown.firstOrNull { it.url == selected.url }?.let { return it }
         val compare = comparator(shown, sortBy, hasRotatedVideo(shown))
         val before = shown.firstOrNull { compare.compare(it, selected) < 0 }
         val after = shown.firstOrNull { compare.compare(it, selected) >= 0 }
@@ -47,7 +50,7 @@ class FileSorter {
         return if (result != null && result.url == shown.last().url) null else result
     }
 
-    fun comparator(items: List<FileItem>, sortBy: SortBy, hasRotatedVideo: Boolean): Comparator<FileItem> {
+    internal fun comparator(items: List<FileItem>, sortBy: SortBy, hasRotatedVideo: Boolean): Comparator<FileItem> {
         val maxFileSize = maxOrDefault(items, sortBy) { it.fileSize }
         val maxDuration = maxOrDefault(items, sortBy) { it.duration }
         val count = items.size

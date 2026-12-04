@@ -97,6 +97,28 @@ class FileSorterTest {
             else "${case.name}: shown ${sorted.map { it.name }}, closest '$closest', K4 '${case.closest}'"
         }
         assertEquals(emptyList<String>(), wrong)
+        check(recording.closest.isNotEmpty())
+    }
+
+    @Test
+    @Covers(17)
+    fun aSelectedFileStillInTheListStaysSelected() {
+        val sorter = FileSorter()
+        val mb = 1024L * 1024L
+        val shown = sorter.sort(
+            listOf(FileItem(url("kept", "alpha.mp4"), fileSize = 300 * mb), FileItem(url("kept", "bravo.mp4"), fileSize = 100 * mb)),
+            SortBy.SIZE,
+        )
+        assertEquals(listOf("bravo.mp4", "alpha.mp4"), shown.map { it.name })
+        assertEquals(shown[0], sorter.findClosest(shown, shown[0].copy(position = 5000L), SortBy.SIZE))
+        assertEquals(shown[1], sorter.findClosest(shown, shown[1], SortBy.SIZE))
+    }
+
+    @Test
+    fun portraitFilesSortWithTheRestWhenPortraitFirstIsOff() {
+        val files = listOf(FileItem(url("off", "charlie.mp4")), FileItem(url("off", "bravo.mp4"), rotated = true), FileItem(url("off", "alpha.mp4")))
+        assertEquals(listOf("bravo.mp4", "alpha.mp4", "charlie.mp4"), FileSorter().sort(files, SortBy.NAME).map { it.name })
+        assertEquals(listOf("alpha.mp4", "bravo.mp4", "charlie.mp4"), FileSorter().sort(files, SortBy.NAME, portraitFirst = false).map { it.name })
     }
 
     @Test
@@ -105,5 +127,6 @@ class FileSorterTest {
         assertEquals(SortBy.DATE, SortBy.fromPrefValue(K4Library.SORT_BY_DATE))
         assertEquals(SortBy.SIZE, SortBy.fromPrefValue(K4Library.SORT_BY_SIZE))
         assertEquals(SortBy.DURATION, SortBy.fromPrefValue(K4Library.SORT_BY_DURATION))
+        assertEquals(SortBy.NAME, SortBy.fromPrefValue(""))
     }
 }

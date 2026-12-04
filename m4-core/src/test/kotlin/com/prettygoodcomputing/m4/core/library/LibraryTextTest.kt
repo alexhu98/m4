@@ -31,6 +31,7 @@ class LibraryTextTest {
             if (icon.drawableName == case.icon) null else "${case.position}/${case.duration} finished ${case.finished}: ${icon.drawableName}, K4 ${case.icon}"
         }
         assertEquals(emptyList<String>(), wrong)
+        check(recording.progressIcons.isNotEmpty())
     }
 
     @Test
@@ -40,6 +41,7 @@ class LibraryTextTest {
             if (text == case.text) null else "${case.time} ${case.showZero} '${case.suffix}': '$text', K4 '${case.text}'"
         }
         assertEquals(emptyList<String>(), wrong)
+        check(recording.times.isNotEmpty())
     }
 
     @Test
@@ -47,11 +49,13 @@ class LibraryTextTest {
         val files = recording.fileSizes.filter { LibraryText.formatFileSize(it.size) != it.text }
         val folders = recording.folderSizes.filter { LibraryText.formatFolderSize(it.size) != it.text }
         assertEquals(emptyList<K4Library.SizeCase>(), files + folders)
+        check(recording.fileSizes.isNotEmpty() && recording.folderSizes.isNotEmpty())
     }
 
     @Test
     fun fileNameMatchesK4() {
         assertEquals(emptyList<K4Library.FileNameCase>(), recording.fileNames.filter { LibraryText.formatFileName(it.url) != it.text })
+        check(recording.fileNames.isNotEmpty())
     }
 
     @Test

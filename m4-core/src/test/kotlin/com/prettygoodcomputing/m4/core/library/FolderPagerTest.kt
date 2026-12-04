@@ -64,7 +64,8 @@ class FolderPagerTest {
 
     @Test
     fun pagesMatchK4sRecording() {
-        val wrong = K4Library.load().pager.flatMap { case ->
+        val cases = K4Library.load().pager
+        val wrong = cases.flatMap { case ->
             val count = case.folderCount
             val counts = listOf(FolderPager.getPageCount(count) to case.pageCount, FolderPager.getStartPage(count) to case.startPage)
                 .filter { (m4, k4) -> m4 != k4 }.map { "$count folders: page count or start ${it.first}, K4 ${it.second}" }
@@ -76,5 +77,6 @@ class FolderPagerTest {
             }
         }
         assertEquals(emptyList<String>(), wrong)
+        check(cases.isNotEmpty())
     }
 }

@@ -32,7 +32,7 @@ class MediaFilesTest {
             "DashMediaSource\$Factory" to MediaSourceType.DASH,
         )
         val cases = K4Playback.load().mediaItems.filter { it.intendedDifference == null }
-        val wrong = cases.filter { MediaFiles.sourceType(it.uri) != k4Sources.getValue(it.source) }.map { it.uri }
+        val wrong = cases.filter { MediaFiles.sourceType(it.url) != k4Sources.getValue(it.source) }.map { it.url }
         assertEquals(emptyList<String>(), wrong)
         assertEquals(k4Sources.values.toSet(), cases.map { k4Sources.getValue(it.source) }.toSet())
     }
