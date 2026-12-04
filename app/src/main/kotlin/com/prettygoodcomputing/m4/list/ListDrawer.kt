@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -34,10 +35,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prettygoodcomputing.m4.R
@@ -73,6 +77,12 @@ internal fun ListDrawer(
     content: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val direction = LocalLayoutDirection.current
+    val navigationBars = WindowInsets.navigationBars
+    val edgeInset = when (direction) {
+        LayoutDirection.Ltr -> navigationBars.getLeft(LocalDensity.current, direction)
+        LayoutDirection.Rtl -> navigationBars.getRight(LocalDensity.current, direction)
+    }
     val pick = { action: () -> Unit ->
         action()
         scope.launch { state.close() }
@@ -103,7 +113,9 @@ internal fun ListDrawer(
                 DrawerItem(R.drawable.ic_menu_exit, R.string.drawer_exit) { pick(onExitApp) }
             }
         },
-        modifier = Modifier.edgeSwipeOpens(!state.isOpen) { scope.launch { state.open() } },
+        modifier = Modifier.edgeSwipeOpens(!state.isOpen, edgeInset, direction == LayoutDirection.Rtl) {
+            scope.launch { state.open() }
+        },
         drawerState = state,
         gesturesEnabled = state.isOpen,
         scrimColor = DRAWER_SCRIM,
@@ -134,32 +146,37 @@ private fun DrawerItem(@DrawableRes icon: Int, @StringRes text: Int, onClick: ()
     }
 }
 
-// DrawerLayout's edge drag: a press within 20 dp of the left edge that moves right past the touch slop, more across
-// than down, opens the drawer and keeps the rest of its gesture from the views under it; a tap there still reaches them
-private fun Modifier.edgeSwipeOpens(enabled: Boolean, onOpen: () -> Unit): Modifier = pointerInput(enabled) {
-    if (!enabled) return@pointerInput
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        if (down.position.x > DRAWER_EDGE.toPx()) return@awaitEachGesture
-        val slop = viewConfiguration.touchSlop
-        var moved = Offset.Zero
-        var opened = false
-        while (true) {
-            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            if (!change.pressed) break
-            if (opened) {
-                change.consume()
-                continue
-            }
-            moved += change.positionChange()
-            when {
-                moved.x > slop && moved.x > abs(moved.y) -> {
+// DrawerLayout's edge drag: a press within 20 dp of the drawer's edge, past a navigation bar there, that moves inward
+// past the touch slop, more across than down, opens the drawer and keeps the rest of its gesture from the views under
+// it; a tap there still reaches them
+private fun Modifier.edgeSwipeOpens(enabled: Boolean, edgeInset: Int, rtl: Boolean, onOpen: () -> Unit): Modifier =
+    pointerInput(enabled, edgeInset, rtl) {
+        if (!enabled) return@pointerInput
+        val inward = if (rtl) -1f else 1f
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val fromEdge = if (rtl) size.width - down.position.x else down.position.x
+            if (fromEdge > edgeInset + DRAWER_EDGE.toPx()) return@awaitEachGesture
+            val slop = viewConfiguration.touchSlop
+            var moved = Offset.Zero
+            var opened = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                if (opened) {
                     change.consume()
-                    opened = true
-                    onOpen()
+                    continue
                 }
-                abs(moved.y) > slop || moved.x < -slop -> break
+                moved += change.positionChange()
+                val across = moved.x * inward
+                when {
+                    across > slop && across > abs(moved.y) -> {
+                        change.consume()
+                        opened = true
+                        onOpen()
+                    }
+                    abs(moved.y) > slop || across < -slop -> break
+                }
             }
         }
     }
-}

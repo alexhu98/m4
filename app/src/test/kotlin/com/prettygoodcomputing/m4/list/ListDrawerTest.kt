@@ -3,7 +3,9 @@ package com.prettygoodcomputing.m4.list
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
@@ -89,21 +92,23 @@ class ListDrawerTest {
         local.listings[folder] = files.map { (name, size) -> LocalFile(url(folder, name), size, NOW) }
     }
 
-    private fun show(vararg folders: String) {
+    private fun show(vararg folders: String, direction: LayoutDirection = LayoutDirection.Ltr) {
         settings.setSelectedFolders(folders.toList())
         model = FolderListModel(settings, files, lists, { false }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
         model.onPlay = { _, _ -> calls += "play" }
         compose.setContent {
-            ListScreen(
-                model,
-                { LibraryText.formatFolderName(it) { _, _ -> "" } },
-                FolderTotals(files, lists, freeSpace),
-                onExit = { calls += "exit" },
-                onExitApp = { calls += "exit app" },
-                onBack = { calls += "back" },
-                onFolders = { calls += "folders" },
-                onSettings = { calls += "settings" },
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                ListScreen(
+                    model,
+                    { LibraryText.formatFolderName(it) { _, _ -> "" } },
+                    FolderTotals(files, lists, freeSpace),
+                    onExit = { calls += "exit" },
+                    onExitApp = { calls += "exit app" },
+                    onBack = { calls += "back" },
+                    onFolders = { calls += "folders" },
+                    onSettings = { calls += "settings" },
+                )
+            }
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
@@ -184,12 +189,38 @@ class ListDrawerTest {
     }
 
     @Test
+    @Covers(34)
+    fun rightToLeftASwipeFromTheRightEdgeOpensTheDrawer() {
+        list(folderT, "clip a.mp4" to GIB)
+        show(folderT, direction = LayoutDirection.Rtl)
+        compose.onNode(isRoot()).performTouchInput {
+            down(Offset(10f, centerY))
+            repeat(10) { moveBy(Offset(30f, 0f)) }
+            up()
+        }
+        idle(SETTLE_MILLIS)
+        drawerClosed()
+
+        compose.onNode(isRoot()).performTouchInput {
+            down(Offset(right - 10f, centerY))
+            repeat(10) { moveBy(Offset(-30f, 0f)) }
+            up()
+        }
+        idle(SETTLE_MILLIS)
+        val sheet = compose.onNodeWithTag(DRAWER_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val root = compose.onNode(isRoot()).fetchSemanticsNode().boundsInRoot
+        assertEquals("from the right", root.right, sheet.right, 1f)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
     @Covers(35)
     fun exitCallsTheAppsExitAndClosesTheDrawer() {
         show()
         openDrawer()
         compose.onNodeWithText("Exit").performClick()
         idle(SETTLE_MILLIS)
+        drawerClosed()
         assertEquals(listOf("exit app"), calls)
     }
 

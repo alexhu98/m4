@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
     // activity is finishing so that exitApp still removes the task
     private fun leavePlayer() {
         playback.stop()
-        closePlayer(exitApp = true)
+        exitApp(removeDeleted = true)
     }
 
     override fun onResume() {

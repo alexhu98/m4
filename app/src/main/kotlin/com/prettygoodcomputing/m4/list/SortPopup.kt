@@ -116,7 +116,7 @@ private fun SortItem(text: String, checked: Boolean, onClick: () -> Unit) {
     }
 }
 
-// a PopupWindow's drop-down: under the anchor from its left edge, moved left to stay on screen, or above the anchor when
+// a PopupWindow's drop-down: under the anchor from its start edge, moved to stay on screen, or above the anchor when
 // there's more room there than below
 private object DropDownPosition : PopupPositionProvider {
     override fun calculatePosition(
@@ -125,7 +125,11 @@ private object DropDownPosition : PopupPositionProvider {
         layoutDirection: LayoutDirection,
         popupContentSize: IntSize,
     ): IntOffset {
-        val x = anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val start = when (layoutDirection) {
+            LayoutDirection.Ltr -> anchorBounds.left
+            LayoutDirection.Rtl -> anchorBounds.right - popupContentSize.width
+        }
+        val x = start.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0)
         val below = windowSize.height - anchorBounds.bottom
         val y = when {
             popupContentSize.height <= below || below >= anchorBounds.top -> anchorBounds.bottom
