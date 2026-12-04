@@ -2,6 +2,8 @@ package com.prettygoodcomputing.m4
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.Surface
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,9 +28,15 @@ class ListLandscapeTest {
     @Suppress("DEPRECATION")
     private fun rotation(activity: MainActivity): Int = activity.windowManager.defaultDisplay.rotation
 
+    private fun displayRotation(): Int =
+        device.context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).rotation
+
     @Test
     @Covers(301)
     fun theListIsLockedToLandscapeEitherSide() {
+        device.waitFor("the device upright before the launch", { "rotation ${displayRotation()}" }) {
+            displayRotation() in setOf(Surface.ROTATION_0, Surface.ROTATION_180)
+        }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }

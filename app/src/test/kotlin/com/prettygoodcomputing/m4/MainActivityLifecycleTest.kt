@@ -37,15 +37,25 @@ class MainActivityLifecycleTest {
         compose.waitForIdle()
     }
 
-    private fun savedPosition(url: String): String = saved.getString(url, "").orEmpty()
+    private fun savedRecord(url: String): String = saved.getString(url, "").orEmpty()
 
-    // a change only in memory, as the player's tick leaves it between saves
+    private fun positionField(position: Long): String = "\"position\":$position"
+
+    // a change only in memory, as the player's tick leaves it between saves, and a record deleted since its last save
     private fun changeUnsaved(position: Long) {
         val files = M4Application.fileItems
-        files.update(FileItem(FILE))
+        files.update(FileItem(FILE, position = 1_000L))
+        files.update(FileItem(GONE, position = 1_000L))
         files.save()
         files.update(FileItem(FILE, position = position))
-        assertFalse(savedPosition(FILE).contains("$position"))
+        files.update(FileItem(GONE, position = 1_000L, deleted = true))
+        assertFalse(savedRecord(FILE).contains(positionField(position)))
+        assertFalse(savedRecord(GONE).contains(DELETED_FIELD))
+    }
+
+    private fun assertSavedKeepingDeleted(position: Long) {
+        assertTrue("the change saved", savedRecord(FILE).contains(positionField(position)))
+        assertTrue("the deleted record kept", savedRecord(GONE).contains(DELETED_FIELD))
     }
 
     @Test
@@ -53,7 +63,7 @@ class MainActivityLifecycleTest {
     fun pausingTheScreenSavesTheChangedRecords() {
         changeUnsaved(61_000L)
         compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
-        assertTrue(savedPosition(FILE).contains("61000"))
+        assertSavedKeepingDeleted(61_000L)
     }
 
     @Test
@@ -61,7 +71,7 @@ class MainActivityLifecycleTest {
     fun leavingByHomeSavesBeforeTheScreenPauses() {
         changeUnsaved(62_000L)
         InstrumentationRegistry.getInstrumentation().callActivityOnUserLeaving(compose.activity)
-        assertTrue(savedPosition(FILE).contains("62000"))
+        assertSavedKeepingDeleted(62_000L)
     }
 
     @Test
@@ -72,11 +82,13 @@ class MainActivityLifecycleTest {
         idle()
         assertTrue(compose.activity.isFinishing)
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        assertTrue(savedPosition(FILE).contains("63000"))
+        assertSavedKeepingDeleted(63_000L)
     }
 
     private companion object {
         const val SETTLE_MILLIS = 1_000L
         const val FILE = "content://com.android.externalstorage.documents/tree/primary%3Au/document/primary%3Au%2Fa.mp4"
+        const val GONE = "content://com.android.externalstorage.documents/tree/primary%3Au/document/primary%3Au%2Fb.mp4"
+        const val DELETED_FIELD = "\"deleted\":true"
     }
 }

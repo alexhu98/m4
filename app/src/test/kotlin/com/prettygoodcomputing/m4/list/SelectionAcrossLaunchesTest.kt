@@ -111,10 +111,11 @@ class SelectionAcrossLaunchesTest {
         assertEquals("the last played file, in the last selected folder", url(folderT, "t3.mp4"), next.highlight(folderT))
         assertEquals(url(folderU, "u3.mp4"), next.highlight(folderU))
 
-        val firstAgain = launch()
-        firstAgain.settings.setLastPlayItem(url(folderU, "u1.mp4"))
-        val third = launch().model
-        assertEquals("a last played file in another folder changes nothing", url(folderU, "u3.mp4"), third.highlight(folderU))
+        val third = launch()
+        third.settings.setLastPlayItem(url(folderU, "u1.mp4"))
+        val fourth = launch().model
+        assertEquals("a last played file in another folder changes nothing", url(folderU, "u3.mp4"), fourth.highlight(folderU))
+        assertEquals("nor the last selected folder's selection", url(folderT, "t2.mp4"), fourth.highlight(folderT))
     }
 
     private companion object {
