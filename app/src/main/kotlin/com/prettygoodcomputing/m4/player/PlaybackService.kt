@@ -124,6 +124,9 @@ class PlaybackSessionCallback(
     // draw the controls from. Without seeking within the file, its seek bar can't be dragged, as K4's session has no
     // seek-to action
     override fun onConnect(session: MediaSession, controller: ControllerInfo): ConnectionResult {
+        if (controller.uid != Process.myUid() && !controller.isTrusted) {
+            return ConnectionResult.AcceptedResultBuilder(session, controller).build()
+        }
         val sessionCommands = ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
             .add(PlaybackCommands.NEXT_FILE)
             .add(PlaybackCommands.STOP)

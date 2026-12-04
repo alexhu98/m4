@@ -28,8 +28,11 @@ class SessionPlayer(
 
     override fun getState(): State {
         val state = super.getState()
-        val session = state.buildUpon()
-            .setAvailableCommands(state.availableCommands.buildUpon().removeAll(*ENGINE_ONLY_COMMANDS).build())
+        val commands = state.availableCommands.buildUpon()
+            .removeAll(*ENGINE_ONLY_COMMANDS)
+            .addIf(Player.COMMAND_SEEK_FORWARD, !state.timeline.isEmpty)
+            .build()
+        val session = state.buildUpon().setAvailableCommands(commands)
         if (!state.timeline.isEmpty) session.setPlaylist(state.timeline, state.currentTracks, nowPlaying())
         return session.build()
     }

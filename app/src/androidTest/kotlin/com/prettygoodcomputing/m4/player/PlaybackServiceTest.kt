@@ -15,8 +15,10 @@ import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.testing.Covers
 import java.io.File
 import kotlin.math.abs
@@ -63,7 +65,7 @@ class PlaybackServiceTest {
         clips.mkdirs()
         val file = File(clips, name)
         instrumentation.context.assets.open("clips/$asset").use { input -> file.outputStream().use { input.copyTo(it) } }
-        return Uri.fromFile(file).toString()
+        return Uri.fromFile(file).toString().also { M4Application.fileItems.update(FileItem(it)) }
     }
 
     private fun <T> onMain(read: () -> T): T {

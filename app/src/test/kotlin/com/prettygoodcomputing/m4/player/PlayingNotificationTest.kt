@@ -8,9 +8,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.os.Process
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.os.bundleOf
+import androidx.media3.common.MediaLibraryInfo
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -18,6 +20,7 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.test.utils.FakeAudioRenderer
 import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.FakeVideoRenderer
@@ -83,11 +86,11 @@ class PlayingNotificationTest {
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
     )
     private var stops = 0
+    private val callback =
+        PlaybackSessionCallback(engine, BluetoothPlayGuard { 10_000_000L }, log, PlayingNotification.platformButtons(context))
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, { stops++ }))
         .setId("PlayingNotificationTest")
-        .setCallback(
-            PlaybackSessionCallback(engine, BluetoothPlayGuard { 10_000_000L }, log, PlayingNotification.platformButtons(context)),
-        )
+        .setCallback(callback)
         .build()
     private val provider = PlayingNotification(context) { engine.playingDuration }
     private val controllers = mutableListOf<ListenableFuture<MediaController>>()
@@ -217,6 +220,32 @@ class PlayingNotificationTest {
         assertEquals(Intent.ACTION_VIEW, tap.savedIntent.action)
         assertEquals(Uri.parse(url), tap.savedIntent.data)
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK, tap.savedIntent.flags)
+    }
+
+    private fun anotherApp(trusted: Boolean): ControllerInfo = ControllerInfo.createTestOnlyControllerInfo(
+        "com.example.car",
+        1,
+        Process.myUid() + 1,
+        MediaLibraryInfo.VERSION_INT,
+        0,
+        trusted,
+        Bundle.EMPTY,
+        false,
+    )
+
+    @Test
+    @Covers(246)
+    fun anotherAppGetsNextFileAndStopOnlyWithMediaControlRights() {
+        val untrusted = callback.onConnect(session, anotherApp(trusted = false))
+        assertFalse(untrusted.availableSessionCommands.contains(PlaybackCommands.NEXT_FILE))
+        assertFalse(untrusted.availableSessionCommands.contains(PlaybackCommands.STOP))
+        assertFalse(untrusted.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+
+        val trusted = callback.onConnect(session, anotherApp(trusted = true))
+        assertTrue(trusted.availableSessionCommands.contains(PlaybackCommands.NEXT_FILE))
+        assertTrue(trusted.availableSessionCommands.contains(PlaybackCommands.STOP))
+        assertFalse("only M4 opens a playlist", trusted.availableSessionCommands.contains(PlaybackCommands.OPEN))
+        assertTrue(trusted.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
     }
 
     @Test

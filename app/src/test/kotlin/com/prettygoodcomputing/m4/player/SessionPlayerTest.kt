@@ -220,6 +220,20 @@ class SessionPlayerTest {
     }
 
     @Test
+    fun fastForwardPlaysTheNextFileBeforeTheFileCanSeek() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        engine.open(a, listOf(a, b))
+        assertFalse("still loading", engine.player.isCurrentMediaItemSeekable)
+
+        sessionPlayer.seekForward()
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+
+        assertEquals(b, engine.url)
+        assertEquals(listOf("playNext"), calls)
+    }
+
+    @Test
     fun controllersCantChangeRepeatShuffleOrTheListTheEngineKeeps() {
         val a = long("a.mp4")
         val b = long("b.mp4")
