@@ -1,0 +1,163 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import android.os.Looper
+import androidx.core.os.bundleOf
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
+import androidx.media3.test.utils.FakeAudioRenderer
+import androidx.media3.test.utils.FakeClock
+import androidx.media3.test.utils.FakeVideoRenderer
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.run
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.util.concurrent.ListenableFuture
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeTimers
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * The session commands the player screen's swipes send, on a real session over the engine with Media3's fake
+ * renderers: the previous and next file with the playing one marked finished on the way, and the jump.
+ */
+@RunWith(RobolectricTestRunner::class)
+class GestureCommandsTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val stores = SharedPreferencesStores(context)
+    private val files = FileItemStore(stores, { 1_000L })
+    private val clock = FakeClock(true)
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+    private val renderers = RenderersFactory { handler, video, audio, _, _ ->
+        val clockHandler = clock.createHandler(handler.looper, null)
+        arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
+    }
+    private val engine = PlayerEngine(
+        context,
+        files,
+        FolderSettings(stores),
+        resolve = { it },
+        log = log,
+        endCloser = PlaylistEndCloser(FakeTimers()) {},
+        timers = ClockTimers(clock, Looper.getMainLooper()),
+        builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+    )
+    private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))
+        .setId("GestureCommandsTest")
+        .setCallback(PlaybackSessionCallback(engine, BluetoothPlayGuard { 10_000_000L }, log, PlayingNotification.platformButtons(context)))
+        .build()
+    private val controllers = mutableListOf<ListenableFuture<MediaController>>()
+    private lateinit var urls: List<String>
+
+    @Before
+    fun openAPausedPlaylist() {
+        urls = listOf("a.mp4", "b.mp4", "c.mp4").map { name ->
+            val file = File(folder.root, name)
+            javaClass.getResourceAsStream("/clips/long-16min.mp4")!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            Uri.fromFile(file).toString()
+        }
+        engine.open(urls[1], urls)
+        run(engine.player).untilState(Player.STATE_READY)
+        engine.pause()
+        settle()
+    }
+
+    @After
+    fun release() {
+        controllers.forEach(MediaController::releaseFuture)
+        session.release()
+        session.player.release()
+    }
+
+    private fun settle() {
+        shadowOf(Looper.getMainLooper()).idle()
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+    }
+
+    private fun connect(hints: Bundle = Bundle.EMPTY): MediaController {
+        val future = MediaController.Builder(context, session.token).setConnectionHints(hints).buildAsync()
+        controllers += future
+        repeat(100) { if (!future.isDone) shadowOf(Looper.getMainLooper()).idle() }
+        assertTrue("the controller connects", future.isDone)
+        return future.get()
+    }
+
+    private fun send(controller: MediaController, command: SessionCommand, args: Bundle): Int {
+        val result = controller.sendCustomCommand(command, args)
+        settle()
+        return result.get().resultCode
+    }
+
+    @Test
+    @Covers(156)
+    fun previousFilePlaysThePreviousOneAndMarksThePlayingOneFinishedWhenAsked() {
+        val m4 = connect()
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.PREVIOUS_FILE, PlaybackCommands.moveArgs(false)))
+        assertEquals(urls[0], engine.url)
+        assertFalse(files[urls[1]].finished)
+
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.PREVIOUS_FILE, PlaybackCommands.moveArgs(true)))
+        assertEquals(urls[2], engine.url)
+        assertTrue(files[urls[0]].finished)
+    }
+
+    @Test
+    @Covers(157)
+    fun nextFileMarksThePlayingOneFinishedOnlyWhenM4Asks() {
+        val m4 = connect()
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.NEXT_FILE, PlaybackCommands.moveArgs(true)))
+        assertEquals(urls[2], engine.url)
+        assertTrue(files[urls[1]].finished)
+
+        val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
+        send(notification, PlaybackCommands.NEXT_FILE, Bundle.EMPTY)
+        assertEquals(urls[0], engine.url)
+        assertFalse("the notification's Next file marks nothing", files[urls[2]].finished)
+    }
+
+    @Test
+    @Covers(155)
+    fun jumpSeeksFromTheSavedPositionBySwipeDistanceAndSpeed() {
+        val m4 = connect()
+        assertEquals(0L, files[urls[1]].position)
+        // 120 px at 1500 px/s: 5 s per 60 px, times 1.5
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(120f, 1500f)))
+        assertEquals(15_000L, engine.player.currentPosition)
+    }
+
+    @Test
+    fun onlyM4CanSendThePreviousFileAndJump() {
+        val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
+        assertFalse(notification.isSessionCommandAvailable(PlaybackCommands.PREVIOUS_FILE))
+        assertFalse(notification.isSessionCommandAvailable(PlaybackCommands.JUMP))
+        val m4 = connect()
+        assertTrue(m4.isSessionCommandAvailable(PlaybackCommands.PREVIOUS_FILE))
+        assertTrue(m4.isSessionCommandAvailable(PlaybackCommands.JUMP))
+    }
+}

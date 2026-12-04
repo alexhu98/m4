@@ -48,6 +48,12 @@ interface PlayerHolder {
     fun seekBackward()
     fun seek(action: SeekAction)
 
+    // PlayerController.jump: a horizontal swipe on the video, in px and px/s
+    fun jump(swipeDistance: Float, swipeVelocity: Float)
+
+    // PlayerFragment's diagonal swipes mark the playing file finished before moving on
+    fun markFinished()
+
     // releases the player for good
     fun release()
 }
@@ -247,6 +253,17 @@ class PlayerEngine(
                 playNext()
             }
         }
+    }
+
+    override fun jump(swipeDistance: Float, swipeVelocity: Float) {
+        if (released) return
+        val item = files[url]
+        seek(PlaybackRules.jump(item.position, item.duration, swipeDistance, swipeVelocity, playingDuration))
+    }
+
+    override fun markFinished() {
+        if (released || url.isEmpty()) return
+        files.update(url) { it.copy(finished = true) }
     }
 
     override fun release() {

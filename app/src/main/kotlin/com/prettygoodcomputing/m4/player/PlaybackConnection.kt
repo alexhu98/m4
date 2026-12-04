@@ -3,15 +3,19 @@ package com.prettygoodcomputing.m4.player
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
+import android.os.Bundle
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.prettygoodcomputing.m4.core.store.FileItemStore
 
 /**
  * M4's MediaController on PlaybackService. It connects when a playlist opens, which starts the service, and lets the
- * service go when the service shuts down (Stop) or the screen releases it. Call it on the main thread.
+ * service go when the service shuts down (Stop) or the screen releases it. The player screen's controls act only on
+ * a connected controller. Call it on the main thread.
  */
-class PlaybackConnection(context: Context) {
+class PlaybackConnection(context: Context, private val files: FileItemStore) : PlayerControls {
     private val context = context.applicationContext
     private var pending: ListenableFuture<MediaController>? = null
 
@@ -21,6 +25,30 @@ class PlaybackConnection(context: Context) {
 
     fun open(url: String, files: List<String>) = withController {
         it.sendCustomCommand(PlaybackCommands.OPEN, PlaybackCommands.openArgs(url, files))
+    }
+
+    override val isPlaying: Boolean
+        get() = controller?.playWhenReady == true
+
+    override val savedDuration: Long
+        get() = controller?.currentMediaItem?.mediaId?.let { files[it].duration } ?: 0L
+
+    override fun pauseOrResume() {
+        controller?.run { if (playWhenReady) pause() else play() }
+    }
+
+    override fun stop() {
+        controller?.stop()
+    }
+
+    override fun jump(distance: Float, velocity: Float) = send(PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(distance, velocity))
+
+    override fun playPrevious(markFinished: Boolean) = send(PlaybackCommands.PREVIOUS_FILE, PlaybackCommands.moveArgs(markFinished))
+
+    override fun playNext(markFinished: Boolean) = send(PlaybackCommands.NEXT_FILE, PlaybackCommands.moveArgs(markFinished))
+
+    private fun send(command: SessionCommand, args: Bundle) {
+        controller?.sendCustomCommand(command, args)
     }
 
     fun release() {

@@ -21,7 +21,7 @@ import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 
 class MainActivity : ComponentActivity() {
-    internal val playback by lazy { PlaybackConnection(this) }
+    internal val playback by lazy { PlaybackConnection(this, M4Application.fileItems) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

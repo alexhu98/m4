@@ -141,6 +141,8 @@ class PlaybackSessionCallback(
                 .setMediaButtonPreferences(notificationButtons)
         } else if (controller.uid == Process.myUid()) {
             sessionCommands.add(PlaybackCommands.OPEN)
+                .add(PlaybackCommands.PREVIOUS_FILE)
+                .add(PlaybackCommands.JUMP)
         }
         return result.setAvailableSessionCommands(sessionCommands.build()).build()
     }
@@ -153,12 +155,29 @@ class PlaybackSessionCallback(
     ): ListenableFuture<SessionResult> {
         when (customCommand.customAction) {
             // PlayerService.onFastForward and onStop
-            PlaybackCommands.ACTION_NEXT_FILE -> engine.playNext()
+            PlaybackCommands.ACTION_NEXT_FILE -> {
+                markFinishedIfAsked(controller, args)
+                engine.playNext()
+            }
             PlaybackCommands.ACTION_STOP -> session.player.stop()
             PlaybackCommands.ACTION_OPEN -> return open(args)
+            // PlayerFragment's swipes on the video
+            PlaybackCommands.ACTION_PREVIOUS_FILE -> {
+                markFinishedIfAsked(controller, args)
+                engine.playPrevious()
+            }
+            PlaybackCommands.ACTION_JUMP ->
+                engine.jump(args.getFloat(PlaybackCommands.KEY_DISTANCE), args.getFloat(PlaybackCommands.KEY_VELOCITY))
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    // the mark and the move happen together here, so no position tick between them can clear the mark
+    private fun markFinishedIfAsked(controller: ControllerInfo, args: Bundle) {
+        if (controller.uid == Process.myUid() && args.getBoolean(PlaybackCommands.KEY_MARK_FINISHED)) {
+            engine.markFinished()
+        }
     }
 
     private fun open(args: Bundle): ListenableFuture<SessionResult> {
@@ -215,19 +234,33 @@ class PlaybackSessionCallback(
 }
 
 /**
- * The session's own commands: M4 alone opens a playlist at a file; Next file and Stop are the notification's buttons
- * on Android 13 and later.
+ * The session's own commands: M4 alone opens a playlist at a file, plays the previous file and jumps; Next file and
+ * Stop are also the notification's buttons on Android 13 and later. Only M4 may mark the file finished on the way.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"
     const val ACTION_NEXT_FILE = "com.prettygoodcomputing.m4.player.NEXT_FILE"
+    const val ACTION_PREVIOUS_FILE = "com.prettygoodcomputing.m4.player.PREVIOUS_FILE"
+    const val ACTION_JUMP = "com.prettygoodcomputing.m4.player.JUMP"
     const val ACTION_STOP = "com.prettygoodcomputing.m4.player.STOP"
     const val KEY_URL = "url"
     const val KEY_FILES = "files"
+    const val KEY_MARK_FINISHED = "markFinished"
+    const val KEY_DISTANCE = "distance"
+    const val KEY_VELOCITY = "velocity"
 
     val OPEN = SessionCommand(ACTION_OPEN, Bundle.EMPTY)
     val NEXT_FILE = SessionCommand(ACTION_NEXT_FILE, Bundle.EMPTY)
+    val PREVIOUS_FILE = SessionCommand(ACTION_PREVIOUS_FILE, Bundle.EMPTY)
+    val JUMP = SessionCommand(ACTION_JUMP, Bundle.EMPTY)
     val STOP = SessionCommand(ACTION_STOP, Bundle.EMPTY)
+
+    fun moveArgs(markFinished: Boolean): Bundle = Bundle().apply { putBoolean(KEY_MARK_FINISHED, markFinished) }
+
+    fun jumpArgs(distance: Float, velocity: Float): Bundle = Bundle().apply {
+        putFloat(KEY_DISTANCE, distance)
+        putFloat(KEY_VELOCITY, velocity)
+    }
 
     fun openArgs(url: String, files: List<String>): Bundle = Bundle().apply {
         putString(KEY_URL, url)
