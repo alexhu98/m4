@@ -1,0 +1,3404 @@
+{
+  "about": "K4's list rules, recorded by K4's LibraryRecordingTest on an emulator; M4 keeps a byte-identical copy. sorts: DataStore.sortFileItemList with the sort given and portrait first on (K4's default); sorted is the order K4 shows, after the always-on alternateVideoType step, compared the order of getCompareBy alone; each later step sorts the same files again, so it shows what the score cache keeps. closest: FileItemsFragment.findClosest, files in the order K4 shows them, the selected file no longer in the list, closest empty when K4 selects nothing. Sizes in bytes, times in ms. No name is a JAV name.",
+  "closest": [
+    {
+      "closest": "delta.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name between",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name before all",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "Aaron.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name after all",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "zulu.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name before the last",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "foxtrot.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "delta.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name same name",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "Delta.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "echo.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": true
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": true
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name portrait selected",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": true
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "delta.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": true
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": true
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name landscape selected among portraits",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "name one file",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "bravo.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "",
+      "files": [],
+      "name": "name no files",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 0,
+        "name": "bravo.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-name"
+    },
+    {
+      "closest": "delta.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000100000,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000200000,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000300000,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000400000,
+          "name": "echo.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "date between",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 1700000250000,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-date"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000100000,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000200000,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000300000,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 0,
+          "fileSize": 0,
+          "finished": false,
+          "lastModified": 1700000400000,
+          "name": "echo.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "date newest",
+      "selected": {
+        "duration": 0,
+        "fileSize": 0,
+        "finished": false,
+        "lastModified": 1700000500000,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-date"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 600000,
+          "fileSize": 104857600,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1200000,
+          "fileSize": 314572800,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1800000,
+          "fileSize": 524288000,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 2400000,
+          "fileSize": 734003200,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 3000000,
+          "fileSize": 943718400,
+          "finished": true,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "size between",
+      "selected": {
+        "duration": 1500000,
+        "fileSize": 419430400,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-file-size"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 600000,
+          "fileSize": 104857600,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1200000,
+          "fileSize": 314572800,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1800000,
+          "fileSize": 524288000,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 2400000,
+          "fileSize": 734003200,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 3000000,
+          "fileSize": 943718400,
+          "finished": true,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "size largest",
+      "selected": {
+        "duration": 1500000,
+        "fileSize": 996147200,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-file-size"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 600000,
+          "fileSize": 104857600,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1200000,
+          "fileSize": 314572800,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1800000,
+          "fileSize": 524288000,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 2400000,
+          "fileSize": 734003200,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 3000000,
+          "fileSize": 943718400,
+          "finished": true,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "size smallest",
+      "selected": {
+        "duration": 1500000,
+        "fileSize": 52428800,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-file-size"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 600000,
+          "fileSize": 104857600,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1200000,
+          "fileSize": 314572800,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1800000,
+          "fileSize": 524288000,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 2400000,
+          "fileSize": 734003200,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 3000000,
+          "fileSize": 943718400,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "duration between",
+      "selected": {
+        "duration": 2100000,
+        "fileSize": 419430400,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-duration"
+    },
+    {
+      "closest": "alpha.mp4",
+      "files": [
+        {
+          "duration": 600000,
+          "fileSize": 104857600,
+          "finished": false,
+          "lastModified": 0,
+          "name": "alpha.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1200000,
+          "fileSize": 314572800,
+          "finished": false,
+          "lastModified": 0,
+          "name": "bravo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 1800000,
+          "fileSize": 524288000,
+          "finished": false,
+          "lastModified": 0,
+          "name": "delta.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 2400000,
+          "fileSize": 734003200,
+          "finished": false,
+          "lastModified": 0,
+          "name": "echo.mp4",
+          "rotated": false
+        },
+        {
+          "duration": 3000000,
+          "fileSize": 943718400,
+          "finished": false,
+          "lastModified": 0,
+          "name": "golf.mp4",
+          "rotated": false
+        }
+      ],
+      "name": "duration shortest",
+      "selected": {
+        "duration": 300000,
+        "fileSize": 419430400,
+        "finished": false,
+        "lastModified": 0,
+        "name": "charlie.mp4",
+        "rotated": false
+      },
+      "sortBy": "sort-by-duration"
+    }
+  ],
+  "environment": {
+    "locale": "en-US",
+    "sdk": 36
+  },
+  "fileNames": [
+    {
+      "text": "clip",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Fclip.mp4"
+    },
+    {
+      "text": "clip.mkv",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Fclip.mkv.m4"
+    },
+    {
+      "text": "clip",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Fclip.m4"
+    },
+    {
+      "text": "a.b.c",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Fa.b.c.mp4"
+    },
+    {
+      "text": "no extension",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Fno%20extension"
+    },
+    {
+      "text": "two words",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Ftwo%20words.streaming"
+    },
+    {
+      "text": "x",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2Fx.m4.mp4"
+    },
+    {
+      "text": "",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fnames/document/primary%3AProbe%2Fnames%2F.hidden"
+    },
+    {
+      "text": "clip one",
+      "url": "http://192.0.2.1:8080/media/clip%20one.m3u8"
+    }
+  ],
+  "fileSizes": [
+    {
+      "size": 0,
+      "text": ""
+    },
+    {
+      "size": 1,
+      "text": "0M"
+    },
+    {
+      "size": 1048575,
+      "text": "0M"
+    },
+    {
+      "size": 1048576,
+      "text": "1M"
+    },
+    {
+      "size": 1572864,
+      "text": "1M"
+    },
+    {
+      "size": 104857600,
+      "text": "100M"
+    },
+    {
+      "size": 1073741824,
+      "text": "1024M"
+    },
+    {
+      "size": 5000000000,
+      "text": "4768M"
+    }
+  ],
+  "folderSizes": [
+    {
+      "size": 0,
+      "text": "0.0G"
+    },
+    {
+      "size": 1,
+      "text": "0.0G"
+    },
+    {
+      "size": 53687091,
+      "text": "0.0G"
+    },
+    {
+      "size": 53687092,
+      "text": "0.1G"
+    },
+    {
+      "size": 107374182,
+      "text": "0.1G"
+    },
+    {
+      "size": 1073741824,
+      "text": "1.0G"
+    },
+    {
+      "size": 1610612736,
+      "text": "1.5G"
+    },
+    {
+      "size": 1127428915,
+      "text": "1.0G"
+    },
+    {
+      "size": 107374182400,
+      "text": "100.0G"
+    }
+  ],
+  "pager": [
+    {
+      "folderCount": 0,
+      "pageCount": 0,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": null
+        },
+        {
+          "folderIndex": 0,
+          "page": 1,
+          "pageInSameLap": null
+        },
+        {
+          "folderIndex": 0,
+          "page": 2,
+          "pageInSameLap": null
+        },
+        {
+          "folderIndex": 0,
+          "page": 12345,
+          "pageInSameLap": null
+        }
+      ],
+      "startPage": 0
+    },
+    {
+      "folderCount": 1,
+      "pageCount": 1,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 0,
+          "page": 1,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 0,
+          "page": 2,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 0,
+          "page": 12345,
+          "pageInSameLap": 12345
+        }
+      ],
+      "startPage": 0
+    },
+    {
+      "folderCount": 2,
+      "pageCount": 10000,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 0,
+          "page": 2,
+          "pageInSameLap": 3
+        },
+        {
+          "folderIndex": 1,
+          "page": 4999,
+          "pageInSameLap": 4998
+        },
+        {
+          "folderIndex": 0,
+          "page": 5000,
+          "pageInSameLap": 5001
+        },
+        {
+          "folderIndex": 1,
+          "page": 5001,
+          "pageInSameLap": 5000
+        },
+        {
+          "folderIndex": 0,
+          "page": 5002,
+          "pageInSameLap": 5003
+        },
+        {
+          "folderIndex": 1,
+          "page": 9999,
+          "pageInSameLap": 9998
+        },
+        {
+          "folderIndex": 0,
+          "page": 10000,
+          "pageInSameLap": 10001
+        },
+        {
+          "folderIndex": 1,
+          "page": 12345,
+          "pageInSameLap": 12344
+        }
+      ],
+      "startPage": 5000
+    },
+    {
+      "folderCount": 3,
+      "pageCount": 9999,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 2,
+          "page": 2,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 2,
+          "page": 4997,
+          "pageInSameLap": 4995
+        },
+        {
+          "folderIndex": 0,
+          "page": 4998,
+          "pageInSameLap": 4999
+        },
+        {
+          "folderIndex": 1,
+          "page": 4999,
+          "pageInSameLap": 5000
+        },
+        {
+          "folderIndex": 0,
+          "page": 5001,
+          "pageInSameLap": 5002
+        },
+        {
+          "folderIndex": 2,
+          "page": 9998,
+          "pageInSameLap": 9996
+        },
+        {
+          "folderIndex": 0,
+          "page": 9999,
+          "pageInSameLap": 10000
+        },
+        {
+          "folderIndex": 0,
+          "page": 12345,
+          "pageInSameLap": 12346
+        }
+      ],
+      "startPage": 4998
+    },
+    {
+      "folderCount": 7,
+      "pageCount": 9996,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 2,
+          "page": 2,
+          "pageInSameLap": 3
+        },
+        {
+          "folderIndex": 6,
+          "page": 4997,
+          "pageInSameLap": 4991
+        },
+        {
+          "folderIndex": 0,
+          "page": 4998,
+          "pageInSameLap": 4999
+        },
+        {
+          "folderIndex": 1,
+          "page": 4999,
+          "pageInSameLap": 5000
+        },
+        {
+          "folderIndex": 0,
+          "page": 5005,
+          "pageInSameLap": 5006
+        },
+        {
+          "folderIndex": 6,
+          "page": 9995,
+          "pageInSameLap": 9989
+        },
+        {
+          "folderIndex": 0,
+          "page": 9996,
+          "pageInSameLap": 9997
+        },
+        {
+          "folderIndex": 4,
+          "page": 12345,
+          "pageInSameLap": 12346
+        }
+      ],
+      "startPage": 4998
+    },
+    {
+      "folderCount": 9999,
+      "pageCount": 9999,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 2,
+          "page": 2,
+          "pageInSameLap": 3
+        },
+        {
+          "folderIndex": 9998,
+          "page": 9998,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 0,
+          "page": 9999,
+          "pageInSameLap": 10000
+        },
+        {
+          "folderIndex": 2346,
+          "page": 12345,
+          "pageInSameLap": 12346
+        }
+      ],
+      "startPage": 0
+    },
+    {
+      "folderCount": 10000,
+      "pageCount": 10000,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 2,
+          "page": 2,
+          "pageInSameLap": 3
+        },
+        {
+          "folderIndex": 9999,
+          "page": 9999,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 0,
+          "page": 10000,
+          "pageInSameLap": 10001
+        },
+        {
+          "folderIndex": 2345,
+          "page": 12345,
+          "pageInSameLap": 12346
+        }
+      ],
+      "startPage": 0
+    },
+    {
+      "folderCount": 10001,
+      "pageCount": 10001,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 2,
+          "page": 2,
+          "pageInSameLap": 3
+        },
+        {
+          "folderIndex": 10000,
+          "page": 10000,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 0,
+          "page": 10001,
+          "pageInSameLap": 10002
+        },
+        {
+          "folderIndex": 2344,
+          "page": 12345,
+          "pageInSameLap": 12346
+        }
+      ],
+      "startPage": 0
+    },
+    {
+      "folderCount": 20000,
+      "pageCount": 20000,
+      "samples": [
+        {
+          "folderIndex": 0,
+          "page": 0,
+          "pageInSameLap": 1
+        },
+        {
+          "folderIndex": 1,
+          "page": 1,
+          "pageInSameLap": 2
+        },
+        {
+          "folderIndex": 2,
+          "page": 2,
+          "pageInSameLap": 3
+        },
+        {
+          "folderIndex": 12345,
+          "page": 12345,
+          "pageInSameLap": 12346
+        },
+        {
+          "folderIndex": 19999,
+          "page": 19999,
+          "pageInSameLap": 0
+        },
+        {
+          "folderIndex": 0,
+          "page": 20000,
+          "pageInSameLap": 20001
+        }
+      ],
+      "startPage": 0
+    }
+  ],
+  "progressIcons": [
+    {
+      "duration": 0,
+      "finished": false,
+      "icon": "ic_progress_0",
+      "position": 0
+    },
+    {
+      "duration": 0,
+      "finished": true,
+      "icon": "ic_progress_100",
+      "position": 0
+    },
+    {
+      "duration": 0,
+      "finished": false,
+      "icon": "ic_progress_0",
+      "position": 1
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_0",
+      "position": 0
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_1",
+      "position": 1
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_1",
+      "position": 9
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_1",
+      "position": 249
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_25",
+      "position": 250
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_25",
+      "position": 499
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_50",
+      "position": 500
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_50",
+      "position": 749
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_75",
+      "position": 750
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_75",
+      "position": 999
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_75",
+      "position": 1000
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_75",
+      "position": 1500
+    },
+    {
+      "duration": 1000,
+      "finished": true,
+      "icon": "ic_progress_100",
+      "position": 500
+    },
+    {
+      "duration": 1000,
+      "finished": false,
+      "icon": "ic_progress_0",
+      "position": -5
+    },
+    {
+      "duration": 7200000,
+      "finished": false,
+      "icon": "ic_progress_1",
+      "position": 1799999
+    },
+    {
+      "duration": 7200000,
+      "finished": false,
+      "icon": "ic_progress_25",
+      "position": 1800000
+    }
+  ],
+  "sorts": [
+    {
+      "name": "name mixed case and digits",
+      "sortBy": "sort-by-name",
+      "steps": [
+        {
+          "compared": [
+            "1 first.mp4",
+            "_under.mp4",
+            "alpha.m4",
+            "Alpha.mp4",
+            "bravo 10.mp4",
+            "bravo 2.mp4",
+            "charlie.mp4",
+            "Delta.mkv",
+            "echo.streaming"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "Alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo 10.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo 2.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.m4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "_under.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "Delta.mkv",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "1 first.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.streaming",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "1 first.mp4",
+            "_under.mp4",
+            "alpha.m4",
+            "Alpha.mp4",
+            "bravo 10.mp4",
+            "bravo 2.mp4",
+            "charlie.mp4",
+            "Delta.mkv",
+            "echo.streaming"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "name portrait first",
+      "sortBy": "sort-by-name",
+      "steps": [
+        {
+          "compared": [
+            "bravo.mp4",
+            "delta.mp4",
+            "alpha.mp4",
+            "Charlie.mp4",
+            "echo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "Charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "bravo.mp4",
+            "delta.mp4",
+            "alpha.mp4",
+            "Charlie.mp4",
+            "echo.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "name finished",
+      "sortBy": "sort-by-name",
+      "steps": [
+        {
+          "compared": [
+            "alpha.mp4",
+            "bravo.mp4",
+            "charlie.mp4",
+            "delta.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": true,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": true,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "alpha.mp4",
+            "bravo.mp4",
+            "charlie.mp4",
+            "delta.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "name one file",
+      "sortBy": "sort-by-name",
+      "steps": [
+        {
+          "compared": [
+            "alpha.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": true
+            }
+          ],
+          "sorted": [
+            "alpha.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "name no files",
+      "sortBy": "sort-by-name",
+      "steps": [
+        {
+          "compared": [],
+          "files": [],
+          "sorted": []
+        }
+      ]
+    },
+    {
+      "name": "date",
+      "sortBy": "sort-by-date",
+      "steps": [
+        {
+          "compared": [
+            "echo.mp4",
+            "bravo.mp4",
+            "delta.mp4",
+            "charlie.mp4",
+            "alpha.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000300000,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000100000,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000200000,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000100000,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "echo.mp4",
+            "bravo.mp4",
+            "delta.mp4",
+            "charlie.mp4",
+            "alpha.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "date portrait and finished",
+      "sortBy": "sort-by-date",
+      "steps": [
+        {
+          "compared": [
+            "bravo.mp4",
+            "charlie.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "alpha.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000300000,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000100000,
+              "name": "bravo.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000200000,
+              "name": "charlie.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 1700000050000,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": true,
+              "lastModified": 1700000000000,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "bravo.mp4",
+            "charlie.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "alpha.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size 10 or fewer",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "bravo.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "charlie.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "charlie.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "bravo.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size over 10 with extreme durations",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "f01.mp4",
+            "f11.mp4",
+            "f03.mp4",
+            "f04.mp4",
+            "f06.mp4",
+            "f07.mp4",
+            "f08.mp4",
+            "f09.mp4",
+            "f10.mp4",
+            "f12.mp4",
+            "f02.mp4",
+            "f05.mp4"
+          ],
+          "files": [
+            {
+              "duration": 3600000,
+              "fileSize": 1258291200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f01.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 20000,
+              "fileSize": 1153433600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f02.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 3000000,
+              "fileSize": 1048576000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f03.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2400000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f04.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 838860800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f05.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2100000,
+              "fileSize": 734003200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f06.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1800000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f07.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1500000,
+              "fileSize": 524288000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f08.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1200000,
+              "fileSize": 419430400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f09.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 900000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f10.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 209715200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f11.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f12.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "f05.mp4",
+            "f02.mp4",
+            "f12.mp4",
+            "f10.mp4",
+            "f09.mp4",
+            "f08.mp4",
+            "f07.mp4",
+            "f06.mp4",
+            "f04.mp4",
+            "f03.mp4",
+            "f11.mp4",
+            "f01.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size portrait and finished",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "bravo.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "alpha.mp4",
+            "charlie.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": true,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 629145600,
+              "finished": true,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": true
+            }
+          ],
+          "sorted": [
+            "alpha.mp4",
+            "delta.mp4",
+            "bravo.mp4",
+            "echo.mp4",
+            "charlie.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size unknown",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "alpha.mp4",
+            "bravo.mp4",
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "echo.mp4",
+            "delta.mp4",
+            "charlie.mp4",
+            "bravo.mp4",
+            "alpha.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size exactly 10",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "f01.mp4",
+            "f02.mp4",
+            "f03.mp4",
+            "f04.mp4",
+            "f05.mp4",
+            "f06.mp4",
+            "f07.mp4",
+            "f08.mp4",
+            "f09.mp4",
+            "f10.mp4"
+          ],
+          "files": [
+            {
+              "duration": 3600000,
+              "fileSize": 1258291200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f01.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 20000,
+              "fileSize": 1153433600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f02.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 3000000,
+              "fileSize": 1048576000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f03.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2400000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f04.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 838860800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f05.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2100000,
+              "fileSize": 734003200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f06.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1800000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f07.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1500000,
+              "fileSize": 524288000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f08.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1200000,
+              "fileSize": 419430400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f09.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 900000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f10.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "f10.mp4",
+            "f09.mp4",
+            "f08.mp4",
+            "f07.mp4",
+            "f06.mp4",
+            "f05.mp4",
+            "f04.mp4",
+            "f03.mp4",
+            "f02.mp4",
+            "f01.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size over 10 portrait and finished",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "f03.mp4",
+            "f01.mp4",
+            "f11.mp4",
+            "f04.mp4",
+            "f06.mp4",
+            "f07.mp4",
+            "f08.mp4",
+            "f09.mp4",
+            "f10.mp4",
+            "f12.mp4",
+            "f02.mp4",
+            "f05.mp4"
+          ],
+          "files": [
+            {
+              "duration": 3600000,
+              "fileSize": 1258291200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f01.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 20000,
+              "fileSize": 1153433600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f02.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 3000000,
+              "fileSize": 1048576000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f03.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 2400000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f04.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 838860800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f05.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2100000,
+              "fileSize": 734003200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f06.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1800000,
+              "fileSize": 629145600,
+              "finished": true,
+              "lastModified": 0,
+              "name": "f07.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1500000,
+              "fileSize": 524288000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f08.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1200000,
+              "fileSize": 419430400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f09.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 900000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f10.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 209715200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f11.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "f12.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "f05.mp4",
+            "f02.mp4",
+            "f12.mp4",
+            "f10.mp4",
+            "f09.mp4",
+            "f08.mp4",
+            "f06.mp4",
+            "f04.mp4",
+            "f11.mp4",
+            "f01.mp4",
+            "f03.mp4",
+            "f07.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duration 10 or fewer",
+      "sortBy": "sort-by-duration",
+      "steps": [
+        {
+          "compared": [
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "bravo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 52428800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "bravo.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "charlie.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duration over 10 with extreme sizes",
+      "sortBy": "sort-by-duration",
+      "steps": [
+        {
+          "compared": [
+            "g01.mp4",
+            "g11.mp4",
+            "g03.mp4",
+            "g04.mp4",
+            "g06.mp4",
+            "g07.mp4",
+            "g08.mp4",
+            "g09.mp4",
+            "g10.mp4",
+            "g12.mp4",
+            "g02.mp4",
+            "g05.mp4"
+          ],
+          "files": [
+            {
+              "duration": 7200000,
+              "fileSize": 524288000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g01.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 6600000,
+              "fileSize": 5242880,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g02.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 6000000,
+              "fileSize": 419430400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g03.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 5400000,
+              "fileSize": 471859200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g04.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 4800000,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g05.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 4200000,
+              "fileSize": 367001600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g06.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 3600000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g07.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 3000000,
+              "fileSize": 262144000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g08.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2400000,
+              "fileSize": 209715200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g09.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1800000,
+              "fileSize": 157286400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g10.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1200000,
+              "fileSize": 1048576000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g11.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "g12.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "g05.mp4",
+            "g02.mp4",
+            "g12.mp4",
+            "g10.mp4",
+            "g09.mp4",
+            "g08.mp4",
+            "g07.mp4",
+            "g06.mp4",
+            "g04.mp4",
+            "g03.mp4",
+            "g11.mp4",
+            "g01.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duration portrait and finished",
+      "sortBy": "sort-by-duration",
+      "steps": [
+        {
+          "compared": [
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "bravo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": true,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": true
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 52428800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "bravo.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "charlie.mp4",
+            "alpha.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duration unknown",
+      "sortBy": "sort-by-duration",
+      "steps": [
+        {
+          "compared": [
+            "alpha.mp4",
+            "bravo.mp4",
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 0,
+              "fileSize": 0,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "echo.mp4",
+            "delta.mp4",
+            "charlie.mp4",
+            "bravo.mp4",
+            "alpha.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "size score cache kept",
+      "sortBy": "sort-by-file-size",
+      "steps": [
+        {
+          "compared": [
+            "bravo.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "charlie.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "charlie.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "bravo.mp4"
+          ]
+        },
+        {
+          "compared": [
+            "bravo.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "charlie.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 2097152000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "charlie.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "bravo.mp4"
+          ]
+        },
+        {
+          "compared": [
+            "charlie.mp4",
+            "bravo.mp4",
+            "foxtrot.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 2097152000,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1200000,
+              "fileSize": 734003200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "foxtrot.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "foxtrot.mp4",
+            "bravo.mp4",
+            "charlie.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "duration score cache kept",
+      "sortBy": "sort-by-duration",
+      "steps": [
+        {
+          "compared": [
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "bravo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 52428800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "bravo.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "charlie.mp4"
+          ]
+        },
+        {
+          "compared": [
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "bravo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 60000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 52428800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "bravo.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4",
+            "charlie.mp4"
+          ]
+        },
+        {
+          "compared": [
+            "delta.mp4",
+            "echo.mp4",
+            "alpha.mp4",
+            "foxtrot.mp4",
+            "bravo.mp4",
+            "charlie.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 60000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 52428800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 1200000,
+              "fileSize": 734003200,
+              "finished": false,
+              "lastModified": 0,
+              "name": "foxtrot.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "charlie.mp4",
+            "bravo.mp4",
+            "foxtrot.mp4",
+            "alpha.mp4",
+            "echo.mp4",
+            "delta.mp4"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "name with size sort data",
+      "sortBy": "sort-by-name",
+      "steps": [
+        {
+          "compared": [
+            "alpha.mp4",
+            "bravo.mp4",
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4"
+          ],
+          "files": [
+            {
+              "duration": 1800000,
+              "fileSize": 314572800,
+              "finished": false,
+              "lastModified": 0,
+              "name": "alpha.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 300000,
+              "fileSize": 943718400,
+              "finished": false,
+              "lastModified": 0,
+              "name": "bravo.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 7200000,
+              "fileSize": 104857600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "charlie.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 2700000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "delta.mp4",
+              "rotated": false
+            },
+            {
+              "duration": 600000,
+              "fileSize": 629145600,
+              "finished": false,
+              "lastModified": 0,
+              "name": "echo.mp4",
+              "rotated": false
+            }
+          ],
+          "sorted": [
+            "alpha.mp4",
+            "bravo.mp4",
+            "charlie.mp4",
+            "delta.mp4",
+            "echo.mp4"
+          ]
+        }
+      ]
+    }
+  ],
+  "times": [
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "",
+      "time": 0
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "0:00",
+      "time": 0
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "",
+      "time": 0
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "0:00",
+      "time": 1
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "0:00",
+      "time": 1
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "0:00 / ",
+      "time": 1
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "0:00",
+      "time": 999
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "0:00",
+      "time": 999
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "0:00 / ",
+      "time": 999
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "0:01",
+      "time": 1000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "0:01",
+      "time": 1000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "0:01 / ",
+      "time": 1000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "0:59",
+      "time": 59999
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "0:59",
+      "time": 59999
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "0:59 / ",
+      "time": 59999
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "1:00",
+      "time": 60000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "1:00",
+      "time": 60000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "1:00 / ",
+      "time": 60000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "1:01",
+      "time": 61000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "1:01",
+      "time": 61000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "1:01 / ",
+      "time": 61000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "9:59",
+      "time": 599000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "9:59",
+      "time": 599000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "9:59 / ",
+      "time": 599000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "59:59",
+      "time": 3599999
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "59:59",
+      "time": 3599999
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "59:59 / ",
+      "time": 3599999
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "1:00:00",
+      "time": 3600000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "1:00:00",
+      "time": 3600000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "1:00:00 / ",
+      "time": 3600000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "1:01:01",
+      "time": 3661000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "1:01:01",
+      "time": 3661000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "1:01:01 / ",
+      "time": 3661000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "10:00:00",
+      "time": 36000000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "10:00:00",
+      "time": 36000000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "10:00:00 / ",
+      "time": 36000000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "100:00:00",
+      "time": 360000000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "100:00:00",
+      "time": 360000000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "100:00:00 / ",
+      "time": 360000000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "0:-1",
+      "time": -1000
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "0:-1",
+      "time": -1000
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "0:-1 / ",
+      "time": -1000
+    },
+    {
+      "showZero": false,
+      "suffix": "",
+      "text": "",
+      "time": -9223372036854775807
+    },
+    {
+      "showZero": true,
+      "suffix": "",
+      "text": "",
+      "time": -9223372036854775807
+    },
+    {
+      "showZero": false,
+      "suffix": " / ",
+      "text": "",
+      "time": -9223372036854775807
+    }
+  ]
+}

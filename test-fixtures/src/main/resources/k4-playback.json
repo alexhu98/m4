@@ -1,0 +1,4106 @@
+{
+  "about": "K4's playback rules, recorded by K4's PlaybackRecordingTest on an emulator from PlayerController with no player created; M4 keeps a byte-identical copy. Times in ms, swipe distances in px, velocities in px/s. playingDuration is the duration of the file the controller is playing, which K4 uses to tell a short file (15 min or less) from a long one. startPositions: calculateStartPosition and the file's position and marks after it. nearEnding: nearEnding(position, duration). offsets: getNearEndingOffset and the seek steps, seekForwardFast in fast repeat; the finished mark (PlayerController.kt:1283) is position + 2 * nearEndingOffset >= duration, read from the code, not run. seekPositions: calculateSeekPosition. nextAndPrevious: findNext and findPrevious on files in list order; index -1 means the playlist ended, hangs that it never returned within 1 s, error the exception it threw. mediaItems: createMediaItem with no streaming server probed, and the class of getMediaSourceFactory. intendedDifference marks K4 bugs M4 fixes (rows 98, 112, 114).",
+  "environment": {
+    "locale": "en-US",
+    "sdk": 36
+  },
+  "mediaItems": [
+    {
+      "intendedDifference": null,
+      "mediaId": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mp4",
+      "source": "ProgressiveMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mp4",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mp4"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.m4",
+      "source": "ProgressiveMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.m4",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.m4"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mp3",
+      "source": "ProgressiveMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mp3",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mp3"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mkv",
+      "source": "ProgressiveMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mkv",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.mkv"
+    },
+    {
+      "intendedDifference": "row 98: M4 plays the pointer's streamingUrl",
+      "mediaId": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.streaming",
+      "source": "ProgressiveMediaSource$Factory",
+      "streamingUrl": "http://192.0.2.1:8080/media/clip.mp4",
+      "uri": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.streaming",
+      "url": "content://com.android.externalstorage.documents/tree/primary%3AProbe%2Fmedia/document/primary%3AProbe%2Fmedia%2Fclip.streaming"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "http://192.0.2.1:8080/media/clip.mp4",
+      "source": "ProgressiveMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "http://192.0.2.1:8080/media/clip.mp4",
+      "url": "http://192.0.2.1:8080/media/clip.mp4"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "http://192.0.2.1:8080/media/clip.m3u8",
+      "source": "HlsMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "http://192.0.2.1:8080/media/clip.m3u8",
+      "url": "http://192.0.2.1:8080/media/clip.m3u8"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "http://192.0.2.1:8080/media/CLIP.M3U8",
+      "source": "HlsMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "http://192.0.2.1:8080/media/CLIP.M3U8",
+      "url": "http://192.0.2.1:8080/media/CLIP.M3U8"
+    },
+    {
+      "intendedDifference": null,
+      "mediaId": "http://192.0.2.1:8080/media/clip.mpd",
+      "source": "DashMediaSource$Factory",
+      "streamingUrl": "",
+      "uri": "http://192.0.2.1:8080/media/clip.mpd",
+      "url": "http://192.0.2.1:8080/media/clip.mpd"
+    }
+  ],
+  "nearEnding": [
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 600000,
+      "position": 0
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 0
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 0
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 0
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 600000,
+      "position": 1
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 1
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 1
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 1
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 600000,
+      "position": 596999
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 596999
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 596999
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 596999
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 600000,
+      "position": 597000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 597000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 597000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 597000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 600000,
+      "position": 597001
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 300000,
+      "position": 597001
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 597001
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 597001
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 600000,
+      "position": 600000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 300000,
+      "position": 600000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 600000
+    },
+    {
+      "duration": 600000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 600000
+    },
+    {
+      "duration": 900000,
+      "nearEnding": false,
+      "playingDuration": 900000,
+      "position": 589999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 589999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 589999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 589999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": false,
+      "playingDuration": 900000,
+      "position": 896999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 896999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 896999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 896999
+    },
+    {
+      "duration": 900000,
+      "nearEnding": true,
+      "playingDuration": 900000,
+      "position": 897001
+    },
+    {
+      "duration": 900000,
+      "nearEnding": true,
+      "playingDuration": 300000,
+      "position": 897001
+    },
+    {
+      "duration": 900000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 897001
+    },
+    {
+      "duration": 900000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 897001
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 900001,
+      "position": 890000
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 890000
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 890000
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 890000
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 900001,
+      "position": 890001
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 890001
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 890001
+    },
+    {
+      "duration": 900001,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 890001
+    },
+    {
+      "duration": 2400000,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 2390000
+    },
+    {
+      "duration": 2400000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 2390000
+    },
+    {
+      "duration": 2400000,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 2390000
+    },
+    {
+      "duration": 2400000,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 2390001
+    },
+    {
+      "duration": 2400000,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 2390001
+    },
+    {
+      "duration": 2400000,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 2390001
+    },
+    {
+      "duration": 0,
+      "nearEnding": false,
+      "playingDuration": 0,
+      "position": 5000
+    },
+    {
+      "duration": 0,
+      "nearEnding": false,
+      "playingDuration": 300000,
+      "position": 5000
+    },
+    {
+      "duration": 0,
+      "nearEnding": false,
+      "playingDuration": 2400000,
+      "position": 5000
+    },
+    {
+      "duration": 1,
+      "nearEnding": true,
+      "playingDuration": 1,
+      "position": 1
+    },
+    {
+      "duration": 1,
+      "nearEnding": true,
+      "playingDuration": 300000,
+      "position": 1
+    },
+    {
+      "duration": 1,
+      "nearEnding": true,
+      "playingDuration": 2400000,
+      "position": 1
+    },
+    {
+      "duration": 1,
+      "nearEnding": true,
+      "playingDuration": 0,
+      "position": 1
+    }
+  ],
+  "nextAndPrevious": [
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 0, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 3,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 0, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 3,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 0, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 3,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 0, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 3,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 0, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 3,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 3, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 2,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 3, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 2,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 3,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 3, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 2,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 3, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 2,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "plain, current 3, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 2,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 0, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 0, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 0, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 0, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 0, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 3, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 3, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 3,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 3, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 3, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 3,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 3, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 4,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 4, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 4,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 4, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 4,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 4, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 4,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 4, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 4,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 4, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 5,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 5, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 5,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 5, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 5,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 5, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 5,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 5, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 5,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": true,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "mixed, current 5, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 4,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 0, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 0, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 0, disabled",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 0, released foreground",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 0, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 2,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 2, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 2,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 2, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 2,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 2, disabled",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 2,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 2, released foreground",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 2,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "all finished, current 2, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 1,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        }
+      ],
+      "name": "only the current playable, current 1, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 1,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        }
+      ],
+      "name": "only the current playable, current 1, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 1,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        }
+      ],
+      "name": "only the current playable, current 1, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 1,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        }
+      ],
+      "name": "only the current playable, current 1, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 1,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 1,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        },
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        },
+        {
+          "deleted": false,
+          "error": true,
+          "finished": false
+        }
+      ],
+      "name": "only the current playable, current 1, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "one file, current 0, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "one file, current 0, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "one file, current 0, disabled",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "one file, current 0, released foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": 0,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": false
+        }
+      ],
+      "name": "one file, current 0, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "one finished file, current 0, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "one finished file, current 0, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": true,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "one finished file, current 0, disabled",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "one finished file, current 0, released foreground",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 114: M4 stops after one pass round the list"
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [
+        {
+          "deleted": false,
+          "error": false,
+          "finished": true
+        }
+      ],
+      "name": "one finished file, current 0, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [],
+      "name": "no files, current 0, enabled background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": "IndexOutOfBoundsException",
+        "hangs": false,
+        "index": null,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [],
+      "name": "no files, current 0, enabled foreground",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": "IndexOutOfBoundsException",
+        "hangs": false,
+        "index": null,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": true,
+      "files": [],
+      "name": "no files, current 0, disabled",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": "IndexOutOfBoundsException",
+        "hangs": false,
+        "index": null,
+        "intendedDifference": null
+      },
+      "released": false
+    },
+    {
+      "backgroundController": false,
+      "current": 0,
+      "disabled": false,
+      "files": [],
+      "name": "no files, current 0, released foreground",
+      "next": {
+        "error": null,
+        "hangs": true,
+        "index": null,
+        "intendedDifference": "row 112: M4 stops after one pass round the list"
+      },
+      "previous": {
+        "error": "IndexOutOfBoundsException",
+        "hangs": false,
+        "index": null,
+        "intendedDifference": null
+      },
+      "released": true
+    },
+    {
+      "backgroundController": true,
+      "current": 0,
+      "disabled": false,
+      "files": [],
+      "name": "no files, current 0, released background",
+      "next": {
+        "error": null,
+        "hangs": false,
+        "index": -1,
+        "intendedDifference": null
+      },
+      "previous": {
+        "error": "IndexOutOfBoundsException",
+        "hangs": false,
+        "index": null,
+        "intendedDifference": null
+      },
+      "released": true
+    }
+  ],
+  "offsets": [
+    {
+      "duration": 0,
+      "nearEndingOffset": 10000,
+      "seekBackward": 15000,
+      "seekForward": 30000,
+      "seekForwardFast": 60000
+    },
+    {
+      "duration": 1,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 59000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 180000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 180001,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 400000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 599999,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 600000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 600001,
+      "nearEndingOffset": 3000,
+      "seekBackward": 8000,
+      "seekForward": 9000,
+      "seekForwardFast": 18000
+    },
+    {
+      "duration": 660000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 9400,
+      "seekForward": 13200,
+      "seekForwardFast": 26400
+    },
+    {
+      "duration": 750000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 11500,
+      "seekForward": 19500,
+      "seekForwardFast": 39000
+    },
+    {
+      "duration": 899999,
+      "nearEndingOffset": 3000,
+      "seekBackward": 14930,
+      "seekForward": 29790,
+      "seekForwardFast": 59580
+    },
+    {
+      "duration": 900000,
+      "nearEndingOffset": 3000,
+      "seekBackward": 15000,
+      "seekForward": 30000,
+      "seekForwardFast": 60000
+    },
+    {
+      "duration": 900001,
+      "nearEndingOffset": 10000,
+      "seekBackward": 15000,
+      "seekForward": 30000,
+      "seekForwardFast": 60000
+    },
+    {
+      "duration": 2400000,
+      "nearEndingOffset": 10000,
+      "seekBackward": 15000,
+      "seekForward": 30000,
+      "seekForwardFast": 60000
+    },
+    {
+      "duration": 7200000,
+      "nearEndingOffset": 10000,
+      "seekBackward": 15000,
+      "seekForward": 30000,
+      "seekForwardFast": 60000
+    }
+  ],
+  "seekPositions": [
+    {
+      "distance": 60.0,
+      "duration": 600000,
+      "position": 5000,
+      "start": 0,
+      "velocity": 0.0
+    },
+    {
+      "distance": -60.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 0,
+      "velocity": 0.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 10000,
+      "start": 0,
+      "velocity": 400.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 10000,
+      "start": 0,
+      "velocity": 500.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 5009,
+      "start": 0,
+      "velocity": 501.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 10000,
+      "start": 0,
+      "velocity": 1000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 20000,
+      "start": 0,
+      "velocity": 2000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 40019,
+      "start": 0,
+      "velocity": 2001.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 80000,
+      "start": 0,
+      "velocity": 4000.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 0,
+      "velocity": -2001.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 0,
+      "velocity": -501.0
+    },
+    {
+      "distance": 300.0,
+      "duration": 600000,
+      "position": 150000,
+      "start": 0,
+      "velocity": -3000.0
+    },
+    {
+      "distance": 37.5,
+      "duration": 600000,
+      "position": 3125,
+      "start": 0,
+      "velocity": 0.0
+    },
+    {
+      "distance": 0.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 0,
+      "velocity": 3000.0
+    },
+    {
+      "distance": 1000.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 0,
+      "velocity": 6000.0
+    },
+    {
+      "distance": -1000.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 0,
+      "velocity": -6000.0
+    },
+    {
+      "distance": 60.0,
+      "duration": 600000,
+      "position": 305000,
+      "start": 300000,
+      "velocity": 0.0
+    },
+    {
+      "distance": -60.0,
+      "duration": 600000,
+      "position": 295000,
+      "start": 300000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 310000,
+      "start": 300000,
+      "velocity": 400.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 310000,
+      "start": 300000,
+      "velocity": 500.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 305009,
+      "start": 300000,
+      "velocity": 501.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 310000,
+      "start": 300000,
+      "velocity": 1000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 320000,
+      "start": 300000,
+      "velocity": 2000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 340019,
+      "start": 300000,
+      "velocity": 2001.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 380000,
+      "start": 300000,
+      "velocity": 4000.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 259981,
+      "start": 300000,
+      "velocity": -2001.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 294991,
+      "start": 300000,
+      "velocity": -501.0
+    },
+    {
+      "distance": 300.0,
+      "duration": 600000,
+      "position": 450000,
+      "start": 300000,
+      "velocity": -3000.0
+    },
+    {
+      "distance": 37.5,
+      "duration": 600000,
+      "position": 303125,
+      "start": 300000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 0.0,
+      "duration": 600000,
+      "position": 300000,
+      "start": 300000,
+      "velocity": 3000.0
+    },
+    {
+      "distance": 1000.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 300000,
+      "velocity": 6000.0
+    },
+    {
+      "distance": -1000.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 300000,
+      "velocity": -6000.0
+    },
+    {
+      "distance": 60.0,
+      "duration": 600000,
+      "position": 595000,
+      "start": 590000,
+      "velocity": 0.0
+    },
+    {
+      "distance": -60.0,
+      "duration": 600000,
+      "position": 585000,
+      "start": 590000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 400.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 500.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 595009,
+      "start": 590000,
+      "velocity": 501.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 1000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 2000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 2001.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 4000.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 549981,
+      "start": 590000,
+      "velocity": -2001.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 584991,
+      "start": 590000,
+      "velocity": -501.0
+    },
+    {
+      "distance": 300.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": -3000.0
+    },
+    {
+      "distance": 37.5,
+      "duration": 600000,
+      "position": 593125,
+      "start": 590000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 0.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 3000.0
+    },
+    {
+      "distance": 1000.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 590000,
+      "velocity": 6000.0
+    },
+    {
+      "distance": -1000.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 590000,
+      "velocity": -6000.0
+    },
+    {
+      "distance": 60.0,
+      "duration": 600000,
+      "position": 10000,
+      "start": 5000,
+      "velocity": 0.0
+    },
+    {
+      "distance": -60.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 5000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 15000,
+      "start": 5000,
+      "velocity": 400.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 15000,
+      "start": 5000,
+      "velocity": 500.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 10009,
+      "start": 5000,
+      "velocity": 501.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 15000,
+      "start": 5000,
+      "velocity": 1000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 25000,
+      "start": 5000,
+      "velocity": 2000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 45019,
+      "start": 5000,
+      "velocity": 2001.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 600000,
+      "position": 85000,
+      "start": 5000,
+      "velocity": 4000.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 5000,
+      "velocity": -2001.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 5000,
+      "velocity": -501.0
+    },
+    {
+      "distance": 300.0,
+      "duration": 600000,
+      "position": 155000,
+      "start": 5000,
+      "velocity": -3000.0
+    },
+    {
+      "distance": 37.5,
+      "duration": 600000,
+      "position": 8125,
+      "start": 5000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 0.0,
+      "duration": 600000,
+      "position": 5000,
+      "start": 5000,
+      "velocity": 3000.0
+    },
+    {
+      "distance": 1000.0,
+      "duration": 600000,
+      "position": 590000,
+      "start": 5000,
+      "velocity": 6000.0
+    },
+    {
+      "distance": -1000.0,
+      "duration": 600000,
+      "position": 0,
+      "start": 5000,
+      "velocity": -6000.0
+    },
+    {
+      "distance": 60.0,
+      "duration": 7200000,
+      "position": 1005000,
+      "start": 1000000,
+      "velocity": 0.0
+    },
+    {
+      "distance": -60.0,
+      "duration": 7200000,
+      "position": 995000,
+      "start": 1000000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1010000,
+      "start": 1000000,
+      "velocity": 400.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1010000,
+      "start": 1000000,
+      "velocity": 500.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1005009,
+      "start": 1000000,
+      "velocity": 501.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1010000,
+      "start": 1000000,
+      "velocity": 1000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1020000,
+      "start": 1000000,
+      "velocity": 2000.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1040019,
+      "start": 1000000,
+      "velocity": 2001.0
+    },
+    {
+      "distance": 120.0,
+      "duration": 7200000,
+      "position": 1080000,
+      "start": 1000000,
+      "velocity": 4000.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 7200000,
+      "position": 959981,
+      "start": 1000000,
+      "velocity": -2001.0
+    },
+    {
+      "distance": -120.0,
+      "duration": 7200000,
+      "position": 994991,
+      "start": 1000000,
+      "velocity": -501.0
+    },
+    {
+      "distance": 300.0,
+      "duration": 7200000,
+      "position": 1150000,
+      "start": 1000000,
+      "velocity": -3000.0
+    },
+    {
+      "distance": 37.5,
+      "duration": 7200000,
+      "position": 1003125,
+      "start": 1000000,
+      "velocity": 0.0
+    },
+    {
+      "distance": 0.0,
+      "duration": 7200000,
+      "position": 1000000,
+      "start": 1000000,
+      "velocity": 3000.0
+    },
+    {
+      "distance": 1000.0,
+      "duration": 7200000,
+      "position": 1999999,
+      "start": 1000000,
+      "velocity": 6000.0
+    },
+    {
+      "distance": -1000.0,
+      "duration": 7200000,
+      "position": 1,
+      "start": 1000000,
+      "velocity": -6000.0
+    }
+  ],
+  "startPositions": [
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 0,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 0,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 0,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 10000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 10000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 10000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 10001,
+      "positionAfter": 10001,
+      "start": 10001
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 10001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 10001,
+      "positionAfter": 10001,
+      "start": 10001
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 300000,
+      "positionAfter": 300000,
+      "start": 300000
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 300000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 300000,
+      "positionAfter": 300000,
+      "start": 300000
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 589999,
+      "positionAfter": 589999,
+      "start": 589999
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 589999,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 589999,
+      "positionAfter": 589999,
+      "start": 589999
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 590000,
+      "positionAfter": 590000,
+      "start": 590000
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 590000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 590000,
+      "positionAfter": 590000,
+      "start": 590000
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 590001,
+      "positionAfter": 590001,
+      "start": 590001
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 590001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 590001,
+      "positionAfter": 590001,
+      "start": 590001
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 596999,
+      "positionAfter": 596999,
+      "start": 596999
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 596999,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 596999,
+      "positionAfter": 596999,
+      "start": 596999
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 597001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 597001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 597001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 600000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 600000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 600000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 700000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 700000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 700000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 0,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 0,
+      "position": 300000,
+      "positionAfter": 300000,
+      "start": 300000
+    },
+    {
+      "duration": 0,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 0,
+      "position": 300000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 0,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 0,
+      "position": 300000,
+      "positionAfter": 300000,
+      "start": 300000
+    },
+    {
+      "duration": 900000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 890000,
+      "positionAfter": 890000,
+      "start": 890000
+    },
+    {
+      "duration": 900000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 890000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 900000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 890000,
+      "positionAfter": 890000,
+      "start": 890000
+    },
+    {
+      "duration": 900000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 896999,
+      "positionAfter": 896999,
+      "start": 896999
+    },
+    {
+      "duration": 900000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 896999,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 900000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 896999,
+      "positionAfter": 896999,
+      "start": 896999
+    },
+    {
+      "duration": 900000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 897001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 900000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 897001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 900000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900000,
+      "position": 897001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 900001,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900001,
+      "position": 890001,
+      "positionAfter": 890001,
+      "start": 890001
+    },
+    {
+      "duration": 900001,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 900001,
+      "position": 890001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 900001,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 900001,
+      "position": 890001,
+      "positionAfter": 890001,
+      "start": 890001
+    },
+    {
+      "duration": 2400000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 1000000,
+      "positionAfter": 1000000,
+      "start": 1000000
+    },
+    {
+      "duration": 2400000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 1000000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 2400000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 1000000,
+      "positionAfter": 1000000,
+      "start": 1000000
+    },
+    {
+      "duration": 2400000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 2390001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 2400000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 2390001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 2400000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 2390001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": -5000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": true,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": -5000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": true,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": -5000,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 2400000,
+      "position": 597001,
+      "positionAfter": 0,
+      "start": 0
+    },
+    {
+      "duration": 600000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 300000,
+      "position": 591000,
+      "positionAfter": 591000,
+      "start": 591000
+    },
+    {
+      "duration": 2400000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 600000,
+      "position": 2395000,
+      "positionAfter": 2395000,
+      "start": 2395000
+    },
+    {
+      "duration": 2400000,
+      "error": false,
+      "errorAfter": false,
+      "finished": false,
+      "finishedAfter": false,
+      "playingDuration": 0,
+      "position": 2395000,
+      "positionAfter": 0,
+      "start": 0
+    }
+  ]
+}
