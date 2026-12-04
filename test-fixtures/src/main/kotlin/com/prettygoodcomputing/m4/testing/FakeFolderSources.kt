@@ -41,6 +41,8 @@ class FakeStreamingFolders(private val serverPath: String = "http://192.0.2.1:80
 
     override fun serverPath(): String = serverPath
 
+    override suspend fun folders(): List<String> = listings.keys.map { folder(it) }
+
     override suspend fun list(folderName: String): List<StreamingFile> = listings[folderName].orEmpty()
 
     // the folder as K4's Folders screen saves it: the server's folder link, then /-/ and its name

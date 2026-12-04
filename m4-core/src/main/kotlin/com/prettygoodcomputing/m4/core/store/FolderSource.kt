@@ -21,9 +21,10 @@ interface LocalFolderSource {
     suspend fun readText(url: String): String?
 }
 
-/** The streaming server (step 5): an empty list when the server is down or fails. */
+/** The streaming server: its folders as the Folders screen saves them, and a folder's files; empty when it is down or fails. */
 interface StreamingFolderSource {
     fun serverPath(): String
+    suspend fun folders(): List<String>
     suspend fun list(folderName: String): List<StreamingFile>
 }
 
