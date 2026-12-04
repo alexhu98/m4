@@ -107,8 +107,6 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
         changes++
     }
 
-    val seekBarEnabled: Boolean get() = overlay.isSeekBarShown
-
     fun content(controls: PlayerControls): OverlayContent {
         changes
         val url = controls.url
@@ -155,15 +153,17 @@ fun PlayerScreen(
         onDispose { handler.removeCallbacks(tick) }
     }
     val content = state.content(controls)
+    val drawn = rememberUpdatedState(content)
+    val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }
     Box(modifier.fillMaxSize().background(Color.Black)) {
         controls.player?.let { PlayerVideo(it) }
         Box(
             Modifier
                 .fillMaxSize()
                 .seekBarDrag(
-                    enabled = { state.seekBarEnabled && OverlayText.seconds(controls.savedDuration) > 0 },
-                    max = { OverlayText.seconds(controls.savedDuration) },
-                    onSeek = { state.seek(controls, it) },
+                    enabled = { drawn.value.seekBarDrawn },
+                    max = { drawn.value.seekBarMax },
+                    onSeek = { seek.value(it) },
                 ),
         )
         PlayerOverlay(content)

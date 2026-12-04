@@ -84,7 +84,7 @@ class PlaybackConnection(context: Context, private val fileItems: FileItemStore)
         future.addListener({
             when (val controller = connectedOrNull(future)) {
                 null -> if (pending === future) release()
-                else -> {
+                else -> if (pending === future) {
                     connected = controller
                     action(controller)
                 }

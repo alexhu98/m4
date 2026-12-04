@@ -178,6 +178,15 @@ class PlayerOverlayTest {
     }
 
     @Test
+    fun seekBarTakesADragForAsLongAsItIsDrawn() {
+        show()
+        tap()
+        now += 30_001
+        drag(listOf(Offset(800f, seekBarY)))
+        assertEquals("drawn until the next tick", listOf("seekTo 300000", "seekTo 300000"), controls.calls)
+    }
+
+    @Test
     @Covers(189)
     fun overlayHidesOnItsOwn30SecondsAfterTheLastInteraction() {
         show()

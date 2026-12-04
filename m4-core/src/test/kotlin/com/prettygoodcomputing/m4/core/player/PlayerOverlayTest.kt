@@ -8,7 +8,7 @@ import org.junit.Test
 /** The overlay's rules: when the seek bar shows with it, what the time panel says, and the seek bar's track at 2 px per dp. */
 class PlayerOverlayTest {
     @Test
-    fun seekBarComesWithAShowAndGoesWhenTheTickFindsTheOverlayHidden() {
+    fun seekBarComesWithAShowAndGoesWhenTheOverlayHides() {
         var now = 0L
         val overlay = OverlayTimer { now }
         assertFalse(overlay.isSeekBarShown)
@@ -19,10 +19,10 @@ class PlayerOverlayTest {
         assertFalse(overlay.isSeekBarShown)
         overlay.show()
         now += OverlayTimer.SHOW_TIME + 1
-        assertFalse(overlay.isSeekBarShown)
+        assertFalse("it goes when the overlay hides", overlay.isSeekBarShown)
         overlay.tick()
         overlay.show(withSeekBar = false)
-        assertFalse("the tick took it away", overlay.isSeekBarShown)
+        assertFalse("a show without it leaves it hidden", overlay.isSeekBarShown)
         overlay.toggle()
         overlay.toggle()
         assertTrue("a toggle shows it with the seek bar", overlay.isSeekBarShown)

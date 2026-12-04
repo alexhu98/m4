@@ -61,7 +61,7 @@ class SessionPlayer(
     }
 
     // PlayerService.onSkipToNext, onSkipToPrevious, onRewind and onFastForward, and the player screen's seek bar
-    // (PlayerController.seekTo, which saves the new position)
+    // (PlayerController.seekTo, which saves the new position while playing)
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> holder.seekForward()
