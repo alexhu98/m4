@@ -1,7 +1,9 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.pm.ActivityInfo
+import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import android.view.WindowManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -50,8 +52,13 @@ class PlayerLifecycleTest {
     private fun screenKeptOn(activity: MainActivity): Boolean =
         activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
 
-    private fun barsVisible(activity: MainActivity): Boolean =
-        ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
+    // below Android 11, WindowInsetsCompat can't tell a hidden status bar from the root insets, so the window's flags
+    @Suppress("DEPRECATION")
+    private fun barsVisible(activity: MainActivity): Boolean {
+        val decor = activity.window.decorView
+        if (Build.VERSION.SDK_INT < 30) return decor.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
+    }
 
     private fun closedM4(activity: MainActivity): Boolean = activity.isFinishing || activity.isDestroyed
 
