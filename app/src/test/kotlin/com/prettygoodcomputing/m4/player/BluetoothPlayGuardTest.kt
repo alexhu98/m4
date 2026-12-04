@@ -14,7 +14,6 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.session.MediaController
-
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.SessionError
@@ -114,6 +113,7 @@ class BluetoothPlayGuardTest {
         val future = MediaController.Builder(context, session.token).setConnectionHints(hints).buildAsync()
         controllers += future
         repeat(100) { if (!future.isDone) shadowOf(Looper.getMainLooper()).idle() }
+        assertTrue("the controller connects", future.isDone)
         return future.get()
     }
 
@@ -132,6 +132,17 @@ class BluetoothPlayGuardTest {
         false,
     )
 
+    private fun m4PlatformController(): ControllerInfo = ControllerInfo.createTestOnlyControllerInfo(
+        context.packageName,
+        Process.myPid(),
+        Process.myUid(),
+        ControllerInfo.LEGACY_CONTROLLER_VERSION,
+        0,
+        false,
+        Bundle.EMPTY,
+        false,
+    )
+
     private fun bluetooth(action: String) {
         context.sendBroadcast(Intent(action))
         shadowOf(Looper.getMainLooper()).idle()
@@ -143,7 +154,8 @@ class BluetoothPlayGuardTest {
     }
 
     @Suppress("DEPRECATION")
-    private fun requestFromAnotherApp(): Int = callback.onPlayerCommandRequest(session, anotherApp(), Player.COMMAND_PLAY_PAUSE)
+    private fun requestFrom(controller: ControllerInfo): Int =
+        callback.onPlayerCommandRequest(session, controller, Player.COMMAND_PLAY_PAUSE)
 
     @Test
     @Covers(253)
@@ -155,7 +167,8 @@ class BluetoothPlayGuardTest {
 
         press(notification, play = true)
         assertFalse("the notification's (and headset's) Play is ignored", engine.player.playWhenReady)
-        assertEquals(SessionError.ERROR_PERMISSION_DENIED, requestFromAnotherApp())
+        assertEquals(SessionError.ERROR_PERMISSION_DENIED, requestFrom(anotherApp()))
+        assertEquals("a media button passed on in M4's process", SessionError.ERROR_PERMISSION_DENIED, requestFrom(m4PlatformController()))
 
         press(m4, play = true)
         assertTrue("M4's own Play goes through", engine.player.playWhenReady)
@@ -167,7 +180,7 @@ class BluetoothPlayGuardTest {
         assertFalse("still within 120 s", engine.player.playWhenReady)
 
         now = connectedAt + BluetoothPlayGuard.CONNECTION_AND_PLAY_MIN_TIME
-        assertEquals(SessionResult.RESULT_SUCCESS, requestFromAnotherApp())
+        assertEquals(SessionResult.RESULT_SUCCESS, requestFrom(anotherApp()))
         press(notification, play = true)
         assertTrue("120 s after the connect, Play goes through", engine.player.playWhenReady)
     }
@@ -177,6 +190,7 @@ class BluetoothPlayGuardTest {
     fun aDisconnectLiftsTheGuard() {
         val notification = connectAsTheNotification()
         bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
+        assertEquals(SessionError.ERROR_PERMISSION_DENIED, requestFrom(anotherApp()))
         now += 1_000L
         bluetooth(BluetoothDevice.ACTION_ACL_DISCONNECTED)
 
@@ -190,6 +204,7 @@ class BluetoothPlayGuardTest {
     fun aVoicePlayStillResumesRightAfterAConnect() {
         val notification = connectAsTheNotification()
         bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
+        assertEquals(SessionError.ERROR_PERMISSION_DENIED, requestFrom(anotherApp()))
 
         notification.setMediaItem(MediaItem.Builder().setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery("").build()).build())
         settle()

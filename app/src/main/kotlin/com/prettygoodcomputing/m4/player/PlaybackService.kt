@@ -150,15 +150,18 @@ class PlaybackSessionCallback(
         if (playerCommand == Player.COMMAND_PLAY_PAUSE && Util.shouldShowPlayButton(session.player) &&
             !isM4(session, controller) && bluetoothGuard.blocksPlay()
         ) {
-            log.v(TAG, "Play from ${controller.packageName} ignored: a Bluetooth device connected less than 2 min ago")
+            log.v(TAG, "Play from ${controller.packageName} ignored: within 2 min of a Bluetooth connect or of boot")
             return SessionError.ERROR_PERMISSION_DENIED
         }
         return SessionResult.RESULT_SUCCESS
     }
 
-    // the media notification controller runs in M4's process too, and Media3 sends it the headset's buttons
+    // M4's own Media3 controller, not the notification's (Media3 sends it the headset's buttons) or a platform one in
+    // M4's process (Media3 passes media buttons on through one while the notification's isn't connected)
     private fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
-        controller.uid == Process.myUid() && !session.isMediaNotificationController(controller)
+        controller.uid == Process.myUid() &&
+            controller.controllerVersion != ControllerInfo.LEGACY_CONTROLLER_VERSION &&
+            !session.isMediaNotificationController(controller)
 
     private companion object {
         const val TAG = "PlaybackSessionCallback"
