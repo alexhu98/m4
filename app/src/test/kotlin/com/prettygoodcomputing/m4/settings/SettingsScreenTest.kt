@@ -5,6 +5,7 @@ import android.content.DialogInterface
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.EditText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -108,6 +109,44 @@ class SettingsScreenTest {
             edit("http://192.0.2.9:8003/", DialogInterface.BUTTON_NEGATIVE)
             assertEquals("http://192.0.2.1:8003/", setting.value())
             compose.onNodeWithTag(STREAMING_SERVER_SUMMARY_TAG, useUnmergedTree = true).assertTextEquals("http://192.0.2.1:8003/")
+        }
+    }
+
+    @Test
+    @Covers(81)
+    fun theDialogOpensOnTheFieldWithTheKeyboardUp() {
+        setting.setValue("http://192.0.2.1:8003/")
+        launch().use {
+            compose.onNodeWithTag(STREAMING_SERVER_TAG).performClick()
+            idle()
+
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            val field = editText(dialog.window!!.decorView)!!
+            assertTrue(field.isFocused)
+            assertEquals("http://192.0.2.1:8003/".length, field.selectionStart)
+            assertEquals(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE,
+                dialog.window!!.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE,
+            )
+        }
+    }
+
+    @Test
+    @Covers(81)
+    fun aTurnOfThePhoneKeepsTheTextTypedInTheDialog() {
+        setting.setValue("http://192.0.2.1:8003/")
+        launch().use { scenario ->
+            compose.onNodeWithTag(STREAMING_SERVER_TAG).performClick()
+            idle()
+            editText(ShadowAlertDialog.getLatestAlertDialog().window!!.decorView)!!.setText("http://192.0.2.9:8003/")
+
+            scenario.recreate()
+            idle()
+
+            val dialog = ShadowAlertDialog.getLatestAlertDialog()
+            assertTrue(dialog.isShowing)
+            assertEquals("http://192.0.2.9:8003/", editText(dialog.window!!.decorView)!!.text.toString())
+            assertEquals("http://192.0.2.1:8003/", setting.value())
         }
     }
 

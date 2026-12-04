@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.prettygoodcomputing.m4.M4Application
@@ -21,7 +22,13 @@ import com.prettygoodcomputing.m4.M4Theme
 class FoldersActivity : ComponentActivity() {
     internal val model by viewModels<FoldersModel> {
         viewModelFactory {
-            initializer { FoldersModel(M4Application.folderSettings.selectedFolders(), M4Application.streamingMedia::folders) }
+            initializer {
+                FoldersModel(
+                    M4Application.folderSettings.selectedFolders(),
+                    createSavedStateHandle(),
+                    M4Application.streamingMedia::folders,
+                )
+            }
         }
     }
 

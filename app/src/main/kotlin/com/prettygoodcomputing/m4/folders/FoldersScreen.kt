@@ -235,7 +235,7 @@ private fun FolderRow(
             .fillMaxWidth()
             .onSizeChanged { width = it.width.toFloat() }
             .offset { IntOffset(swipe.roundToInt(), 0) }
-            .background(if (highlighted) SELECTION_BACKGROUND else APP_BACKGROUND)
+            .background(if (highlighted || swipe != 0f) SELECTION_BACKGROUND else APP_BACKGROUND)
             .draggable(
                 rememberDraggableState { delta -> swipe = (swipe + delta).coerceAtMost(0f) },
                 Orientation.Horizontal,
@@ -281,18 +281,18 @@ private fun Handle(folder: String, drag: FolderDrag) {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     var lastY = coordinates?.localToRoot(down.position)?.y ?: 0f
-                    drag.start(folder)
+                    val started = drag.start(folder)
                     try {
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             change.consume()
                             if (!change.pressed) break
                             val y = coordinates?.localToRoot(change.position)?.y ?: lastY
-                            drag.by(y - lastY)
+                            if (started) drag.by(y - lastY)
                             lastY = y
                         }
                     } finally {
-                        drag.end()
+                        if (started) drag.end()
                     }
                 }
             }
@@ -314,9 +314,11 @@ private class FolderDrag(private val model: FoldersModel) {
         private set
     val heights = mutableMapOf<String, Int>()
 
-    fun start(folder: String) {
+    fun start(folder: String): Boolean {
+        if (this.folder != null) return false
         this.folder = folder
         offset = 0f
+        return true
     }
 
     fun end() {
@@ -329,6 +331,7 @@ private class FolderDrag(private val model: FoldersModel) {
         offset += dy
         while (true) {
             val index = model.folders.indexOf(dragged)
+            if (index < 0) return
             val next = model.folders.getOrNull(index + 1)?.let { heights[it] }
             val previous = model.folders.getOrNull(index - 1)?.let { heights[it] }
             when {

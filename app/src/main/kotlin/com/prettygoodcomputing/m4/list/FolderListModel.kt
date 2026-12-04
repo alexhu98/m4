@@ -121,7 +121,8 @@ class FolderListModel(
         val folder = currentFolder
         settings.setSelectedFolders(selected)
         folders = selected
-        selectFolder(maxOf(0, selected.indexOf(folder)))
+        folderIndex = maxOf(0, selected.indexOf(folder))
+        saveLastSelected()
     }
 
     // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept;

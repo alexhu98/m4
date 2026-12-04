@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -105,6 +106,27 @@ class FoldersScreenTest {
 
         dragHandle(folderT, -2.5f)
         assertEquals(listOf(folderT, folderU, folderW), model.folders.toList())
+    }
+
+    @Test
+    @Covers(43)
+    fun aSecondHandleTouchedDuringADragMovesNothingAndLeavesTheFirstDragOn() {
+        show(folderT, folderU, folderW)
+        val height = row(folderT).fetchSemanticsNode().size.height
+        val first = handle(folderT).fetchSemanticsNode().boundsInRoot.center
+        val second = handle(folderW).fetchSemanticsNode().boundsInRoot.center
+
+        compose.onRoot().performTouchInput {
+            down(0, first)
+            down(1, second)
+            repeat(20) { moveBy(1, Offset(0f, -height * 2.5f / 20)) }
+            up(1)
+            repeat(20) { moveBy(0, Offset(0f, height * 1.5f / 20)) }
+            up(0)
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf(folderU, folderT, folderW), model.folders.toList())
     }
 
     @Test

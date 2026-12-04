@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.settings
 
 import android.app.AlertDialog
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.compose.foundation.background
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.widget.doAfterTextChanged
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.ScreenToolbar
 import com.prettygoodcomputing.m4.core.streaming.ServerPaths
@@ -58,6 +62,7 @@ private val SUMMARY_COLOR = Color(0xFFAAAAAA)
 fun SettingsScreen(value: () -> String, setValue: (String) -> Unit, activeServer: () -> String, onUp: () -> Unit) {
     var setting by remember { mutableStateOf(value()) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf("") }
     Column(
         Modifier
             .fillMaxSize()
@@ -65,19 +70,25 @@ fun SettingsScreen(value: () -> String, setValue: (String) -> Unit, activeServer
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         ScreenToolbar(stringResource(R.string.title_activity_settings), onUp = onUp)
-        Spacer(Modifier.height(36.dp))
-        Category(stringResource(R.string.pref_header_streaming))
-        Preference(
-            stringResource(R.string.pref_title_streaming_server),
-            summary(setting, activeServer(), stringResource(R.string.pref_streaming_server_info)),
-            Modifier.testTag(STREAMING_SERVER_TAG),
-        ) { editing = true }
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(36.dp))
+            Category(stringResource(R.string.pref_header_streaming))
+            Preference(
+                stringResource(R.string.pref_title_streaming_server),
+                summary(setting, activeServer(), stringResource(R.string.pref_streaming_server_info)),
+                Modifier.testTag(STREAMING_SERVER_TAG),
+            ) {
+                typed = setting
+                editing = true
+            }
+        }
     }
     if (editing) {
         EditDialog(
             stringResource(R.string.pref_title_streaming_server),
             stringResource(R.string.pref_dialog_streaming_server),
-            setting,
+            typed,
+            onTextChange = { typed = it },
             onDismiss = { editing = false },
         ) {
             editing = false
@@ -128,19 +139,29 @@ private fun Preference(title: String, summary: String, modifier: Modifier, onCli
     }
 }
 
-// EditTextPreference's dialog, a platform AlertDialog as K4's: the title, its message, one line to edit with the
-// cursor at its end, Cancel and OK; gone with the screen
+// EditTextPreference's dialog, a platform AlertDialog as K4's: the title, its message, one line to edit, focused with
+// the keyboard up and the cursor at its end, Cancel and OK; gone with the screen, and back with the text as typed
+// after a turn
 @Composable
-private fun EditDialog(title: String, message: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun EditDialog(
+    title: String,
+    message: String,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
     val context = LocalContext.current
     val dismiss by rememberUpdatedState(onDismiss)
     val save by rememberUpdatedState(onSave)
+    val change by rememberUpdatedState(onTextChange)
     DisposableEffect(context) {
         val padding = (DIALOG_FIELD_PADDING * context.resources.displayMetrics.density).toInt()
         val field = EditText(context).apply {
             isSingleLine = true
-            setText(initial)
-            setSelection(initial.length)
+            setText(text)
+            setSelection(text.length)
+            doAfterTextChanged { change(it?.toString().orEmpty()) }
         }
         val frame = FrameLayout(context).apply {
             setPadding(padding, 0, padding, 0)
@@ -153,7 +174,10 @@ private fun EditDialog(title: String, message: String, initial: String, onDismis
             .setPositiveButton(android.R.string.ok) { _, _ -> save(field.text.toString()) }
             .setNegativeButton(android.R.string.cancel, null)
             .setOnDismissListener { dismiss() }
-            .show()
+            .create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        field.requestFocus()
+        dialog.show()
         onDispose {
             dialog.setOnDismissListener(null)
             dialog.dismiss()

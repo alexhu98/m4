@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.M4Application
@@ -25,6 +26,7 @@ import mockwebserver3.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -156,6 +158,18 @@ class FoldersActivityTest {
             assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
             assertNull(scenario.result.resultData?.getStringArrayExtra(FoldersActivity.EXTRA_SELECTED_FOLDERS))
         }
+    }
+
+    @Test
+    fun theChangesComeBackFromTheSavedStateOnceAndroidStoppedM4() {
+        val saved = SavedStateHandle()
+        FoldersModel(listOf(folderT), saved) { emptyList() }.add(folderU)
+
+        val restored = FoldersModel(listOf(folderT), saved) { emptyList() }
+
+        assertEquals(listOf(folderT, folderU), restored.folders.toList())
+        assertTrue(restored.changed)
+        assertFalse(FoldersModel(listOf(folderT), SavedStateHandle()) { emptyList() }.changed)
     }
 
     @Test

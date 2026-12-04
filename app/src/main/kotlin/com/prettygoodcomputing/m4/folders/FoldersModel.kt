@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
@@ -12,10 +13,17 @@ import kotlinx.coroutines.launch
  * The Folders screen's state, as K4's SelectedFoldersActivity holds it: the folders being chosen, the one tapped (its
  * action mode is on while there is one), and the server's folders, asked for once as the screen opens. [changed] is
  * K4's RESULT_OK: set by every add, removal, move and discover, but not by a folder picked again, each of which calls
- * [onChange]. Kept across a turn of the phone, which K4 loses.
+ * [onChange]. Kept across a turn of the phone and, once changed, across Android stopping M4 in the background (in
+ * [saved]), which K4 loses.
  */
-class FoldersModel(selectedFolders: List<String>, streamingFolders: suspend () -> List<String>) : ViewModel() {
-    val folders = mutableStateListOf<String>().apply { addAll(selectedFolders) }
+class FoldersModel(
+    selectedFolders: List<String>,
+    private val saved: SavedStateHandle = SavedStateHandle(),
+    streamingFolders: suspend () -> List<String>,
+) : ViewModel() {
+    val folders = mutableStateListOf<String>().apply {
+        addAll(saved.get<Array<String>>(SAVED_FOLDERS)?.asList() ?: selectedFolders)
+    }
 
     var selectedItem by mutableStateOf("")
         private set
@@ -23,7 +31,7 @@ class FoldersModel(selectedFolders: List<String>, streamingFolders: suspend () -
     var streamingFolders by mutableStateOf(emptyList<String>())
         private set
 
-    var changed = false
+    var changed = saved.contains(SAVED_FOLDERS)
         private set
 
     // called after each change, with the folders as they now are
@@ -82,6 +90,11 @@ class FoldersModel(selectedFolders: List<String>, streamingFolders: suspend () -
 
     private fun changed() {
         changed = true
+        saved[SAVED_FOLDERS] = folders.toTypedArray()
         onChange()
+    }
+
+    private companion object {
+        const val SAVED_FOLDERS = "folders"
     }
 }

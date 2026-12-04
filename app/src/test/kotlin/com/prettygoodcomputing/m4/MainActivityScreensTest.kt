@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.folders.FoldersActivity
@@ -126,6 +127,23 @@ class MainActivityScreensTest {
         title().assertTextEquals("u")
         nextPage()
         title().assertTextEquals("t")
+    }
+
+    @Test
+    @Covers(48)
+    fun theFirstFolderPickedShowsTheSpinnerWhileItsListLoads() {
+        launch()
+        val request = openFromDrawer("Folders")
+
+        scenario.moveToState(Lifecycle.State.CREATED)
+        val data = Intent().putExtra(FoldersActivity.EXTRA_SELECTED_FOLDERS, arrayOf(folderU))
+        scenario.onActivity { shadowOf(it).receiveResult(request, Activity.RESULT_OK, data) }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+
+        scenario.onActivity {
+            assertEquals(folderU, it.list.currentFolder)
+            assertTrue("the spinner on", it.list.refreshing)
+        }
     }
 
     @Test
