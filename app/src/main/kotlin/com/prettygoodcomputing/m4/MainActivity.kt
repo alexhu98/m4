@@ -18,8 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.prettygoodcomputing.m4.core.StartupPermissions
+import com.prettygoodcomputing.m4.player.PlaybackConnection
 
 class MainActivity : ComponentActivity() {
+    internal val playback by lazy { PlaybackConnection(this) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -28,6 +31,11 @@ class MainActivity : ComponentActivity() {
         )
         setContent { M4Theme { M4App() } }
         if (savedInstanceState == null) requestStartupPermissions()
+    }
+
+    override fun onDestroy() {
+        playback.release()
+        super.onDestroy()
     }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->

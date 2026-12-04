@@ -1,0 +1,108 @@
+package com.prettygoodcomputing.m4.player
+
+import androidx.annotation.OptIn
+import androidx.core.os.bundleOf
+import androidx.media3.common.ForwardingSimpleBasePlayer
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+
+/**
+ * The player the media session shows (PlayerService.MediaSessionCallback): Play, Pause and Stop go through the holder,
+ * so its saves run as they do for M4's own buttons; Next and Previous seek forward and back, fast forward plays the next
+ * file and rewind seeks back; Stop also shuts the service. Its metadata is K4's now-playing info, blank until a playlist
+ * opens and after Stop.
+ */
+@OptIn(UnstableApi::class)
+class SessionPlayer(
+    private val holder: PlayerHolder,
+    private val files: FileItemStore,
+    private val isCarMode: () -> Boolean,
+    private val onStop: () -> Unit,
+) : ForwardingSimpleBasePlayer(holder.player) {
+    private var stopped = false
+
+    override fun getState(): State {
+        val state = super.getState()
+        if (state.timeline.isEmpty) return state
+        return state.buildUpon().setPlaylist(state.timeline, state.currentTracks, nowPlaying()).build()
+    }
+
+    private fun nowPlaying(): MediaMetadata {
+        val url = holder.url
+        if (stopped || url.isEmpty()) return MediaMetadata.EMPTY
+        return NowPlaying.metadata(url, holder.fileList, files[url].duration, isCarMode())
+    }
+
+    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        when (playWhenReady) {
+            true -> holder.resume()
+            false -> holder.pause()
+        }
+        return Futures.immediateVoidFuture()
+    }
+
+    // PlayerService.onStop: stop the player and shut the service
+    override fun handleStop(): ListenableFuture<*> {
+        holder.stop()
+        stopped = true
+        onStop()
+        return Futures.immediateVoidFuture()
+    }
+
+    // PlayerService.onSkipToNext, onSkipToPrevious, onRewind and onFastForward
+    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        when (seekCommand) {
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> holder.seekForward()
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_BACK -> holder.seekBackward()
+            Player.COMMAND_SEEK_FORWARD -> holder.playNext()
+            else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
+        }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        holder.release()
+        return Futures.immediateVoidFuture()
+    }
+}
+
+/**
+ * PlayerService.createMetadata: the file name as the title, its saved duration as the subtitle (the album in a car, the
+ * artist elsewhere), and track N of M in the playlist. Media3 doesn't pass the track fields on to the platform session,
+ * so they also go in the extras under the platform's keys, with K4's advertisement flag.
+ */
+object NowPlaying {
+    const val KEY_ADVERTISEMENT = "android.media.metadata.ADVERTISEMENT"
+    const val KEY_TRACK_NUMBER = "android.media.metadata.TRACK_NUMBER"
+    const val KEY_NUM_TRACKS = "android.media.metadata.NUM_TRACKS"
+
+    @OptIn(UnstableApi::class)
+    fun metadata(url: String, fileList: List<String>, duration: Long, carMode: Boolean): MediaMetadata {
+        val title = LibraryText.formatFileName(url)
+        val subtitle = LibraryText.formatTime(duration)
+        val trackNumber = fileList.indexOf(url) + 1
+        return MediaMetadata.Builder()
+            .setTitle(title)
+            .setDisplayTitle(title)
+            .setDescription(title)
+            .setArtist(if (carMode) "" else subtitle)
+            .setAlbumTitle(if (carMode) subtitle else "")
+            .setSubtitle(subtitle)
+            .setDurationMs(duration)
+            .setTrackNumber(trackNumber)
+            .setTotalTrackCount(fileList.size)
+            .setExtras(
+                bundleOf(
+                    KEY_ADVERTISEMENT to 1L,
+                    KEY_TRACK_NUMBER to trackNumber.toLong(),
+                    KEY_NUM_TRACKS to fileList.size.toLong(),
+                ),
+            )
+            .build()
+    }
+}

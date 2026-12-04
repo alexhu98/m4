@@ -10,8 +10,11 @@ import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.LogLevel
 import com.prettygoodcomputing.m4.core.LogSink
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.core.streaming.StreamingMedia
 import com.prettygoodcomputing.m4.core.streaming.StreamingServer
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.streaming.NetworkWatch
 import com.prettygoodcomputing.m4.streaming.StreamingSetting
 
@@ -20,6 +23,9 @@ class M4Application : Application() {
     override fun onCreate() {
         super.onCreate()
         log = M4Log(AndroidLogSink, Log.isLoggable(LOG_TAG, Log.VERBOSE), crashReporter(), SystemClock::elapsedRealtime)
+        val stores = SharedPreferencesStores(this)
+        fileItems = FileItemStore(stores, System::currentTimeMillis)
+        folderSettings = FolderSettings(stores)
         val setting = StreamingSetting(this)
         streamingServer = StreamingServer(setting::value, log)
         streamingMedia = StreamingMedia(streamingServer, log)
@@ -41,6 +47,12 @@ class M4Application : Application() {
         const val LOG_TAG = "M4"
 
         lateinit var log: M4Log
+            private set
+
+        lateinit var fileItems: FileItemStore
+            private set
+
+        lateinit var folderSettings: FolderSettings
             private set
 
         lateinit var streamingServer: StreamingServer
