@@ -65,11 +65,10 @@ data class OverlayContent(
  * XorPlayerView.drawPanels in its white-outline style (P2-D06): 14 dp text of weight 600, white with a 2 dp black stroke
  * half outside it, 4 dp in from the sides and 2 dp from the top and bottom; the time panel top right, the file name
  * bottom left cut with "…" 8 dp short of the right margin (row 185's clock, Phase 3, would sit there); the seek bar
- * white with a 1 dp black outline. The volume bar draws whether or not the rest shows. It takes no touches.
+ * white with a 1 dp black outline. It takes no touches.
  */
 @Composable
 internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifier) {
-    if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, modifier)
     if (!content.shown) return
     val fill = rememberInfoTextStyle(Fill, Color.White)
     val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), Color.Black)
@@ -166,7 +165,7 @@ internal fun Modifier.seekBarDrag(enabled: () -> Boolean, max: () -> Int, onSeek
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                 change.consume()
-                onSeek(track.progressAt(change.position.x, max()))
+                if (enabled()) onSeek(track.progressAt(change.position.x, max()))
                 if (!change.pressed) break
             }
         }

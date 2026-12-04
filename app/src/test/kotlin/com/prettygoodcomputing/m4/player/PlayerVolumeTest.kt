@@ -112,10 +112,21 @@ class PlayerVolumeTest {
         assertEquals(listOf("lower", "pauseOrResume", "stop"), controls.calls)
         assertEquals(listOf(false), finishes)
         controls.calls.clear()
-        controls.isPlaying = true
         volume.volume = 3
         press(KeyEvent.KEYCODE_VOLUME_DOWN)
         assertEquals("while paused above 0 it only lowers", listOf("lower"), controls.calls)
+    }
+
+    @Test
+    fun aHeldVolumeDownAtZeroClosesToTheListOnce() {
+        controls.isPlaying = false
+        volume.volume = 0
+        assertTrue(dispatch(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN, 0)))
+        assertTrue(dispatch(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN, 1)))
+        assertTrue(dispatch(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN, 2)))
+        assertTrue(dispatch(KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_VOLUME_DOWN, 0)))
+        assertEquals(listOf("stop"), controls.calls)
+        assertEquals(listOf(false), finishes)
     }
 
     @Test
@@ -141,6 +152,35 @@ class PlayerVolumeTest {
         controls.calls.clear()
         press(KeyEvent.KEYCODE_VOLUME_UP)
         assertEquals(listOf("raise"), controls.calls)
+    }
+
+    @Test
+    fun aVolumeKeyDuringASeekBarDragEndsItsSeeks() {
+        node(GESTURE_PANEL_TAG).performTouchInput { click(Offset(screen.width / 2f, screen.height / 2f)) }
+        idle(TAP_CONFIRM_MILLIS)
+        val y = screen.height - 35f * PX_PER_DP
+        compose.onNode(isRoot()).performTouchInput { down(Offset(800f, y)) }
+        compose.waitForIdle()
+        press(KeyEvent.KEYCODE_VOLUME_UP)
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+        compose.onNode(isRoot()).performTouchInput {
+            moveTo(Offset(1000f, y))
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("seekTo 300000", "raise"), controls.calls)
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun everyKeyStartsTheOneSecondTickOver() {
+        idle(500)
+        press(KeyEvent.KEYCODE_VOLUME_UP)
+        now += 5_001
+        idle(600)
+        node(VOLUME_BAR_TAG).assertExists()
+        idle(400)
+        node(VOLUME_BAR_TAG).assertDoesNotExist()
     }
 
     @Test

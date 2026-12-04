@@ -80,7 +80,8 @@ interface PlayerControls {
 
 /**
  * The player screen's own state: whether the overlay, its seek bar and the volume bar show, redrawn by K4's 1 s tick
- * (PlayerFragment.updateProgress), which also reads the saved record again.
+ * (PlayerFragment.updateProgress), which also reads the saved record again. Every show checks the volume bar's 5 s and
+ * starts the tick over, as K4's showControls runs updateProgress; a hide doesn't.
  */
 @Stable
 class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
@@ -91,6 +92,8 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     // a seek bar seek's position, shown until the next tick reads the record the seek updated
     private var seekPosition: Long? = null
 
+    internal var tickRestarter: () -> Unit = {}
+
     val overlayShown: Boolean
         get() {
             changes
@@ -99,12 +102,19 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
 
     fun showOverlay() {
         overlay.show()
+        restartTick()
         changes++
     }
 
     fun toggleOverlay() {
         overlay.toggle()
+        if (overlay.isShown) restartTick()
         changes++
+    }
+
+    private fun restartTick() {
+        volumeBar.tick()
+        tickRestarter()
     }
 
     val volumeBarShown: Boolean
@@ -117,6 +127,7 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     fun showVolumeBar(volume: PlayerVolume) {
         volumeBar.show(volume.volume, volume.maxVolume)
         overlay.show(withSeekBar = false)
+        restartTick()
         changes++
     }
 
@@ -130,6 +141,7 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     // onSeekBarSeek: K4 saves the position at once only while playing (PlayerController.updatePosition)
     fun seek(controls: PlayerControls, progress: Int) {
         overlay.show()
+        restartTick()
         val position = progress * 1000L
         controls.seekTo(position)
         seekPosition = position.takeIf { controls.isPlaying }
@@ -186,8 +198,16 @@ fun PlayerScreen(
                 handler.postDelayed(this, OverlayTimer.TICK_INTERVAL)
             }
         }
-        handler.postDelayed(tick, OverlayTimer.TICK_INTERVAL)
-        onDispose { handler.removeCallbacks(tick) }
+        val restart: () -> Unit = {
+            handler.removeCallbacks(tick)
+            handler.postDelayed(tick, OverlayTimer.TICK_INTERVAL)
+        }
+        restart()
+        state.tickRestarter = restart
+        onDispose {
+            handler.removeCallbacks(tick)
+            state.tickRestarter = {}
+        }
     }
     val content = state.content(controls)
     val drawn = rememberUpdatedState(content)
@@ -210,6 +230,7 @@ fun PlayerScreen(
                     onSeek = { seek.value(it) },
                 ),
         )
+        if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax)
         PlayerOverlay(content)
         Box(
             Modifier
@@ -253,6 +274,7 @@ private class PlayerTouches(
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
     private val detector = GestureDetector(context, this)
+    private var finished = false
     var width = 0
 
     fun onTouch(event: MotionEvent): Boolean {
@@ -330,8 +352,10 @@ private class PlayerTouches(
         state.showVolumeBar(volume)
     }
 
-    // PlayerFragment.exitPlayer and finish: stop the player, then leave
+    // PlayerFragment.exitPlayer and finish: stop the player, then leave, once
     private fun finish(exitApp: Boolean) {
+        if (finished) return
+        finished = true
         controls.stop()
         onFinish.value(exitApp)
     }
