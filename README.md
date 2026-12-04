@@ -9,6 +9,6 @@ M4 and M4 Remote: a Jetpack Compose and Media3 rewrite of K4 and K4 Remote, for 
 - `test-fixtures`: shared test data and fakes, and the `@Covers` annotation that ties each test to feature numbers.
 - `docs/features.json`: the numbered feature list (number, pick, phase and test type) that the coverage report reads.
 
-Build and test: `./gradlew assembleDebug testDebugUnitTest :m4-core:test :remote-protocol:test :test-fixtures:test`
+Build and test: `./gradlew assembleDebug testDebugUnitTest :m4-core:test :remote-protocol:test :test-fixtures:test :app:assembleDebugAndroidTest :remote:assembleDebugAndroidTest`
 
 M4 reports crashes and caught errors to Firebase Crashlytics. The build needs `app/google-services.json`, which is kept out of the repo: put your own copy there to build locally. CI writes it from the `GOOGLE_SERVICES_JSON` secret, so pull requests from forks, which get no secrets, fail that step.
