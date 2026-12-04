@@ -1,6 +1,12 @@
 package com.prettygoodcomputing.m4.core.library
 
+import kotlin.math.max
+import kotlin.math.min
+
 enum class ResumeAction { NONE, REFRESH, SHOW_SAVED_LIST }
+
+// where the list scrolls to bring the selection into view: the row index to put at the top, or at the bottom
+data class ListScroll(val index: Int, val atBottom: Boolean)
 
 sealed class ListVolumeUp {
     data class Play(val item: FileItem) : ListVolumeUp()
@@ -32,6 +38,19 @@ object ListRules {
 
     fun volumeUp(files: List<FileItem>, selectedUrl: String): ListVolumeUp =
         itemToPlay(files, selectedUrl)?.let { ListVolumeUp.Play(it) } ?: ListVolumeUp.RaiseVolume
+
+    // FileItemsFragment.setSelectedItem: a selection off screen scrolls to near the middle, from the rows wholly on
+    // screen (first to last); RecyclerView's scrollToPosition puts a row above at the top and a row below at the bottom
+    fun scrollToSelection(index: Int, first: Int, last: Int, size: Int): ListScroll? {
+        if (index < 0 || first < 0 || last < 0 || index in first..last) {
+            return null
+        }
+        val onScreen = last - first + 1
+        return when (index < first) {
+            true -> ListScroll(max(index - (onScreen / 2 - 1), 0), atBottom = false)
+            false -> ListScroll(min(index + onScreen / 2 + 1, size - 1), atBottom = true)
+        }
+    }
 
     // marks all finished, or unmarks them if all already are; a file within 5 min of its end goes back to the start
     fun toggleFinished(items: List<FileItem>): List<FileItem> {

@@ -53,21 +53,23 @@ class PlaybackService : MediaSessionService() {
         )
         player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown)
         setMediaNotificationProvider(PlayingNotification(this) { engine.playingDuration })
-        session = MediaSession.Builder(this, player)
-            .setCallback(
-                PlaybackSessionCallback(
-                    engine,
-                    M4Application.bluetoothPlayGuard,
-                    log,
-                    PlayingNotification.platformButtons(this),
-                ),
-            )
-            .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
-            .build()
+        session = newSession()
         engine.player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = updateTapIntent()
         })
     }
+
+    private fun newSession(): MediaSession = MediaSession.Builder(this, player)
+        .setCallback(
+            PlaybackSessionCallback(
+                engine,
+                M4Application.bluetoothPlayGuard,
+                M4Application.log,
+                PlayingNotification.platformButtons(this),
+            ),
+        )
+        .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
+        .build()
 
     // PlayerService.buildNotification sets the content intent to the playing file each time
     private fun updateTapIntent() {
@@ -76,7 +78,10 @@ class PlaybackService : MediaSessionService() {
         session?.setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
     }
 
-    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? = session
+    // a controller that binds after a Stop released the session, before the service went, gets a new one: M4's
+    // screen opening a playlist right after it closed the player to the list
+    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? =
+        session ?: newSession().also { session = it }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         player.stop()

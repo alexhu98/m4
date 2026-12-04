@@ -1,7 +1,9 @@
 package com.prettygoodcomputing.m4
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.prettygoodcomputing.m4.testing.Covers
@@ -24,7 +26,7 @@ class M4ThemeTest {
         compose.setContent {
             M4Theme {
                 background = MaterialTheme.colorScheme.background.luminance()
-                M4App()
+                Text(stringResource(R.string.app_name))
             }
         }
         compose.onNodeWithText("M4").assertExists()

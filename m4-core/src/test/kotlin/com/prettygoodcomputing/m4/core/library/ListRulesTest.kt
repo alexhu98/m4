@@ -60,4 +60,16 @@ class ListRulesTest {
         val unmarked = ListRules.toggleFinished(listOf(nearEnd.copy(finished = true)))
         assertEquals(listOf(1L to false), unmarked.map { it.position to it.finished })
     }
+
+    @Test
+    fun aSelectionOffScreenScrollsAsK4sRecyclerViewDoes() {
+        // rows 10 to 16 wholly on screen in a list of 40: 7 on screen
+        assertEquals(null, ListRules.scrollToSelection(12, 10, 16, 40))
+        assertEquals(null, ListRules.scrollToSelection(-1, 10, 16, 40))
+        assertEquals(null, ListRules.scrollToSelection(30, -1, -1, 40))
+        assertEquals(ListScroll(30 + 7 / 2 + 1, atBottom = true), ListRules.scrollToSelection(30, 10, 16, 40))
+        assertEquals(ListScroll(39, atBottom = true), ListRules.scrollToSelection(38, 10, 16, 40))
+        assertEquals(ListScroll(5 - (7 / 2 - 1), atBottom = false), ListRules.scrollToSelection(5, 10, 16, 40))
+        assertEquals(ListScroll(0, atBottom = false), ListRules.scrollToSelection(1, 10, 16, 40))
+    }
 }

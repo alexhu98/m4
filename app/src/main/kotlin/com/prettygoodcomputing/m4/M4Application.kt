@@ -10,12 +10,21 @@ import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.LogLevel
 import com.prettygoodcomputing.m4.core.LogSink
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.store.FileLists
+import com.prettygoodcomputing.m4.core.store.FolderTotals
+import com.prettygoodcomputing.m4.core.store.FreeSpace
+import com.prettygoodcomputing.m4.core.store.MediaScan
+import com.prettygoodcomputing.m4.core.store.VolumeNames
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.core.streaming.StreamingMedia
 import com.prettygoodcomputing.m4.core.streaming.StreamingServer
 import com.prettygoodcomputing.m4.player.BluetoothWatch
+import com.prettygoodcomputing.m4.store.DeviceStorage
+import com.prettygoodcomputing.m4.store.RetrieverMediaInfo
+import com.prettygoodcomputing.m4.store.SafFolders
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.streaming.NetworkWatch
 import com.prettygoodcomputing.m4.streaming.StreamingSetting
@@ -32,6 +41,11 @@ class M4Application : Application() {
         streamingServer = StreamingServer(setting::value, log)
         streamingMedia = StreamingMedia(streamingServer, log)
         NetworkWatch.register(this, streamingServer::refreshAsync)
+        val freeSpace = FreeSpace(DeviceStorage::bytesFree)
+        fileLists = FileLists(fileItems, folderSettings, FileSorter(), SafFolders(this, log), streamingMedia, log, freeSpace)
+        folderTotals = FolderTotals(fileItems, fileLists, freeSpace)
+        mediaScan = MediaScan(fileItems, fileLists) { RetrieverMediaInfo(this, log) }
+        volumeNames = VolumeNames(stores) { DeviceStorage.volumeName(this, it) }
         bluetoothPlayGuard = BluetoothPlayGuard(SystemClock::elapsedRealtime)
         BluetoothWatch.register(this, bluetoothPlayGuard)
     }
@@ -66,6 +80,18 @@ class M4Application : Application() {
             private set
 
         lateinit var bluetoothPlayGuard: BluetoothPlayGuard
+            private set
+
+        lateinit var fileLists: FileLists
+            private set
+
+        lateinit var folderTotals: FolderTotals
+            private set
+
+        lateinit var mediaScan: MediaScan
+            private set
+
+        lateinit var volumeNames: VolumeNames
             private set
     }
 }

@@ -15,6 +15,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 
@@ -22,9 +23,10 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * M4's MediaController on PlaybackService. It connects when a playlist opens, which starts the service, and lets the
  * service go when the service shuts down (Stop) or the screen releases it. While it connects, the player counts as
  * playing, as K4's plays at once, and the screen's controls wait for the connection; Stop drops a connection still
- * under way, so its playlist never opens, and any action still waiting for it. onClose tells the screen to close the
- * player: to the list when the playlist ended or couldn't open, out of M4 when the session stopped on its own (the
- * notification's Stop, a headset). Call it on the main thread.
+ * under way, so its playlist never opens, and any action still waiting for it. A stopped connection is set aside until
+ * its session lets it go, and a playlist opened meanwhile connects only then, so it never lands on the stopping session.
+ * onClose tells the screen to close the player: to the list when the playlist ended or couldn't open, out of M4 when
+ * the session stopped on its own (the notification's Stop, a headset). Call it on the main thread.
  */
 class PlaybackConnection(
     context: Context,
@@ -36,11 +38,12 @@ class PlaybackConnection(
     private var pending: ListenableFuture<MediaController>? = null
     private var connected by mutableStateOf<MediaController?>(null)
 
+    // the connection a Stop went to, until its session disconnects it, and what then connects
+    private var stopping: ListenableFuture<MediaController>? = null
+    private var afterStopped: (() -> Unit)? = null
+
     // read by url and isPlaying, so the screen redraws when the file or play state changes
     private var playerChanges by mutableIntStateOf(0)
-
-    // a Stop bumps it, so an action queued before the Stop never runs
-    private var stops = 0
 
     private var openingUrl = ""
 
@@ -95,12 +98,17 @@ class PlaybackConnection(
         act { if (play) it.play() else it.pause() }
     }
 
+    // an action queued before the Stop never runs, as it waits on the connection set aside here
     override fun stop() {
         when (val controller = controller) {
             null -> release()
             else -> {
-                stops++
                 controller.stop()
+                releaseStopping()
+                stopping = pending
+                pending = null
+                connected = null
+                openingUrl = ""
             }
         }
     }
@@ -121,6 +129,23 @@ class PlaybackConnection(
         connected = null
         openingUrl = ""
         future?.let { MediaController.releaseFuture(it) }
+        releaseStopping()
+    }
+
+    private fun releaseStopping() {
+        val future = stopping
+        stopping = null
+        afterStopped = null
+        future?.let { MediaController.releaseFuture(it) }
+    }
+
+    // the stopped session let its controller go: a playlist opened since connects now
+    private fun stopped() {
+        val next = afterStopped
+        afterStopped = null
+        stopping?.let { MediaController.releaseFuture(it) }
+        stopping = null
+        next?.invoke()
     }
 
     private fun act(action: (MediaController) -> Unit) {
@@ -132,8 +157,7 @@ class PlaybackConnection(
     }
 
     private fun withController(action: (MediaController) -> Unit) {
-        val future = pending ?: connect().also { pending = it }
-        val stopsBefore = stops
+        val future = pending ?: newConnection().also { pending = it }
         future.addListener({
             if (pending !== future) return@addListener
             when (val controller = connectedOrNull(future)) {
@@ -147,7 +171,7 @@ class PlaybackConnection(
                         connected = controller
                         controller.addListener(PlayerChanges())
                     }
-                    if (stops == stopsBefore) action(controller)
+                    action(controller)
                 }
             }
         }, mainExecutor)
@@ -164,11 +188,24 @@ class PlaybackConnection(
         }, mainExecutor)
     }
 
+    private fun newConnection(): ListenableFuture<MediaController> {
+        if (stopping == null) {
+            return connect()
+        }
+        val next = SettableFuture.create<MediaController>()
+        afterStopped = { next.setFuture(connect()) }
+        return next
+    }
+
     private fun connect(): ListenableFuture<MediaController> {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         return MediaController.Builder(context, token)
             .setListener(object : MediaController.Listener {
                 override fun onDisconnected(controller: MediaController) {
+                    if (stopping?.let(::connectedOrNull) === controller) {
+                        stopped()
+                        return
+                    }
                     if (this@PlaybackConnection.controller !== controller) return
                     release()
                     onClose(true)

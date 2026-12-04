@@ -50,6 +50,17 @@ class FileLists(
         }
     }
 
+    // FileItemsFragment.findClosest under the lock the sort holds, as the two share the sort scores: the file to select
+    // in shown when url left it, or "" for none
+    @Synchronized
+    fun findClosest(folder: String, shown: List<String>, url: String): String {
+        if (shown.isEmpty()) {
+            return ""
+        }
+        val sort = settings.options(folder).sort
+        return sorter.findClosest(shown.map { files[it] }, files[url], sort)?.url.orEmpty()
+    }
+
     // K4's setSelectedFolderOptions: a new sort order or portrait setting drops the folder's list and every sort score
     fun setOptions(folder: String, options: SelectedFolderOptions, resort: Boolean = true) {
         synchronized(this) {

@@ -1,0 +1,342 @@
+package com.prettygoodcomputing.m4.list
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.FileSorter
+import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FileLists
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FreeSpace
+import com.prettygoodcomputing.m4.core.store.LocalFile
+import com.prettygoodcomputing.m4.core.store.VolumeNames
+import com.prettygoodcomputing.m4.player.ClockTimers
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeLocalFolders
+import com.prettygoodcomputing.m4.testing.FakeStreamingFolders
+import java.time.Duration
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The list screen on Robolectric at xhdpi (2 px per dp) over the real saved data and FileLists, with SAF folders
+ * faked: folder pages, the title, rows, colours, the scroll to the selection, pull to refresh, the first-visit
+ * spinner and the tap that plays. File names are synthetic.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w800dp-h400dp-land-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ListScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val stores = SharedPreferencesStores(context)
+    private val files = FileItemStore(stores) { NOW }
+    private val settings = FolderSettings(stores)
+    private val local = FakeLocalFolders()
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+    private val lists = FileLists(files, settings, FileSorter(), local, FakeStreamingFolders(), log, FreeSpace { 0L })
+    private val volumeNames = VolumeNames(stores) { uuid -> if (uuid == SD_UUID) "SD card" else null }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val played = mutableListOf<Pair<String, List<String>>>()
+    private var scan: (String) -> Boolean = { false }
+    private lateinit var model: FolderListModel
+
+    private val folderT = FakeLocalFolders.folder("Movies/t")
+    private val folderU = FakeLocalFolders.folder("u")
+
+    @After
+    fun cancelScope() = scope.cancel()
+
+    private fun url(folder: String, name: String) = FakeLocalFolders.fileUrl(folder, name)
+
+    private fun list(folder: String, vararg names: String, size: Long = MIB) {
+        local.listings[folder] = names.map { LocalFile(url(folder, it), size, NOW) }
+    }
+
+    private fun show(vararg folders: String) {
+        settings.setSelectedFolders(folders.toList())
+        model = FolderListModel(settings, files, lists, { scan(it) }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
+        model.onPlay = { url, files -> played += url to files }
+        compose.setContent {
+            ListScreen(model) { LibraryText.formatFolderName(it, volumeNames::name) }
+        }
+        compose.runOnIdle { model.resume(BOOT_TIME) }
+        idle(0)
+    }
+
+    private fun idle(millis: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        compose.waitForIdle()
+    }
+
+    private fun title() = compose.onNodeWithTag(LIST_TITLE_TAG)
+
+    private fun swipePages(left: Boolean) {
+        compose.onRoot().performTouchInput { if (left) swipeLeft() else swipeRight() }
+        idle(0)
+    }
+
+    private fun refreshing(expected: Boolean) =
+        compose.onNodeWithTag(REFRESH_INDICATOR_TAG).assert(SemanticsMatcher.expectValue(Refreshing, expected))
+
+    private fun capture(url: String): Bitmap = compose.onNodeWithTag(url).captureToImage().asAndroidBitmap()
+
+    private fun count(image: Bitmap, color: Long): Int {
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        return pixels.count { it == color.toInt() }
+    }
+
+    // the row's top within the page, as a share of the page's height
+    private fun placeInPage(url: String): Float {
+        val page = compose.onNodeWithTag(FOLDER_PAGE_TAG).fetchSemanticsNode().boundsInRoot
+        val row = compose.onNodeWithTag(url).fetchSemanticsNode().boundsInRoot
+        return (row.top - page.top) / page.size.height
+    }
+
+    @Test
+    @Covers(1)
+    fun aSwipeSwitchesFolderPages() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        list(folderU, "clip c.mp4")
+        show(folderT, folderU)
+        title().assertTextEquals("t")
+        compose.onNodeWithTag(url(folderT, "clip a.mp4")).assertIsDisplayed()
+
+        swipePages(left = true)
+        title().assertTextEquals("u")
+        compose.onNodeWithTag(url(folderU, "clip c.mp4")).assertIsDisplayed()
+        assertEquals(folderU, settings.lastSelectedFolder())
+
+        swipePages(left = false)
+        title().assertTextEquals("t")
+        compose.onNodeWithTag(url(folderT, "clip b.mp4")).assertIsDisplayed()
+        assertEquals(folderT, settings.lastSelectedFolder())
+    }
+
+    @Test
+    @Covers(6)
+    fun theTitleIsThePathsLastPartOrTheFolderOnANamedVolume() {
+        val named = "content://com.android.externalstorage.documents/tree/$SD_UUID%3AVideos"
+        val unnamed = "content://com.android.externalstorage.documents/tree/5E6F-7A8B%3AFilms"
+        show(folderT, named, unnamed)
+        title().assertTextEquals("t")
+        swipePages(left = true)
+        title().assertTextEquals("Videos")
+        assertEquals("the name is kept once known", "SD card", volumeNames.saved(named))
+        swipePages(left = true)
+        title().assertTextEquals("5E6F-7A8B:Films")
+    }
+
+    @Test
+    @Covers(7)
+    fun aRowShowsTheNameThenTheSizeOverThePositionAndDuration() {
+        val watched = url(folderT, "clip one.m4.mp4")
+        val unsized = url(folderT, "clip two.mp4")
+        files.update(FileItem(watched, position = 90_000L, duration = 1_101_000L))
+        files.update(FileItem(unsized, duration = 3_725_000L))
+        local.listings[folderT] = listOf(LocalFile(watched, 700 * MIB, NOW), LocalFile(unsized, 0L, NOW))
+        show(folderT)
+        compose.onNodeWithText("clip one").assertIsDisplayed()
+        compose.onNodeWithText("700M\n1:30 18:21").assertIsDisplayed()
+        compose.onNodeWithText("clip two").assertIsDisplayed()
+        compose.onNodeWithText("\n1:02:05").assertIsDisplayed()
+    }
+
+    @Test
+    @Covers(10)
+    fun aFileWhoseDurationCantBeReadTurnsRedOnceScanned() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        val broken = url(folderT, "clip b.mp4")
+        scan = { files.update(broken) { it.copy(error = true) }; true }
+        show(folderT)
+        assertTrue("the broken row is red", count(capture(broken), TEXT_ERROR) > 0)
+        assertEquals("no red in the other row", 0, count(capture(url(folderT, "clip a.mp4")), TEXT_ERROR))
+        assertTrue("the other row is white", count(capture(url(folderT, "clip a.mp4")), WHITE) > 0)
+    }
+
+    @Test
+    @Covers(11)
+    fun theSelectedRowIsYellowOnALighterBackground() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        val selected = url(folderT, "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        show(folderT)
+        val row = capture(selected)
+        assertTrue("yellow text", count(row, TEXT_SELECTION) > 0)
+        assertTrue("on #181818", count(row, SELECTION_BACKGROUND_COLOR) > row.width * row.height / 2)
+        val other = capture(url(folderT, "clip a.mp4"))
+        assertEquals("no yellow", 0, count(other, TEXT_SELECTION))
+        assertTrue("on black", count(other, BLACK) > other.width * other.height / 2)
+    }
+
+    @Test
+    @Covers(18)
+    fun aSelectionOffScreenScrollsIntoViewNearTheMiddle() {
+        val names = (10..49).map { "clip $it.mp4" }
+        list(folderT, *names.toTypedArray())
+        show(folderT)
+        compose.onNodeWithTag(url(folderT, "clip 10.mp4")).assertIsDisplayed()
+
+        val below = url(folderT, "clip 40.mp4")
+        compose.runOnIdle { model.playerClosed(below) }
+        idle(0)
+        compose.onNodeWithTag(below).assertIsDisplayed()
+        assertTrue("near the middle: ${placeInPage(below)}", placeInPage(below) in 0.2f..0.6f)
+
+        val above = url(folderT, "clip 25.mp4")
+        compose.runOnIdle { model.playerClosed(above) }
+        idle(0)
+        compose.onNodeWithTag(above).assertIsDisplayed()
+        assertTrue("near the middle: ${placeInPage(above)}", placeInPage(above) in 0.2f..0.6f)
+
+        val onScreen = url(folderT, "clip 26.mp4")
+        val before = placeInPage(onScreen)
+        compose.runOnIdle { model.playerClosed(onScreen) }
+        idle(0)
+        assertEquals("a row on screen doesn't scroll", before, placeInPage(onScreen))
+    }
+
+    @Test
+    @Covers(19)
+    fun pullingDownRescansTheFolderAndClearsTheSelectionButASwipeBetweenFoldersDoesnt() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        list(folderU, "clip c.mp4")
+        val selected = url(folderT, "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        show(folderT, folderU)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertTrue(count(capture(selected), TEXT_SELECTION) > 0)
+
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip d.mp4")
+        compose.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(-width / 4f, 0f))
+            moveBy(Offset(0f, height / 2f))
+            up()
+        }
+        idle(0)
+        if (model.currentFolder != folderT) {
+            swipePages(left = false)
+        }
+        title().assertTextEquals("t")
+        compose.onNodeWithTag(url(folderT, "clip d.mp4")).assertDoesNotExist()
+
+        compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.9f) }
+        idle(0)
+        compose.onNodeWithTag(url(folderT, "clip d.mp4")).assertIsDisplayed()
+        assertEquals("no selection left", 0, count(capture(selected), TEXT_SELECTION))
+        assertEquals("", settings.lastSelectedItems()[folderT])
+    }
+
+    // the spinner turns while it shows, and a turning spinner moves the test's clocks on by itself, so frames are
+    // stepped by hand here
+    @Test
+    @Covers(22)
+    fun theFirstVisitToAFolderShowsTheSpinnerUntil750msAfterItsListLoads() {
+        list(folderT, "clip a.mp4")
+        list(folderU, "clip c.mp4")
+        compose.mainClock.autoAdvance = false
+        show(folderT, folderU)
+        frame()
+        compose.onNodeWithTag(url(folderT, "clip a.mp4")).assertIsDisplayed()
+        refreshing(true)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY - 2 * FRAME_MILLIS)
+        refreshing(true)
+        idle(2 * FRAME_MILLIS)
+        frame()
+        refreshing(false)
+
+        compose.onRoot().performTouchInput { swipeLeft() }
+        var frames = 0
+        while (model.currentFolder != folderU && frames++ < 120) {
+            frame()
+        }
+        frame()
+        title().assertTextEquals("u")
+        frames = 0
+        while (!compose.onNodeWithTag(url(folderU, "clip c.mp4")).isDisplayed() && frames++ < 60) {
+            frame()
+        }
+        compose.onNodeWithTag(url(folderU, "clip c.mp4")).assertIsDisplayed()
+        refreshing(true)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        frame()
+        refreshing(false)
+
+        compose.runOnIdle { model.pause(BOOT_TIME + 1_000L) }
+        compose.runOnIdle { model.resume(BOOT_TIME + 2_000L) }
+        frame()
+        refreshing(false)
+    }
+
+    private fun frame() {
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+    }
+
+    @Test
+    @Covers(23)
+    fun tappingARowPlaysItWithTheFolderAsThePlaylist() {
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4")
+        show(folderT)
+        val tapped = url(folderT, "clip b.mp4")
+        compose.onNodeWithTag(tapped).performClick()
+        idle(0)
+        val all = listOf("clip a.mp4", "clip b.mp4", "clip c.mp4").map { url(folderT, it) }
+        assertEquals(listOf(tapped to all), played)
+        assertEquals(tapped, settings.lastSelectedItems()[folderT])
+        assertTrue("highlighted", count(capture(tapped), TEXT_SELECTION) > 0)
+    }
+
+    private companion object {
+        const val NOW = 1_700_000_000_000L
+        const val FRAME_MILLIS = 16L
+        const val BOOT_TIME = 10_000_000L
+        const val MIB = 1024L * 1024L
+        const val SD_UUID = "1A2B-3C4D"
+        const val TEXT_ERROR = 0xFFFF0000
+        const val TEXT_SELECTION = 0xFFFCE205
+        const val SELECTION_BACKGROUND_COLOR = 0xFF181818
+        const val WHITE = 0xFFFFFFFF
+        const val BLACK = 0xFF000000
+    }
+}

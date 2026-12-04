@@ -3,31 +3,42 @@ package com.prettygoodcomputing.m4
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
+import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.list.FolderListModel
+import com.prettygoodcomputing.m4.list.ListScreen
+import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
+import kotlinx.coroutines.Dispatchers
 
 class MainActivity : ComponentActivity() {
     internal val playback by lazy {
         PlaybackConnection(this, M4Application.fileItems, M4Application.log).also { it.onClose = ::onPlaybackClosed }
+    }
+
+    internal val list by lazy {
+        FolderListModel(
+            M4Application.folderSettings,
+            M4Application.fileItems,
+            M4Application.fileLists,
+            M4Application.mediaScan::scan,
+            lifecycleScope,
+            Dispatchers.IO,
+            ClockTimers(),
+            System::currentTimeMillis,
+        ).also { it.onPlay = ::play }
     }
 
     // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
@@ -45,7 +56,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             M4Theme {
                 when (val state = player) {
-                    null -> M4App()
+                    null -> ListScreen(list, ::folderName)
                     else -> PlayerScreen(playback, onFinish = ::closePlayer, state = state)
                 }
             }
@@ -63,6 +74,18 @@ class MainActivity : ComponentActivity() {
         player = PlayerScreenState().apply { showOverlay() }
         playback.open(url, files)
     }
+
+    override fun onResume() {
+        super.onResume()
+        list.resume(SystemClock.elapsedRealtime())
+    }
+
+    override fun onPause() {
+        super.onPause()
+        list.pause(SystemClock.elapsedRealtime())
+    }
+
+    private fun folderName(folder: String): String = LibraryText.formatFolderName(folder, M4Application.volumeNames::name)
 
     // PlayerFragment.onStop: leaving the player stops it and closes M4
     override fun onStop() {
@@ -86,11 +109,17 @@ class MainActivity : ComponentActivity() {
         closePlayer(exitApp)
     }
 
-    // MainActivity.onPlayerFragmentFinish, once the player was stopped: the list with the records saved, or exitApp
-    private fun closePlayer(exitApp: Boolean) {
+    // MainActivity.onPlayerFragmentFinish, once the player was stopped: exitApp, or the list with the records saved and
+    // the file that played selected
+    internal fun closePlayer(exitApp: Boolean) {
         if (player == null) return
         player = null
-        if (exitApp) exitApp() else M4Application.fileItems.save()
+        if (exitApp) {
+            exitApp()
+            return
+        }
+        M4Application.fileItems.save()
+        list.playerClosed(M4Application.folderSettings.lastPlayItem())
     }
 
     // MainActivity.exitApp(true); an activity already finishing (a notification tap clears the task) leaves the task
@@ -112,14 +141,5 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "M4MainActivity"
-    }
-}
-
-@Composable
-fun M4App() {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-        }
     }
 }

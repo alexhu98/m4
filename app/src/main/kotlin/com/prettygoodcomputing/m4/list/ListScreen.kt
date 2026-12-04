@@ -1,0 +1,277 @@
+package com.prettygoodcomputing.m4.list
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.FolderPager
+import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.ListRules
+import com.prettygoodcomputing.m4.core.library.ProgressIcon
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+
+const val LIST_TITLE_TAG = "list-title"
+const val FOLDER_PAGE_TAG = "folder-page"
+const val REFRESH_INDICATOR_TAG = "refresh-indicator"
+
+val Refreshing = SemanticsPropertyKey<Boolean>("Refreshing")
+private var SemanticsPropertyReceiver.refreshing by Refreshing
+
+// K4's colours (res/values/colors.xml)
+internal val APP_BACKGROUND = Color(0xFF000000)
+internal val TOOLBAR_BACKGROUND = Color(0xFF222222)
+internal val TEXT_COLOR = Color(0xFFFFFFFF)
+internal val TEXT_SELECTION_COLOR = Color(0xFFFCE205)
+internal val TEXT_ERROR_COLOR = Color(0xFFFF0000)
+internal val SELECTION_BACKGROUND = Color(0xFF181818)
+private val LIST_DIVIDER = Color(0xFF181818)
+
+// a TextView's font padding above and below its lines, which sets K4's row height
+@Suppress("DEPRECATION")
+private val TEXT_VIEW_PADDING = PlatformTextStyle(includeFontPadding = true)
+
+// SwipeRefreshLayout's own spinner: a black arc on a light disc
+private val SPINNER_BACKGROUND = Color(0xFFFAFAFA)
+private val SPINNER_COLOR = Color(0xFF000000)
+
+/**
+ * K4's list screen content (MainActivity's content_main): the toolbar with the folder's name, and a page per folder
+ * that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment), under a pull-to-refresh
+ * that is off while the pages move.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListScreen(model: FolderListModel, folderName: (String) -> String) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(APP_BACKGROUND)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        ListToolbar(folderName(model.currentFolder))
+        val folders = model.folders
+        if (folders.isEmpty()) {
+            return@Column
+        }
+        key(folders.size) {
+            val count = folders.size
+            val pagerState = rememberPagerState(
+                initialPage = FolderPager.getPageInSameLap(FolderPager.getStartPage(count), model.folderIndex, count),
+            ) { FolderPager.getPageCount(count) }
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
+                    model.selectFolder(FolderPager.toFolderIndex(page, count))
+                }
+            }
+            val pullState = rememberPullToRefreshState()
+            val isRefreshing = model.refreshing
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pullToRefresh(
+                        isRefreshing = isRefreshing,
+                        state = pullState,
+                        enabled = !pagerState.isScrollInProgress,
+                        onRefresh = model::pullRefresh,
+                    ),
+            ) {
+                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    FolderPage(model, folders[FolderPager.toFolderIndex(page, count)])
+                }
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = isRefreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .testTag(REFRESH_INDICATOR_TAG)
+                        .semantics { refreshing = isRefreshing },
+                    containerColor = SPINNER_BACKGROUND,
+                    color = SPINNER_COLOR,
+                )
+            }
+        }
+    }
+}
+
+// the AppCompat toolbar's title in landscape: 48 dp high, 14 dp medium text 16 dp in
+@Composable
+private fun ListToolbar(title: String) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(TOOLBAR_BACKGROUND)
+            .padding(start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            title,
+            modifier = Modifier.testTag(LIST_TITLE_TAG),
+            style = TextStyle(color = TEXT_COLOR, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun FolderPage(model: FolderListModel, folder: String) {
+    val files = model.fileList(folder)
+    val highlight = model.highlight(folder)
+    val listState = rememberLazyListState()
+    val scrollRequest = model.scrollRequest(folder)
+    LaunchedEffect(scrollRequest) {
+        if (scrollRequest > 0) {
+            scrollToSelection(listState, files.indexOf(highlight), files.size)
+        }
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag(FOLDER_PAGE_TAG),
+    ) {
+        items(files, key = { it }) { url ->
+            Column {
+                FileRow(model.record(url), selected = url == highlight) { model.tap(folder, url) }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(LIST_DIVIDER),
+                )
+            }
+        }
+    }
+}
+
+// FileItemsFragment.setSelectedItem's scroll, once the rows are laid out, from the rows wholly on screen
+private suspend fun scrollToSelection(listState: LazyListState, index: Int, size: Int) {
+    if (index < 0) {
+        return
+    }
+    val layout = snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount == size && it.visibleItemsInfo.isNotEmpty() }
+    val whole = layout.visibleItemsInfo.filter {
+        it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset
+    }
+    val scroll = ListRules.scrollToSelection(index, whole.firstOrNull()?.index ?: -1, whole.lastOrNull()?.index ?: -1, size)
+        ?: return
+    listState.scrollToItem(scroll.index)
+    if (scroll.atBottom) {
+        val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scroll.index } ?: return
+        val viewport = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
+        listState.scrollBy(-(viewport - row.size).toFloat())
+    }
+}
+
+// FileItemRecyclerViewAdapter's row (fragment_fileitem.xml): the name, then size over position and duration, then the
+// progress icon; error rows in red, the selected row in yellow on a lighter background
+@Composable
+private fun FileRow(item: FileItem, selected: Boolean, onClick: () -> Unit) {
+    val textColor = when {
+        item.error -> TEXT_ERROR_COLOR
+        selected -> TEXT_SELECTION_COLOR
+        else -> TEXT_COLOR
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .background(if (selected) SELECTION_BACKGROUND else APP_BACKGROUND)
+            .clickable(onClick = onClick)
+            .testTag(item.url),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                LibraryText.formatFileName(item.url),
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                style = TextStyle(color = textColor, fontSize = 18.sp, platformStyle = TEXT_VIEW_PADDING),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            // K4's date line under the name, left empty since K4 stopped filling it, still sets the row's height
+            Text(
+                "",
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                style = TextStyle(fontSize = 14.sp, platformStyle = TEXT_VIEW_PADDING),
+                maxLines = 1,
+            )
+        }
+        Text(
+            formatInfo(item),
+            modifier = Modifier.padding(start = 6.dp, end = 4.dp, top = 4.dp),
+            style = TextStyle(color = textColor, fontSize = 14.sp, textAlign = TextAlign.End, platformStyle = TEXT_VIEW_PADDING),
+        )
+        Image(
+            painterResource(progressDrawable(LibraryText.progressIcon(item))),
+            contentDescription = stringResource(R.string.progress),
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .size(20.dp)
+                .padding(4.dp),
+        )
+    }
+}
+
+// FileItemRecyclerViewAdapter.formatInfo, without the rotated marker (row 9, Phase 3)
+internal fun formatInfo(item: FileItem): String =
+    LibraryText.formatFileSize(item.fileSize) + "\n" + LibraryText.formatTime(item.position, false, " ") +
+        LibraryText.formatTime(item.duration)
+
+private fun progressDrawable(icon: ProgressIcon): Int = when (icon) {
+    ProgressIcon.NOT_STARTED -> R.drawable.ic_progress_0
+    ProgressIcon.STARTED -> R.drawable.ic_progress_1
+    ProgressIcon.QUARTER -> R.drawable.ic_progress_25
+    ProgressIcon.HALF -> R.drawable.ic_progress_50
+    ProgressIcon.THREE_QUARTERS -> R.drawable.ic_progress_75
+    ProgressIcon.FINISHED -> R.drawable.ic_progress_100
+}

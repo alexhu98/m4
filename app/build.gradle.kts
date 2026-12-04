@@ -34,10 +34,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            // -PlookCheck=<png path> renders the player with its overlay at the S26's size for the look check
+            // -PlookCheck=<png path> renders the player with its overlay, and the list beside it as <name>-list.png, at
+            // the S26's size for the look check
             val lookCheck = project.findProperty("lookCheck")?.toString().orEmpty()
             it.systemProperty("m4.lookCheck", lookCheck)
-            if (lookCheck.isNotEmpty()) it.outputs.file(lookCheck)
+            if (lookCheck.isNotEmpty()) {
+                it.outputs.file(lookCheck)
+                it.outputs.file(lookCheck.removeSuffix(".png") + "-list.png")
+            }
         }
     }
 

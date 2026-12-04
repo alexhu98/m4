@@ -108,4 +108,22 @@ class PlayerLifecycleTest {
         device.waitFor("the system bars back") { barsVisible(activity) }
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, device.onMain { activity.requestedOrientation })
     }
+
+    // a play from the list in the turn the player closed to it, before the stopped session lets M4's controller go,
+    // opens a new playlist instead of landing on the stopping session, whose disconnect then closed M4
+    @Test
+    fun playingRightAfterClosingToTheListOpensANewPlaylist() = play { activity ->
+        val stopped = device.onMain { activity.playback.controller }
+        val clip = device.onMain { activity.playback.url }
+        device.onMain {
+            activity.playback.stop()
+            activity.closePlayer(exitApp = false)
+            activity.play(clip, listOf(clip))
+        }
+        device.waitFor("playing again", { "${activity.playback.controller?.playerError}" }) {
+            activity.playback.controller.let { it != null && it !== stopped && it.isPlaying }
+        }
+        assertTrue("the player shows", device.onMain { activity.playerShown })
+        assertFalse("M4 stays open", device.onMain { closedM4(activity) })
+    }
 }

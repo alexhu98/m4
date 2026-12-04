@@ -1,0 +1,242 @@
+package com.prettygoodcomputing.m4.list
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.ListRules
+import com.prettygoodcomputing.m4.core.library.ResumeAction
+import com.prettygoodcomputing.m4.core.remote.Cancelable
+import com.prettygoodcomputing.m4.core.remote.Timers
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FileLists
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * The list screen's state, as K4's MainActivity and its FileItemsFragment pages hold it: the folders, the one on
+ * screen, each folder's shown list and highlighted file, the selected file per folder (K4's mSelectedItemMap, saved
+ * with the folder on every change), the refresh spinner and the folders already refreshed this session. A folder's
+ * list loads from FileLists' cache, or by a refresh when there is none; each load runs the media scan after it.
+ * Call it on the main thread; refreshes and scans run on io.
+ */
+class FolderListModel(
+    private val settings: FolderSettings,
+    private val files: FileItemStore,
+    private val lists: FileLists,
+    private val scan: (folder: String) -> Boolean,
+    private val scope: CoroutineScope,
+    private val io: CoroutineContext,
+    private val timers: Timers,
+    wallClock: () -> Long,
+) {
+    var folders by mutableStateOf(settings.selectedFolders())
+        private set
+
+    var folderIndex by mutableIntStateOf(0)
+        private set
+
+    // SwipeRefreshLayout.isRefreshing
+    var refreshing by mutableStateOf(false)
+        private set
+
+    // bumped when records may have changed (a load, a scan, the player closing), so the rows read them again
+    var recordChanges by mutableIntStateOf(0)
+        private set
+
+    var onPlay: (url: String, files: List<String>) -> Unit = { _, _ -> }
+
+    private val selectedItems = settings.lastSelectedItems().toMutableMap()
+
+    // each page's own list and selection (FileItemsFragment.mFileList and mSelectedItem) and its adapter's highlight
+    private val shown = mutableStateMapOf<String, List<String>>()
+    private val pageSelections = mutableMapOf<String, String>()
+    private val highlights = mutableStateMapOf<String, String>()
+    private val scrollRequests = mutableStateMapOf<String, Int>()
+
+    private val loading = mutableSetOf<String>()
+    private val refreshedFolders = mutableSetOf<String>()
+    private var dismissRefresh: Cancelable? = null
+    private var lastPauseTime = 0L
+
+    init {
+        val lastSelectedFolder = settings.lastSelectedFolder()
+        val lastPlayItem = settings.lastPlayItem()
+        if (lastPlayItem.isNotEmpty() && lastPlayItem.startsWith(lastSelectedFolder)) {
+            selectedItems[lastSelectedFolder] = lastPlayItem
+        }
+        folderIndex = ListRules.launchFolderIndex(folders, lastSelectedFolder, files.databaseLastUpdateTime(), wallClock())
+    }
+
+    val currentFolder: String
+        get() = folders.getOrElse(folderIndex) { "" }
+
+    fun fileList(folder: String): List<String> = shown[folder] ?: lists.cached(folder)
+
+    fun highlight(folder: String): String = highlights[folder] ?: selectedItems[folder].orEmpty()
+
+    fun scrollRequest(folder: String): Int = scrollRequests[folder] ?: 0
+
+    // read in composition, so a row redraws on recordChanges
+    fun record(url: String): FileItem {
+        recordChanges
+        return files[url]
+    }
+
+    // MainActivity.getSelectedItem
+    fun selectedItem(): String = selectedItems[currentFolder].orEmpty()
+
+    // MainActivity.onPageSelected
+    fun selectFolder(index: Int) {
+        folderIndex = index
+        saveLastSelected()
+        refreshCurrentFolder()
+    }
+
+    // MainActivity.onResume: a rescan after over 1 hour away, else the folder's list as refreshFileItemsFragment shows it
+    fun resume(now: Long) {
+        when (ListRules.onResume(folders.size, lastPauseTime, now)) {
+            ResumeAction.NONE -> Unit
+            ResumeAction.REFRESH -> {
+                notifyDataSetChanged()
+                refreshing = true
+                load(currentFolder, force = true)
+            }
+            ResumeAction.SHOW_SAVED_LIST -> refreshCurrentFolder()
+        }
+    }
+
+    fun pause(now: Long) {
+        lastPauseTime = now
+    }
+
+    // MainActivity.onRefresh, the pull down: the selection cleared and the folder rescanned
+    fun pullRefresh() {
+        refreshing = true
+        setSelectedItem("")
+        notifyDataSetChanged()
+        load(currentFolder, force = true)
+    }
+
+    // the adapter's click and MainActivity.onListFragmentClick: the file highlighted, selected and played in the
+    // page's list
+    fun tap(folder: String, url: String) {
+        highlights[folder] = url
+        setSelectedItem(url)
+        onPlay(selectedItem(), fileList(folder))
+    }
+
+    // MainActivity.onPlayerFragmentFinish closing to the list: the file that played is selected and scrolled to
+    fun playerClosed(url: String) {
+        setSelectedItem(url)
+        notifyDataSetChanged()
+    }
+
+    // MainActivity.refreshFileItemsFragment and its Impl: the spinner on a folder's first visit, then a load when its
+    // list is empty and none runs
+    private fun refreshCurrentFolder() {
+        val folder = currentFolder
+        if (folder.isEmpty()) {
+            return
+        }
+        if (refreshedFolders.add(folder)) {
+            refreshing = true
+        }
+        if (folder !in loading && fileList(folder).isEmpty()) {
+            refreshing = true
+            load(folder, force = false)
+        } else {
+            refreshing = false
+        }
+    }
+
+    // FileItemsFragment.refresh: the cached list, or a rescan
+    private fun load(folder: String, force: Boolean) {
+        val cached = lists.cached(folder)
+        if (!force && cached.isNotEmpty()) {
+            setFileList(folder, cached, touchSelection = true)
+            return
+        }
+        loading += folder
+        scope.launch {
+            try {
+                setFileList(folder, withContext(io) { lists.refresh(folder) }, touchSelection = false)
+            } finally {
+                loading -= folder
+            }
+        }
+    }
+
+    // FileItemsFragment.setFileList: a new adapter on the page's selection, then the media scan
+    private fun setFileList(folder: String, list: List<String>, touchSelection: Boolean) {
+        shown[folder] = list
+        highlights[folder] = pageSelections[folder] ?: selectedItems[folder].orEmpty()
+        if (touchSelection) {
+            selectInPage(folder, pageSelections[folder] ?: selectedItems[folder].orEmpty())
+        }
+        fileListUpdated()
+        scope.launch {
+            if (withContext(io) { scan(folder) }) {
+                recordChanges++
+            }
+        }
+    }
+
+    // MainActivity.onListFragmentFileListUpdated: the spinner goes 750 ms on, the first one posted winning as in K4
+    private fun fileListUpdated() {
+        notifyDataSetChanged()
+        if (dismissRefresh == null) {
+            dismissRefresh = timers.post(DISMISS_REFRESH_DELAY) {
+                dismissRefresh = null
+                refreshing = false
+            }
+        }
+    }
+
+    // MainActivity.notifyDataSetChangedImpl: the page on screen selects the selected file again and redraws
+    private fun notifyDataSetChanged() {
+        val folder = currentFolder
+        if (folder.isNotEmpty()) {
+            selectInPage(folder, selectedItem())
+        }
+        recordChanges++
+    }
+
+    // FileItemsFragment.setSelectedItem: a file no longer listed falls to the closest one; the selection scrolls into view
+    private fun selectInPage(folder: String, url: String) {
+        pageSelections[folder] = url
+        if (url.isEmpty()) {
+            return
+        }
+        val list = fileList(folder)
+        val selection = if (url in list) url else lists.findClosest(folder, list, url)
+        pageSelections[folder] = selection
+        highlights[folder] = selection
+        if (selection in list) {
+            scrollRequests[folder] = scrollRequest(folder) + 1
+        }
+    }
+
+    // MainActivity.setSelectedItem and saveLastSelected
+    private fun setSelectedItem(url: String) {
+        val folder = currentFolder
+        if (folder.isNotEmpty()) {
+            selectedItems[folder] = url
+        }
+        saveLastSelected()
+    }
+
+    private fun saveLastSelected() {
+        settings.setLastSelectedFolder(currentFolder)
+        settings.setLastSelectedItems(selectedItems)
+    }
+
+    companion object {
+        const val DISMISS_REFRESH_DELAY = 750L
+    }
+}
