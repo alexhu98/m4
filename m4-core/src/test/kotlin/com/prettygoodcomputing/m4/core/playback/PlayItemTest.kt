@@ -18,7 +18,13 @@ class PlayItemTest {
         check(same.isNotEmpty())
         val wrong = same.mapNotNull { case ->
             val item = PlayItem.of(FileItem(url = case.url, streamingUrl = case.streamingUrl)) { it }
-            if (item.uri == case.uri && item.mediaId == case.mediaId) null else "${case.url}: M4 $item"
+            val k4Source = when (case.source) {
+                "HlsMediaSource\$Factory" -> MediaSourceType.HLS
+                "DashMediaSource\$Factory" -> MediaSourceType.DASH
+                "ProgressiveMediaSource\$Factory" -> MediaSourceType.PROGRESSIVE
+                else -> error("unknown source ${case.source}")
+            }
+            if (item.uri == case.uri && item.mediaId == case.mediaId && item.sourceType == k4Source) null else "${case.url}: M4 $item"
         }
         assertEquals(emptyList<String>(), wrong)
     }

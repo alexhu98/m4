@@ -95,6 +95,8 @@ class PlaybackRulesTest {
         assertFalse(PlaybackRules.finishedAt(2_379_999L, 2_400_000L))
         assertTrue(PlaybackRules.finishedAt(894_000L, 900_000L))
         assertFalse(PlaybackRules.finishedAt(893_999L, 900_000L))
+        assertFalse(PlaybackRules.finishedAt(5_000L, 0L))
+        assertFalse(PlaybackRules.finishedAt(5_000L, Long.MIN_VALUE + 1))
         checkAll(recording.offsets.filter { it.duration > 2L * it.nearEndingOffset }) { case ->
             val edge = case.duration - 2L * case.nearEndingOffset
             val shown = listOf(PlaybackRules.finishedAt(edge, case.duration), PlaybackRules.finishedAt(edge - 1, case.duration))

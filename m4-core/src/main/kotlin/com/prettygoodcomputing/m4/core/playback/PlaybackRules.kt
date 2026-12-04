@@ -71,7 +71,7 @@ object PlaybackRules {
     }
 
     // set on every position update while playing, so seeking back clears it again
-    fun finishedAt(position: Long, duration: Long): Boolean = position + nearEndingOffset(duration) * 2 >= duration
+    fun finishedAt(position: Long, duration: Long): Boolean = duration > 0 && position + nearEndingOffset(duration) * 2 >= duration
 
     // the last 3 s: the file is marked finished and the next one plays
     fun isEnding(position: Long, duration: Long): Boolean = duration > 0 && position + IS_ENDING > duration
