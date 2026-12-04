@@ -28,3 +28,16 @@ tasks.test {
     inputs.file(features).withPathSensitivity(PathSensitivity.NONE).withPropertyName("features")
     systemProperty("m4.features", features.path)
 }
+
+val coverageReport by tasks.registering(JavaExec::class) {
+    group = "verification"
+    description = "Lists ported rows in docs/features.json with no @Covers test; fails on tags that point at Later, Drop or unknown rows (plan 5.4)."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.prettygoodcomputing.m4.testing.CoverageReportKt")
+    args(
+        rootProject.file("docs/features.json").path,
+        layout.buildDirectory.file("reports/covers/coverage.md").get().asFile.path,
+        rootDir.path,
+        *rootProject.subprojects.map { it.projectDir.path }.toTypedArray(),
+    )
+}
