@@ -19,10 +19,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.library.FileItem
 import java.io.File
+import org.junit.Assert.assertEquals
 
 /**
- * What the emulator tests share: local clips with their records, the main thread, waits, the system bars, and the
- * service's state.
+ * What the emulator tests share: the permissions granted and Android's full-screen hint marked seen before a case,
+ * local clips with their records, the main thread, waits, the system bars, and the service's state.
  */
 class DeviceSupport {
     val instrumentation = InstrumentationRegistry.getInstrumentation()!!
@@ -39,9 +40,14 @@ class DeviceSupport {
     }
 
     fun markFullScreenHintSeen() {
-        val command = "settings put secure immersive_mode_confirmations confirmed"
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+        shell("settings put secure $FULL_SCREEN_HINT confirmed")
+        val seen = shell("settings get secure $FULL_SCREEN_HINT").trim()
+        assertEquals("Android's full-screen hint marked seen", "confirmed", seen)
     }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
 
     fun stopServiceAndDeleteClips() {
         context.stopService(Intent(context, PlaybackService::class.java))
@@ -109,5 +115,6 @@ class DeviceSupport {
 
     companion object {
         const val TIMEOUT_MS = 20_000L
+        private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
     }
 }
