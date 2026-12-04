@@ -81,7 +81,9 @@ class MainActivity : ComponentActivity() {
     }
 
     // the list's play button long press and toolbar tap: MainActivity.exitApp(), so deleted records are kept
-    private fun exitFromList() = exitApp(removeDeleted = false)
+    private fun exitFromList() {
+        if (player == null) exitApp(removeDeleted = false)
+    }
 
     override fun onResume() {
         super.onResume()

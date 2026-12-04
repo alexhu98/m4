@@ -70,7 +70,8 @@ class ListToolbarTest {
     private val settings = FolderSettings(stores)
     private val local = FakeLocalFolders()
     private val streaming = FakeStreamingFolders()
-    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+    private var reports = 0
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> reports++ }, { 0L })
     private val freeSpace = FreeSpace { FREE }
     private val lists = FileLists(files, settings, FileSorter(), local, streaming, log, freeSpace)
     private val totals = FolderTotals(files, lists, freeSpace)
@@ -171,7 +172,18 @@ class ListToolbarTest {
     fun withNoFolderTheTitleIsTheAppsNameOverABlankSubtitle() {
         show()
         compose.onNodeWithTag(LIST_TITLE_TAG).assertTextEquals("M4")
-        subtitle().assertTextEquals(" ")
+        subtitle().assertTextEquals("\u00A0")
+    }
+
+    @Test
+    @Covers(20)
+    fun refreshWithNoFolderListsNothing() {
+        local.error = IllegalArgumentException("no folder to list")
+        show()
+        compose.onNodeWithContentDescription("Refresh").performClick()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals(0, reports)
+        assertEquals(0, exits)
     }
 
     @Test

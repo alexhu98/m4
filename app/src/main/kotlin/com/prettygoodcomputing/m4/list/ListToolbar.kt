@@ -70,7 +70,7 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
             parts += freeFormat.format(LibraryText.formatFolderSize(freeSize))
         }
     }
-    return parts.joinToString(", ").ifEmpty { " " }
+    return parts.joinToString(", ").ifEmpty { "\u00A0" }
 }
 
 /**

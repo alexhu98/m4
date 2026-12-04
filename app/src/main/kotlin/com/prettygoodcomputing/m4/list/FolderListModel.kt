@@ -114,11 +114,16 @@ class FolderListModel(
         lastPauseTime = now
     }
 
-    // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept
+    // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept;
+    // nothing with no folder, as K4 has no page to refresh
     fun refresh() {
+        val folder = currentFolder
+        if (folder.isEmpty()) {
+            return
+        }
         notifyDataSetChanged()
         refreshing = true
-        load(currentFolder, force = true)
+        load(folder, force = true)
     }
 
     // MainActivity.playLastItem, the play button and volume up: the selected file, or the first if it isn't listed,

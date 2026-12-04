@@ -1,12 +1,18 @@
 package com.prettygoodcomputing.m4.list
 
 import android.media.AudioManager
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,6 +111,10 @@ private val SPINNER_COLOR = Color(0xFF000000)
 
 // K4's floating_action_button_background_color
 private val PLAY_BUTTON_BACKGROUND = Color(0xFF222222)
+
+private val PLAY_BUTTON_ELEVATION = 6.dp
+private val PLAY_BUTTON_PRESSED_ELEVATION = 12.dp
+private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
 
 /**
  * K4's list screen (MainActivity's app_bar_main and content_main): the toolbar with the folder's name and totals, a
@@ -228,16 +238,28 @@ private fun FolderPages(model: FolderListModel) {
 }
 
 // K4's fab_play (app_bar_main.xml): a 96 dp round button with a 48 dp play icon at the bottom right, 172 dp from the
-// right and 32 dp from the bottom, at Material's 6 dp elevation; a long press exits
+// right and 32 dp from the bottom, at Material's 6 dp elevation that rises to 12 dp while pressed; a long press exits
 @Composable
 private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val elevation by animateDpAsState(
+        if (pressed) PLAY_BUTTON_PRESSED_ELEVATION else PLAY_BUTTON_ELEVATION,
+        tween(PLAY_BUTTON_ELEVATION_MILLIS, easing = FastOutLinearInEasing),
+        label = "play button elevation",
+    )
     Box(
         modifier
             .padding(end = 172.dp, bottom = 32.dp)
             .size(96.dp)
-            .shadow(6.dp, CircleShape)
+            .shadow(elevation, CircleShape)
             .background(PLAY_BUTTON_BACKGROUND, CircleShape)
-            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
+            .combinedClickable(
+                interactionSource = interactions,
+                indication = LocalIndication.current,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
             .testTag(PLAY_BUTTON_TAG),
         contentAlignment = Alignment.Center,
     ) {
