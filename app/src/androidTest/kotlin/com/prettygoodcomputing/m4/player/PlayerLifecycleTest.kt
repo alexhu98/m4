@@ -98,6 +98,7 @@ class PlayerLifecycleTest {
     @Covers(36)
     fun backInThePlayerStopsPlaybackAndClosesM4WithItsTask() = play { activity ->
         val task = activity.taskId
+        device.waitFor("the player's window to take the keys") { activity.hasWindowFocus() }
         UiDevice.getInstance(device.instrumentation).pressBack()
         device.waitFor("M4 to close") { closedM4(activity) }
         device.waitFor("the service to shut") { !device.serviceRunning() }

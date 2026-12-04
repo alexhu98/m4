@@ -74,11 +74,11 @@ class FolderPickerTest {
 
     private fun isTestFolder(url: String): Boolean = Uri.decode(url).endsWith(":$FOLDER_NAME")
 
-    // the folder opened from the storage's top, then chosen, and allowed where Android asks; the picker may open where
-    // it was last left, so it goes to the storage first
+    // the folder opened from the storage's top, then chosen, and allowed where Android asks; the picker opens at the
+    // storage's top on a first pick, else where it was last left, and then goes to the storage first
     private fun pick(name: String) {
         find(By.pkg(picker), "the folder picker")
-        openStorage()
+        if (!ui.wait(Until.hasObject(item(name)), SHORT_WAIT)) openStorage()
         click(item(name), "$name in the storage's top folder")
         ui.wait(Until.gone(item(name)), LONG_WAIT)
         click(By.pkg(picker).text(Pattern.compile("(?i)(use this folder|select)")), "the picker's button to choose the folder")
@@ -88,22 +88,43 @@ class FolderPickerTest {
 
     private fun item(name: String): BySelector = By.pkg(picker).res("android:id/title").text(name)
 
-    // the storage, from the picker's places, where it goes by the device's name; Android 8 lists it only once "Show
-    // internal storage" is picked from the menu
+    // the storage, from the picker's places, where it goes by the device's name. Android 8 lists it only once "Show
+    // internal storage" is picked from the menu, and may open with its places showing over that menu, so they're
+    // closed first; what the picker showed at each step goes into a failure
     private fun openStorage() {
         val names = listOfNotNull(Build.MODEL, Settings.Global.getString(device.context.contentResolver, Settings.Global.DEVICE_NAME))
         val storage = By.pkg(picker).res("android:id/title")
             .text(Pattern.compile(names.joinToString("|") { Pattern.quote(it) } + "|(?i)internal (shared )?storage"))
-        click(By.desc("Show roots"), "the picker's places")
-        ui.waitForIdle()
-        if (!ui.wait(Until.hasObject(storage), SHORT_WAIT)) {
-            ui.pressBack()
-            click(By.desc("More options"), "the picker's menu")
-            click(By.text(Pattern.compile("(?i)show internal storage")), "Show internal storage")
-            click(By.desc("Show roots"), "the picker's places")
+        val places = By.pkg(picker).res(Pattern.compile(".*:id/(roots_list|container_roots)"))
+        val seen = mutableListOf<String>()
+        fun look(step: String): Boolean {
             ui.waitForIdle()
+            seen += "$step: ${shownTexts()}"
+            return ui.wait(Until.hasObject(storage), SHORT_WAIT)
+        }
+        if (!look("opened")) {
+            if (ui.hasObject(places)) {
+                ui.pressBack()
+                ui.wait(Until.gone(places), SHORT_WAIT)
+            }
+            if (clickIfShown(By.pkg(picker).desc("More options"))) {
+                if (!clickIfShown(By.text(Pattern.compile("(?i)show internal storage")))) ui.pressBack()
+            }
+            clickIfShown(By.pkg(picker).desc("Show roots"))
+            if (!look("places opened")) throw AssertionError("no storage in the picker's places; it showed ${seen.joinToString(" / ")}")
         }
         click(storage, "the storage in the picker's places")
+    }
+
+    private fun clickIfShown(selector: BySelector): Boolean {
+        val shown = ui.wait(Until.findObject(selector), SHORT_WAIT) ?: return false
+        try {
+            shown.click()
+        } catch (e: StaleObjectException) {
+            ui.findObject(selector)?.click() ?: return false
+        }
+        ui.waitForIdle()
+        return true
     }
 
     // found again if the picker redraws it before the click lands, as its drawer does while it slides in
@@ -122,8 +143,9 @@ class FolderPickerTest {
     private fun find(selector: BySelector, what: String): UiObject2 =
         ui.wait(Until.findObject(selector), LONG_WAIT) ?: throw AssertionError("no $what on screen: ${shownTexts()}")
 
+    // a node the screen redraws while it's read is left out
     private fun shownTexts(): String = ui.findObjects(By.pkg(Pattern.compile(".*"))).mapNotNull { node ->
-        listOfNotNull(node.text, node.contentDescription).joinToString("/").ifEmpty { null }
+        runCatching { listOfNotNull(node.text, node.contentDescription).joinToString("/").ifEmpty { null } }.getOrNull()
     }.joinToString(", ", prefix = "[", postfix = "]")
 
     private fun shell(command: String) {
