@@ -13,6 +13,7 @@ Agreed with the user on 2026-12-02. It replaces the per-step "plan, then wait fo
 - `docs/PHASE<n>-DECISIONS.md`: judgement calls and parked items.
 - `docs/PHASE<n>-START.md`: the phase-start plan and questions, written by the start subagent.
 - `docs/HANDOFF-*.md`: hands work over to a fresh session.
+- `docs/FRICTION.md`: the friction log, one file across all phases (section 7).
 
 All of them are kept out of git through `.git/info/exclude`, because the repo is public. Add each new file there before writing it.
 
@@ -59,6 +60,7 @@ Repeat for each remaining step:
    - When the step reports, stop its timer (TaskStop).
    - Messages reach a busy step only after it reports; it then resumes on them. A message reaches a step in time only when it is idle or waiting, for example on a review's result. Everything a step must do goes in its brief. Work that comes up while it runs goes into a new step after it reports, not into a message. A message may only forward a review's result, or answer a STALLED check for a step that is idle or waiting, and it repeats every open task in full.
    - When a step reports, check its commits against every task it was given before starting the next one.
+   - A STALLED, a TIMEOUT, a GONE, a showstopper and a question to the user mid-phase each get a line in `docs/FRICTION.md`, written by the main session.
 4. Read the step's report.
    - A showstopper: go to section 5.
    - Otherwise check what is on disk: every commit the step pushed (`git log --oneline <origin/main at the step's start>..origin/main`), the CI run for origin/main's head (`gh run view <id> --json conclusion,headSha`, its `headSha` matching `git rev-parse origin/main`), and the step's Progress entry (`grep -n '^- \*\*Step ' docs/PHASE<n>-PLAN.md | tail -n 1`). Then start the next step.
@@ -69,7 +71,8 @@ Repeat for each remaining step:
 > Do: implement the step; build and test (`./gradlew assembleDebug testDebugUnitTest :m4-core:test :remote-protocol:test :test-fixtures:test`); run the Skill `code-review` with args `xhigh --fix`; build and test again; commit with explicit paths; run `python3 .claude/hooks/review-mark.py <the review's transcript .jsonl under ~/.claude/projects/-mnt-data-Workspace-M4/*/subagents/>`; push; watch CI to the end.
 > Fixing red CI or a refused mark: at most 3 attempts. A third failure is a showstopper.
 > You can't ask the user. K4 is the spec: where K4's code settles a behaviour in this step's rows, do what it does, unless the plan or the decisions file says otherwise. For any other judgement call, take the recommended option and append it to the decisions file (format in the m4-phase skill). If something needs the user but doesn't block this step, park it there and carry on. Stop only for a showstopper from the m4-phase skill's list.
-> At the end, update the plan's Progress. Return at most 15 lines: commits, CI run id and result, decision IDs added, parked IDs, rows tagged @Covers, and "SHOWSTOPPER: <reason>" or "OK".
+> When something costs you a retry, a red CI run, a test or build you had to chase, or about 15 minutes, append one line to docs/FRICTION.md (format in the m4-phase skill, section 7).
+> At the end, update the plan's Progress. Return at most 15 lines: commits, CI run id and result, decision IDs added, parked IDs, rows tagged @Covers, friction lines added, and "SHOWSTOPPER: <reason>" or "OK".
 
 ## 3. Decisions file format
 
@@ -111,7 +114,20 @@ Phase end is the step where the rest of the phase needs the user. For Phase 1, t
 
 1. Open with one line on what was done.
 2. List the "Needs your review" entries as numbered decisions, with the choice made as A, so the user can answer "3B 7B" to reverse calls.
-3. Apply the corrections before the next phase starts.
-4. When phase end needs the user at a phone, add `docs/HANDOFF-PHASE<n>-PHONES.md` to `.git/info/exclude`, write the phone work to it, and stop. Its first line says the phone session skips section 1 and does only the phone work. The user starts a new session for the phone work. Phone work cost about 97k tokens in Phase 1's main session. In the phone session:
+3. Friction review (section 7): run `python3 .claude/skills/m4-phase/friction.py <n-1> <n>` and read `docs/FRICTION.md`. Under the review entries, show the figures that changed against the previous phase in at most 5 lines, how each fix marked `fixed` in the log did, and the top 1–2 open items as numbered decisions: "A. Fix: <what>, <cost>" and "B. Leave open".
+4. Apply the corrections and the chosen friction fixes before the next phase starts.
+5. When phase end needs the user at a phone, add `docs/HANDOFF-PHASE<n>-PHONES.md` to `.git/info/exclude`, write the phone work to it, and stop. Its first line says the phone session skips section 1 and does only the phone work. The user starts a new session for the phone work. Phone work cost about 97k tokens in Phase 1's main session. In the phone session:
    - downscale screenshots to a third before viewing them, for example `convert in.png -resize 33% out.png`. Measure sizes and positions (look checks within a few pixels) on the full-size image or a full-size crop;
    - cut adb and logcat output with `tail` or `grep` before reading it.
+
+## 7. Friction loop
+
+Agreed with the user on 2026-12-03: find what slows the phases down, fix one or two things per phase, and check the next phase's figures to see whether the fix worked. Add `docs/FRICTION.md` to `.git/info/exclude` before its first write.
+
+- **Capture.** One line per occurrence, appended at the end of `docs/FRICTION.md`:
+  `- <date> P<n> <step or "main"> | <infra, execution or human> | <what happened, in one sentence> | <cost: tokens, minutes, retries or questions to the user> | open`
+  Infra: CI, emulators, builds, tools, token use. Execution: the workflow itself (reviews, briefs, step size, messages). Human: questions to the user, waits on the user, phone work.
+- **Measure.** `friction.py <phases>` prints, per subagent named `p<n>-*`: minutes, peak context, output tokens, the reviews it ran, the main session's context growth during it, commits up to the next subagent's start (and how many fix a review's findings) and CI failures. Below that it prints the phase's nightly failures. It reads only the transcripts, git and `gh`, so it adds no work to a step.
+- **Rank.** At phase end (section 6), group the open lines that describe the same thing and rank the groups by how often × how costly.
+- **Fix.** A chosen fix goes into this skill, a hook, CI, the step brief or a script, as earlier friction fixes did. When it is committed, change the group's status from `open` to `fixed <commit>`, or to `dropped` when the user picks B.
+- **Check.** At the next phase end, compare the figures a `fixed` item should have moved. If they didn't move, set its status back to `open` with a note.
