@@ -110,8 +110,10 @@ class PlayerEngineTest {
         return Uri.fromFile(file).toString()
     }
 
-    private fun savedJson(url: String): JSONObject =
-        JSONObject(context.getSharedPreferences(FileItemStore.FILE_ITEMS, Context.MODE_PRIVATE).getString(url, null)!!)
+    private fun savedJson(url: String): JSONObject = JSONObject(savedText(url)!!)
+
+    private fun savedText(url: String): String? =
+        context.getSharedPreferences(FileItemStore.FILE_ITEMS, Context.MODE_PRIVATE).getString(url, null)
 
     // Media3's run helper fails on any error the player reports, even one the engine recovers from
     private fun runMainLooperUntil(condition: () -> Boolean) = RobolectricUtil.runMainLooperUntil { condition() }
@@ -216,10 +218,10 @@ class PlayerEngineTest {
         engine.open(a, listOf(a))
         ready()
         val savedAt = mutableListOf<Long>()
-        var last = savedJson(a).getLong("position")
+        var last = savedText(a)?.let { JSONObject(it).getLong("position") }
         for (second in 1..140) {
             run(player).untilPositionAtLeast(second * 1_000L + 500L)
-            val saved = savedJson(a).getLong("position")
+            val saved = savedText(a)?.let { JSONObject(it).getLong("position") }
             if (saved != last) savedAt += second.toLong()
             last = saved
         }
