@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import math
 import os
 import sys
 import time
@@ -7,7 +8,9 @@ import time
 CACHE = os.environ.get("M4_USAGE_CACHE") or os.path.expanduser("~/.claude/statusline-rate-cache.json")
 LIMIT = 90
 STALE_AFTER = 60 * 60
-WAIT_MARGIN = 60
+WAIT_MARGIN = 10 * 60
+MAX_RESET_AHEAD = 24 * 60 * 60
+REREAD_PAUSE = 2
 
 
 def verdict(word, reason):
@@ -19,22 +22,37 @@ def clock(epoch):
     return time.strftime("%H:%M", time.localtime(epoch))
 
 
+def number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return value
+
+
+def read_cache():
+    try:
+        with open(CACHE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        time.sleep(REREAD_PAUSE)
+    with open(CACHE) as f:
+        return json.load(f)
+
+
 def check(waited=0):
     if not os.path.isfile(CACHE):
         return "UNKNOWN", f"no {CACHE}; the status line has not saved usage yet", None
     age = time.time() - os.path.getmtime(CACHE)
     try:
-        with open(CACHE) as f:
-            data = json.load(f)
+        data = read_cache()
     except (OSError, ValueError) as ex:
         return "UNKNOWN", f"could not read {CACHE}: {ex}", None
     if not isinstance(data, dict):
         return "UNKNOWN", f"{CACHE} holds no usage figures", None
 
-    five_hour = data.get("usage_pct")
-    weekly = data.get("weekly_pct")
-    resets_at = data.get("resets_at")
-    if not isinstance(resets_at, (int, float)):
+    five_hour = number(data.get("usage_pct"))
+    weekly = number(data.get("weekly_pct"))
+    resets_at = number(data.get("resets_at"))
+    if resets_at is not None and resets_at > time.time() + MAX_RESET_AHEAD:
         resets_at = None
     reset_passed = resets_at is not None and resets_at <= time.time()
     if reset_passed:
