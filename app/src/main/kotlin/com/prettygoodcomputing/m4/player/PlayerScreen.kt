@@ -7,11 +7,13 @@ import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -23,7 +25,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -40,6 +50,10 @@ import com.prettygoodcomputing.m4.core.player.GestureAction
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
+import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
+import com.prettygoodcomputing.m4.core.player.VolumeKey
+import com.prettygoodcomputing.m4.core.player.VolumeKeyAction
+import com.prettygoodcomputing.m4.core.player.VolumeKeys
 
 /** What the player screen's gestures do to the playing file. */
 interface PlayerControls {
@@ -65,12 +79,13 @@ interface PlayerControls {
 }
 
 /**
- * The player screen's own state: whether the overlay and its seek bar show, redrawn by K4's 1 s tick
+ * The player screen's own state: whether the overlay, its seek bar and the volume bar show, redrawn by K4's 1 s tick
  * (PlayerFragment.updateProgress), which also reads the saved record again.
  */
 @Stable
 class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     private val overlay = OverlayTimer(now)
+    private val volumeBar = VolumeBarTimer(now)
     private var changes by mutableIntStateOf(0)
 
     // a seek bar seek's position, shown until the next tick reads the record the seek updated
@@ -92,8 +107,22 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
         changes++
     }
 
+    val volumeBarShown: Boolean
+        get() {
+            changes
+            return volumeBar.isShown
+        }
+
+    // PlayerFragment.showVolumeBar: the volume as it is now, and the overlay without its seek bar
+    fun showVolumeBar(volume: PlayerVolume) {
+        volumeBar.show(volume.volume, volume.maxVolume)
+        overlay.show(withSeekBar = false)
+        changes++
+    }
+
     fun tick() {
         overlay.tick()
+        volumeBar.tick()
         seekPosition = null
         changes++
     }
@@ -110,24 +139,29 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     fun content(controls: PlayerControls): OverlayContent {
         changes
         val url = controls.url
-        if (url.isEmpty()) return OverlayContent.NONE
-        val position = seekPosition ?: controls.savedPosition
-        val duration = controls.savedDuration
-        return OverlayContent(
-            shown = overlay.isShown,
-            timeLines = OverlayText.timeLines(position, duration),
-            fileName = OverlayText.fileName(url),
-            seekBarShown = overlay.isSeekBarShown,
-            seekBarMax = OverlayText.seconds(duration),
-            seekBarProgress = OverlayText.seconds(position),
-        )
+        val content = if (url.isEmpty()) {
+            OverlayContent.NONE
+        } else {
+            val position = seekPosition ?: controls.savedPosition
+            val duration = controls.savedDuration
+            OverlayContent(
+                shown = overlay.isShown,
+                timeLines = OverlayText.timeLines(position, duration),
+                fileName = OverlayText.fileName(url),
+                seekBarShown = overlay.isSeekBarShown,
+                seekBarMax = OverlayText.seconds(duration),
+                seekBarProgress = OverlayText.seconds(position),
+            )
+        }
+        return content.copy(volumeBarShown = volumeBar.isShown, volumeBarMax = volumeBar.max, volumeBarProgress = volumeBar.progress)
     }
 }
 
 /**
  * K4's player screen (fragment_player.xml): the video in Fill under the overlay, and the gesture panel over both down
- * to 50 dp above the bottom, the strip left for the seek bar's drag. onFinish closes the player after the gesture
- * stopped it: to the file list, or, with exitApp, out of M4.
+ * to 50 dp above the bottom, the strip left for the seek bar's drag. The screen holds the focus, so the volume keys
+ * reach it. onFinish closes the player after a gesture or a volume key stopped it: to the file list, or, with exitApp,
+ * out of M4.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -136,11 +170,14 @@ fun PlayerScreen(
     onFinish: (exitApp: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     state: PlayerScreenState = remember { PlayerScreenState() },
+    volume: PlayerVolume = LocalContext.current.let { context -> remember(context) { StreamVolume(context.applicationContext) } },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
-    val touches = remember(context, controls, state) { PlayerTouches(context, controls, state, finish) }
+    val touches = remember(context, controls, state, volume) { PlayerTouches(context, controls, state, volume, finish) }
     DisposableEffect(touches) { onDispose(touches::cancel) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focus) { focus.requestFocus() }
     DisposableEffect(state) {
         val handler = Handler(Looper.getMainLooper())
         val tick = object : Runnable {
@@ -155,7 +192,14 @@ fun PlayerScreen(
     val content = state.content(controls)
     val drawn = rememberUpdatedState(content)
     val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .focusRequester(focus)
+            .onPreviewKeyEvent(touches::onKey)
+            .focusable(),
+    ) {
         controls.player?.let { PlayerVideo(it) }
         Box(
             Modifier
@@ -196,11 +240,15 @@ private fun PlayerVideo(player: Player) {
 const val GESTURE_PANEL_TAG = "gesturePanel"
 const val VIDEO_TAG = "video"
 
-/** PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the action. */
+/**
+ * PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the action;
+ * and PlayerFragment.onKeyDown for the volume keys.
+ */
 private class PlayerTouches(
     context: Context,
     private val controls: PlayerControls,
     private val state: PlayerScreenState,
+    private val volume: PlayerVolume,
     private val onFinish: State<(Boolean) -> Unit>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
@@ -255,6 +303,31 @@ private class PlayerTouches(
             is GestureAction.PlayPrevious -> controls.playPrevious(action.markFinished)
             is GestureAction.PlayNext -> controls.playNext(action.markFinished)
         }
+    }
+
+    // a volume key acts on each press and repeat; its release is taken too, so it never reaches the system's volume keys
+    fun onKey(event: KeyEvent): Boolean {
+        val key = when (event.key) {
+            Key.VolumeUp -> VolumeKey.UP
+            Key.VolumeDown -> VolumeKey.DOWN
+            else -> return false
+        }
+        if (event.type == KeyEventType.KeyDown) volumeKey(key)
+        return true
+    }
+
+    // K4's resumePlayer and pausePlayer show the overlay, and the volume bar's show then drops its seek bar
+    private fun volumeKey(key: VolumeKey) {
+        when (VolumeKeys.action(key, controls.isPlaying, volume.volume)) {
+            VolumeKeyAction.RESUME, VolumeKeyAction.PAUSE -> {
+                controls.pauseOrResume()
+                state.showOverlay()
+            }
+            VolumeKeyAction.RAISE -> volume.raise()
+            VolumeKeyAction.LOWER -> volume.lower()
+            VolumeKeyAction.CLOSE_TO_LIST -> finish(exitApp = false)
+        }
+        state.showVolumeBar(volume)
     }
 
     // PlayerFragment.exitPlayer and finish: stop the player, then leave

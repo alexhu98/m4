@@ -36,7 +36,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prettygoodcomputing.m4.core.player.SeekBarTrack
 
-/** What the overlay draws (XorPlayerView's time panel, file name and seek bar), read from the saved record. */
+/**
+ * What the overlay draws (XorPlayerView's time panel, file name and seek bar), read from the saved record, and the
+ * volume bar, which shows and hides on its own.
+ */
 @Immutable
 data class OverlayContent(
     val shown: Boolean,
@@ -45,8 +48,13 @@ data class OverlayContent(
     val seekBarShown: Boolean,
     val seekBarMax: Int,
     val seekBarProgress: Int,
+    val volumeBarShown: Boolean = false,
+    val volumeBarMax: Int = 0,
+    val volumeBarProgress: Int = 0,
 ) {
     val seekBarDrawn: Boolean get() = seekBarShown && seekBarMax > 0
+
+    val volumeBarDrawn: Boolean get() = volumeBarShown && volumeBarMax > 0
 
     companion object {
         val NONE = OverlayContent(false, emptyList(), "", false, 0, 0)
@@ -57,10 +65,11 @@ data class OverlayContent(
  * XorPlayerView.drawPanels in its white-outline style (P2-D06): 14 dp text of weight 600, white with a 2 dp black stroke
  * half outside it, 4 dp in from the sides and 2 dp from the top and bottom; the time panel top right, the file name
  * bottom left cut with "…" 8 dp short of the right margin (row 185's clock, Phase 3, would sit there); the seek bar
- * white with a 1 dp black outline. It takes no touches.
+ * white with a 1 dp black outline. The volume bar draws whether or not the rest shows. It takes no touches.
  */
 @Composable
 internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifier) {
+    if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, modifier)
     if (!content.shown) return
     val fill = rememberInfoTextStyle(Fill, Color.White)
     val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), Color.Black)
