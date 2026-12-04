@@ -1,8 +1,10 @@
 package com.prettygoodcomputing.m4.core.library
 
 import java.net.URLDecoder
+import kotlinx.serialization.Serializable
 
 // K4's per-file record (FileItem.kt), with its field names and defaults
+@Serializable
 data class FileItem(
     val url: String,
     val alt: String = "",

@@ -50,6 +50,12 @@ class FileSorter {
         return if (result != null && result.url == shown.last().url) null else result
     }
 
+    // K4's clearAllCalculatedSortScore, when a folder's options change
+    @Synchronized
+    fun clearScores() {
+        scores.clear()
+    }
+
     internal fun comparator(items: List<FileItem>, sortBy: SortBy, hasRotatedVideo: Boolean): Comparator<FileItem> {
         val maxFileSize = maxOrDefault(items, sortBy) { it.fileSize }
         val maxDuration = maxOrDefault(items, sortBy) { it.duration }
