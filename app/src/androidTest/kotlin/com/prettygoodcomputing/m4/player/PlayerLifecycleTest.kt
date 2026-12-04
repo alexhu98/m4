@@ -24,8 +24,8 @@ import org.junit.runner.RunWith
 
 /**
  * The player screen in MainActivity on a device: full screen in landscape with the screen kept on while it shows, and
- * how it closes. Leaving it (Home, or Back, which also removes its task) or the notification's Stop closes M4; the
- * playlist's end closes it to the list. The clip is a minute of silence with no video track, as in PlaybackServiceTest.
+ * how it closes. Leaving it (Home, or Back, which also removes its task) or the notification's Stop closes M4, Home
+ * with the list put back; the playlist's end closes it to the list. The clip is a minute of silence with no video track, as in PlaybackServiceTest.
  */
 @RunWith(AndroidJUnit4::class)
 class PlayerLifecycleTest {
@@ -84,10 +84,11 @@ class PlayerLifecycleTest {
     }
 
     @Test
-    @Covers(137)
+    @Covers(137, 303)
     fun leavingThePlayerStopsPlaybackAndClosesM4() = play { activity ->
         UiDevice.getInstance(device.instrumentation).pressHome()
         device.waitFor("M4 to close") { closedM4(activity) }
+        assertFalse("the list is back", device.onMain { activity.playerShown })
         device.waitFor("the service to shut") { !device.serviceRunning() }
     }
 

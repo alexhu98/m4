@@ -176,7 +176,7 @@ class PlayerEngineTest {
     }
 
     @Test
-    @Covers(85)
+    @Covers(85, 86)
     fun thePositionAndDurationAreStoredOnTheFileEverySecondWhilePlaying() {
         val a = long("a.mp4")
         engine.open(a, listOf(a))
@@ -212,7 +212,7 @@ class PlayerEngineTest {
     }
 
     @Test
-    @Covers(85)
+    @Covers(85, 86)
     fun savesFollowK4sCadenceWhilePlaying() {
         val a = long("a.mp4")
         engine.open(a, listOf(a))
@@ -327,7 +327,7 @@ class PlayerEngineTest {
     }
 
     @Test
-    @Covers(132)
+    @Covers(86, 132)
     fun anErrorMovesTheFileFiveMinutesOnMarksItErroredAndPlaysTheNext() {
         val bad = junk("bad.mp4")
         val good = long("good.mp4")

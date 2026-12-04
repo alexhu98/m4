@@ -135,9 +135,16 @@ class MainActivity : ComponentActivity() {
         list.resume(SystemClock.elapsedRealtime())
     }
 
+    // MainActivity.onPause and onUserLeaveHint: the changed records saved, deleted ones kept
     override fun onPause() {
         super.onPause()
         list.pause(SystemClock.elapsedRealtime())
+        M4Application.fileItems.save()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        M4Application.fileItems.save()
     }
 
     private fun folderName(folder: String): String = LibraryText.formatFolderName(folder, M4Application.volumeNames::name)
