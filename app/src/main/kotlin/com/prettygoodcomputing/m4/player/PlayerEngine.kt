@@ -255,6 +255,7 @@ class PlayerEngine(
         prepared = false
         tick?.cancel()
         tick = null
+        endCloser.cancel()
         files.save()
     }
 
@@ -300,7 +301,7 @@ class PlayerEngine(
     // PlayerController.updatePosition, every second; K4 counts a player as playing while playWhenReady is set,
     // buffering included
     private fun updatePosition() {
-        if (prepared && player.playWhenReady) {
+        if (prepared && player.playWhenReady && player.playerError == null) {
             val position = player.currentPosition
             val duration = player.duration
             val item = files.update(url) {
@@ -358,7 +359,7 @@ class PlayerEngine(
         files.update(url) { PlaybackRules.afterError(it, playingDuration) }
         files.save()
         log.w(TAG, "onPlayerError()", error)
-        if (!error.toString().contains("FileNotFound")) {
+        if (error.errorCode != PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) {
             log.logException(TAG, error)
         }
         playNext(recreate = true)

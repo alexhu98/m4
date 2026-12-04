@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /**
  * The Media3 engine on Robolectric, with Media3's fake renderers and a fake clock that also drives the position tick.
@@ -369,6 +370,47 @@ class PlayerEngineTest {
 
         assertTrue(files[bad].error)
         assertTrue(closed)
+    }
+
+    @Test
+    @Covers(132)
+    fun aMissingFileIsMarkedErroredWithoutReportingIt() {
+        val missing = Uri.fromFile(File(folder.root, "missing.mp4")).toString()
+        val good = long("good.mp4")
+        engine.open(missing, listOf(missing, good))
+
+        runMainLooperUntil { engine.url == good && player.playbackState == Player.STATE_READY }
+
+        assertTrue(files[missing].error)
+        assertEquals(0, errors.size)
+    }
+
+    @Test
+    @Covers(132)
+    fun playingAgainAfterAnErrorEndedThePlaylistKeepsTheFileMovedOn() {
+        val bad = junk("bad.mp4")
+        files.update(bad) { it.copy(position = 60_000L, duration = 3_600_000L) }
+        engine.open(bad, listOf(bad))
+        run(player).untilPlayerError()
+
+        engine.resume()
+        clock.advanceTime(3_000L)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(360_000L, files[bad].position)
+        assertTrue(files[bad].error)
+    }
+
+    @Test
+    fun releasingTheEngineCancelsAPendingPlaylistEndClose() {
+        val bad = junk("bad.mp4")
+        engine.open(bad, listOf(bad))
+        run(player).untilPlayerError()
+
+        engine.release()
+        endTimers.advanceTo(PlaylistEndCloser.FINISH_DELAY)
+
+        assertFalse(closed)
     }
 
     @Test
