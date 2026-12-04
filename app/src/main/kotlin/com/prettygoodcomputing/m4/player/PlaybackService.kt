@@ -9,8 +9,11 @@ import android.os.Looper
 import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.MediaSession.ConnectionResult
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.MediaSessionService
@@ -20,6 +23,8 @@ import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.M4Application
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 
 /**
@@ -45,10 +50,12 @@ class PlaybackService : MediaSessionService() {
             PlaylistEndCloser(ClockTimers()) { log.v(TAG, "playlist ended") },
         )
         player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown)
-        session = MediaSession.Builder(this, player).setCallback(Callback()).build()
+        session = MediaSession.Builder(this, player)
+            .setCallback(PlaybackSessionCallback(engine, M4Application.bluetoothPlayGuard, log))
+            .build()
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? = session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         player.stop()
@@ -75,54 +82,86 @@ class PlaybackService : MediaSessionService() {
     private fun isCarUiMode(): Boolean =
         getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_CAR
 
-    private inner class Callback : MediaSession.Callback {
-        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): ConnectionResult {
-            if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
-            return ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(
-                    ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PlaybackCommands.OPEN).build(),
-                )
-                .build()
-        }
-
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction != PlaybackCommands.ACTION_OPEN) {
-                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
-            }
-            val url = args.getString(PlaybackCommands.KEY_URL)
-                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
-            engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-        }
-
-        // PlayerService.onPlayFromSearch: a voice "play" just resumes. Every request to play other items is refused,
-        // since only M4's own list picks what plays
-        override fun onSetMediaItems(
-            mediaSession: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            mediaItems: MutableList<MediaItem>,
-            startIndex: Int,
-            startPositionMs: Long,
-        ): ListenableFuture<MediaItemsWithStartPosition> {
-            if (mediaItems.singleOrNull()?.let(::isSearch) == true) {
-                engine.resume()
-            }
-            return Futures.immediateFailedFuture(UnsupportedOperationException("M4 plays only what its list opens"))
-        }
-
-        // a search request (MediaSessionLegacyStub.createMediaItemForMediaRequest) has no media id and no URI; a
-        // voice "play" can come with an empty query
-        private fun isSearch(item: MediaItem): Boolean =
-            item.mediaId == MediaItem.DEFAULT_MEDIA_ID && item.localConfiguration == null && item.requestMetadata.mediaUri == null
-    }
-
     private companion object {
         const val TAG = "PlaybackService"
+    }
+}
+
+/**
+ * PlayerService.MediaSessionCallback's checks: only M4 itself may open a playlist, a voice "play" just resumes, and Play
+ * from outside M4 (headset, car, the notification) is ignored while the Bluetooth guard holds. M4's own screens call
+ * the player directly in K4, not onPlay, so M4's own controller always plays.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackSessionCallback(
+    private val engine: PlayerHolder,
+    private val bluetoothGuard: BluetoothPlayGuard,
+    private val log: M4Log,
+) : MediaSession.Callback {
+    override fun onConnect(session: MediaSession, controller: ControllerInfo): ConnectionResult {
+        if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
+        return ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailableSessionCommands(
+                ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PlaybackCommands.OPEN).build(),
+            )
+            .build()
+    }
+
+    override fun onCustomCommand(
+        session: MediaSession,
+        controller: ControllerInfo,
+        customCommand: SessionCommand,
+        args: Bundle,
+    ): ListenableFuture<SessionResult> {
+        if (customCommand.customAction != PlaybackCommands.ACTION_OPEN) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        }
+        val url = args.getString(PlaybackCommands.KEY_URL)
+            ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    // PlayerService.onPlayFromSearch: a voice "play" just resumes. Every request to play other items is refused,
+    // since only M4's own list picks what plays
+    override fun onSetMediaItems(
+        mediaSession: MediaSession,
+        controller: ControllerInfo,
+        mediaItems: MutableList<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long,
+    ): ListenableFuture<MediaItemsWithStartPosition> {
+        if (mediaItems.singleOrNull()?.let(::isSearch) == true) {
+            engine.resume()
+        }
+        return Futures.immediateFailedFuture(UnsupportedOperationException("M4 plays only what its list opens"))
+    }
+
+    // a search request (MediaSessionLegacyStub.createMediaItemForMediaRequest) has no media id and no URI; a
+    // voice "play" can come with an empty query
+    private fun isSearch(item: MediaItem): Boolean =
+        item.mediaId == MediaItem.DEFAULT_MEDIA_ID && item.localConfiguration == null && item.requestMetadata.mediaUri == null
+
+    // PlayerService.onPlay: Media3 sends Play and Pause as one command, so a request is a Play when the player shows
+    // its play button; Pause is never blocked. Deprecated, but Media3 1.11 leaves getControllerForCurrentRequest()
+    // unset when a Media3 controller's Play reaches the player, so only this callback sees who sent it
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onPlayerCommandRequest(session: MediaSession, controller: ControllerInfo, playerCommand: Int): Int {
+        if (playerCommand == Player.COMMAND_PLAY_PAUSE && Util.shouldShowPlayButton(session.player) &&
+            !isM4(session, controller) && bluetoothGuard.blocksPlay()
+        ) {
+            log.v(TAG, "Play from ${controller.packageName} ignored: a Bluetooth device connected less than 2 min ago")
+            return SessionError.ERROR_PERMISSION_DENIED
+        }
+        return SessionResult.RESULT_SUCCESS
+    }
+
+    // the media notification controller runs in M4's process too, and Media3 sends it the headset's buttons
+    private fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
+        controller.uid == Process.myUid() && !session.isMediaNotificationController(controller)
+
+    private companion object {
+        const val TAG = "PlaybackSessionCallback"
     }
 }
 
