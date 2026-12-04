@@ -42,17 +42,22 @@ class PlaybackConnection(
     // a Stop bumps it, so an action queued before the Stop never runs
     private var stops = 0
 
+    private var openingUrl = ""
+
     var onClose: (exitApp: Boolean) -> Unit = {}
 
-    /** The connected controller, or null while connecting or with no connection. */
+    /** The controller once its connection completes, or null before then or with no connection. */
     val controller: MediaController?
         get() = pending?.let(::connectedOrNull)
 
     private val isConnecting: Boolean
-        get() = pending != null && controller == null
+        get() = pending != null && connected == null
 
-    fun open(url: String, files: List<String>) = withController {
-        checkResult("open", it.sendCustomCommand(PlaybackCommands.OPEN, PlaybackCommands.openArgs(url, files)))
+    fun open(url: String, files: List<String>) {
+        openingUrl = url
+        withController {
+            checkResult("open", it.sendCustomCommand(PlaybackCommands.OPEN, PlaybackCommands.openArgs(url, files)))
+        }
     }
 
     // PlayerController.playItem: url in the open playlist
@@ -66,7 +71,7 @@ class PlaybackConnection(
     override val isPlaying: Boolean
         get() {
             playerChanges
-            return controller?.playWhenReady ?: isConnecting
+            return connected?.playWhenReady ?: isConnecting
         }
 
     override val url: String
@@ -82,7 +87,7 @@ class PlaybackConnection(
         get() = url.takeIf { it.isNotEmpty() }?.let { fileItems[it].duration } ?: 0L
 
     override val isRotated: Boolean
-        get() = url.takeIf { it.isNotEmpty() }?.let { fileItems[it].rotated } ?: false
+        get() = url.ifEmpty { openingUrl }.takeIf { it.isNotEmpty() }?.let { fileItems[it].rotated } ?: false
 
     // decided now, so a press while connecting pauses the player it opens
     override fun pauseOrResume() {
@@ -114,11 +119,12 @@ class PlaybackConnection(
         val future = pending
         pending = null
         connected = null
+        openingUrl = ""
         future?.let { MediaController.releaseFuture(it) }
     }
 
     private fun act(action: (MediaController) -> Unit) {
-        val controller = controller
+        val controller = connected
         when {
             controller != null -> action(controller)
             pending != null -> withController(action)
