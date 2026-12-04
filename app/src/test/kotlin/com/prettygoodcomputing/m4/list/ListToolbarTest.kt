@@ -1,13 +1,16 @@
 package com.prettygoodcomputing.m4.list
 
 import android.content.Context
+import android.graphics.Color
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -55,9 +58,9 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The list's toolbar, play button and volume keys on Robolectric at xhdpi (2 px per dp) over the real saved data,
- * FileLists and FolderTotals, with SAF folders faked: the title and subtitle, Refresh, the play button and its long
- * press, the toolbar tap, volume up and down, the media keys. The keys go through the activity's window. File names are
- * synthetic.
+ * FileLists and FolderTotals, with SAF folders faked: the title and subtitle, Refresh, the play button, its ring and
+ * its long press, the toolbar tap, volume up and down, the media keys. The keys go through the activity's window. File
+ * names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -257,6 +260,23 @@ class ListToolbarTest {
         idle(0)
         assertEquals(1, exits)
         assertEquals(emptyList<Pair<String, List<String>>>(), played)
+    }
+
+    @Test
+    fun thePlayButtonHasMaterialsOnePixelRingLighterAtTheTopOverItsFill() {
+        list(folderT, "clip a.mp4")
+        show(folderT)
+        val button = playButton().captureToImage().asAndroidBitmap()
+        val middle = button.width / 2
+        val top = Color.red(button.getPixel(middle, 0))
+        val bottom = Color.red(button.getPixel(middle, button.height - 1))
+        assertTrue("ring at the top: $top", top in 175..190)
+        assertTrue("ring at the bottom: $bottom", bottom in 150..170)
+        assertTrue("darker at the bottom", bottom < top)
+        listOf(1, button.height - 2).forEach { y ->
+            val fill = Color.red(button.getPixel(middle, y))
+            assertTrue("fill at $y: $fill", fill in 0x22..0x2D)
+        }
     }
 
     @Test

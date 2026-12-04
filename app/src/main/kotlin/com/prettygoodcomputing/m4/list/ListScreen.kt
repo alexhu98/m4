@@ -417,8 +417,7 @@ private fun FileRow(item: FileItem, selected: Boolean, onClick: () -> Unit) {
                 softWrap = false,
                 overflow = TextOverflow.MiddleEllipsis,
             )
-            // K4's date line under the name, left empty since K4 stopped filling it, still sets the row's height; its
-            // 4 dp bottom margin has no bottom constraint in K4's ConstraintLayout, so it adds nothing
+            // K4's date line under the name, left empty since K4 stopped filling it, still sets the row's height
             Text(
                 "",
                 modifier = Modifier.padding(start = 4.dp),

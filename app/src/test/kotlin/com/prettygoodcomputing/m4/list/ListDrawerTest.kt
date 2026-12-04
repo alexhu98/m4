@@ -5,6 +5,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -55,11 +57,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The list's drawer, Back and sort popup on Robolectric at xhdpi over the real saved data and FileLists, with SAF
  * folders faked: the toolbar's icon and an edge swipe open the drawer, its items act and close it, Back closes it or
- * the screen, the popup ticks the folder's order and a pick re-sorts the folder. File names are synthetic.
+ * the screen, the popup ticks the folder's order, a pick re-sorts the folder, and its #222222 items fill it to its
+ * square corners. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -278,10 +282,46 @@ class ListDrawerTest {
         assertEquals(0, reports)
     }
 
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theSortPopupsItemsFillItToItsSquareCornersWithK4sItemBackground() {
+        show()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        val popup = compose.onNodeWithTag(SORT_POPUP_TAG).captureToImage().asAndroidBitmap()
+        val right = popup.width - 1
+        val bottom = popup.height - 1
+        listOf(0 to 0, right to 0, 0 to bottom, right to bottom).forEach { (x, y) ->
+            assertEquals("corner ($x, $y)", ITEM_BACKGROUND, popup.getPixel(x, y))
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPressedSortItemKeepsK4sItemBackgroundWithNoRipple() {
+        show()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        val item = sortItem("Sort by Date")
+        val text = item.fetchSemanticsNode().boundsInRoot
+        val popup = compose.onNodeWithTag(SORT_POPUP_TAG).fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        item.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(PRESS_MILLIS)
+        val image = compose.onNodeWithTag(SORT_POPUP_TAG).captureToImage().asAndroidBitmap()
+        val x = (popup.width - 4).toInt()
+        val y = (text.center.y - popup.top).toInt()
+        assertEquals("pressed item at ($x, $y)", ITEM_BACKGROUND, image.getPixel(x, y))
+        item.performTouchInput { cancel() }
+        compose.mainClock.autoAdvance = true
+    }
+
     private companion object {
         const val NOW = 1_700_000_000_000L
         const val BOOT_TIME = 10_000_000L
+
+        // well past a ripple's press fade-in
+        const val PRESS_MILLIS = 500L
         const val GIB = 1024L * 1024L * 1024L
+        const val ITEM_BACKGROUND = 0xFF222222.toInt()
 
         // past the drawer's open and close animations
         const val SETTLE_MILLIS = 1_000L

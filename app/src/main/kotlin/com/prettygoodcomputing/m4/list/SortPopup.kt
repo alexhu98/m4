@@ -66,7 +66,7 @@ internal fun SortPopup(current: SortBy, onSort: (SortBy) -> Unit, onDismiss: () 
     Popup(popupPositionProvider = DropDownPosition, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(
             Modifier
-                .shadow(8.dp, POPUP_SHAPE)
+                .shadow(8.dp, POPUP_SHAPE, clip = false)
                 .background(ITEM_BACKGROUND)
                 .width(IntrinsicSize.Max)
                 .widthIn(min = 196.dp)
@@ -84,14 +84,15 @@ internal fun SortPopup(current: SortBy, onSort: (SortBy) -> Unit, onDismiss: () 
 
 private val POPUP_SHAPE = RoundedCornerShape(2.dp)
 
-// abc_popup_menu_item_layout.xml: the title 16 dp in, then the check box for a checkable item, 16 dp from the end
+// abc_popup_menu_item_layout.xml: the title 16 dp in, then the check box for a checkable item, 16 dp from the end; no
+// press feedback, as K4's opaque item background covers the list's selector
 @Composable
 private fun SortItem(text: String, checked: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .selectable(selected = checked, onClick = onClick)
+            .selectable(selected = checked, interactionSource = null, indication = null, onClick = onClick)
             .padding(start = 16.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
