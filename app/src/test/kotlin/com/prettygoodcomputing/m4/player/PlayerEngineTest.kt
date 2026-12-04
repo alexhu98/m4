@@ -1,0 +1,387 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.test.utils.FakeAudioRenderer
+import androidx.media3.test.utils.FakeClock
+import androidx.media3.test.utils.FakeVideoRenderer
+import androidx.media3.test.utils.robolectric.RobolectricUtil
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.run
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.MediaSourceType
+import com.prettygoodcomputing.m4.core.playback.PlayItem
+import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.SeekAction
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeTimers
+import java.io.File
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Before
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * The Media3 engine on Robolectric, with Media3's fake renderers and a fake clock that also drives the position tick.
+ * The clips are synthetic: short-5s.mp4 is ffmpeg's testsrc at 32x32, 2 fps, with a sine tone; long-16min.mp4 is a grey
+ * 16x16 frame at 1 fps for 960 s; every frame is a key frame, so seeks land where they are asked to.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PlayerEngineTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val stores = SharedPreferencesStores(context)
+    private val files = FileItemStore(stores, { 1_000L })
+    private val settings = FolderSettings(stores)
+    private val clock = FakeClock(true)
+    private val errors = mutableListOf<Throwable>()
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, error -> errors += error }, { 0L })
+    private val endTimers = FakeTimers()
+    private var closed = false
+    private val renderers = RenderersFactory { handler, video, audio, _, _ ->
+        val clockHandler = clock.createHandler(handler.looper, null)
+        arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
+    }
+    private val engine = PlayerEngine(
+        context,
+        files,
+        settings,
+        resolve = { it },
+        log = log,
+        endCloser = PlaylistEndCloser(endTimers) { closed = true },
+        timers = ClockTimers(clock, Looper.getMainLooper()),
+        builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+    )
+    private val player get() = engine.player
+    private val transitions = mutableListOf<Int>()
+
+    @Before
+    fun recordTransitions() {
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                transitions += reason
+            }
+        })
+    }
+
+    @After
+    fun releaseEngine() {
+        engine.release()
+    }
+
+    private fun clip(resource: String, name: String): String {
+        val file = File(folder.root, name)
+        javaClass.getResourceAsStream("/clips/$resource")!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        return Uri.fromFile(file).toString()
+    }
+
+    private fun long(name: String) = clip("long-16min.mp4", name)
+
+    private fun short(name: String) = clip("short-5s.mp4", name)
+
+    private fun junk(name: String): String {
+        val file = File(folder.root, name)
+        file.writeBytes(ByteArray(4096) { (it * 31).toByte() })
+        return Uri.fromFile(file).toString()
+    }
+
+    private fun savedJson(url: String): JSONObject =
+        JSONObject(context.getSharedPreferences(FileItemStore.FILE_ITEMS, Context.MODE_PRIVATE).getString(url, null)!!)
+
+    // Media3's run helper fails on any error the player reports, even one the engine recovers from
+    private fun runMainLooperUntil(condition: () -> Boolean) = RobolectricUtil.runMainLooperUntil { condition() }
+
+    private fun ready() = run(player).untilState(Player.STATE_READY)
+
+    @Test
+    @Covers(121)
+    fun theEngineIsMedia3PlayingThePlaylistOnRepeatWithoutAudioFocus() {
+        val a = short("a.mp4")
+        val b = short("b.mp4")
+        engine.open(a, listOf(a, b))
+        ready()
+        run(player).untilPositionAtLeast(0, 2_000L)
+
+        assertEquals(Player.REPEAT_MODE_ALL, player.repeatMode)
+        assertEquals(SeekParameters.NEXT_SYNC, player.seekParameters)
+        assertEquals(C.AUDIO_CONTENT_TYPE_MOVIE, player.audioAttributes.contentType)
+        assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
+        assertEquals(listOf(a, b), (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId })
+        assertTrue(player.playWhenReady)
+        assertTrue(player.isPlaying)
+        assertEquals(5_000L, player.duration)
+    }
+
+    @Test
+    @Covers(121)
+    fun theSourceFollowsTheFilesEndingAsK4Picks() {
+        val sources = MediaSources(context)
+        fun sourceFor(url: String) = sources.createMediaSource(MediaSources.mediaItem(PlayItem.of(FileItem(url), { it })))
+
+        assertTrue(sourceFor("http://192.0.2.1:8003/live/index.m3u8") is HlsMediaSource)
+        assertTrue(sourceFor("http://192.0.2.1:8003/live/manifest.MPD") is DashMediaSource)
+        assertTrue(sourceFor("http://192.0.2.1:8003/t/clip.mp4") is ProgressiveMediaSource)
+        assertTrue(sourceFor("content://com.android.externalstorage.documents/tree/primary%3At/document/primary%3At%2Fa.mkv") is ProgressiveMediaSource)
+        val item = MediaSources.mediaItem(PlayItem("http://192.0.2.2:8003/t/a.mp4", "http://192.0.2.1:8003/t/a.mp4", "a", MediaSourceType.PROGRESSIVE))
+        assertEquals("http://192.0.2.1:8003/t/a.mp4", item.mediaId)
+        assertEquals(Uri.parse("http://192.0.2.2:8003/t/a.mp4"), item.localConfiguration!!.uri)
+        assertEquals("a", item.mediaMetadata.title)
+        assertEquals("a", item.mediaMetadata.subtitle)
+    }
+
+    @Test
+    @Covers(121)
+    fun aStreamingFilePlaysFromTheServerThatAnswered() {
+        val url = "http://192.0.2.1:8003/t/a.mp4"
+        val resolving = PlayerEngine(
+            context, files, settings, resolve = { it.replace("192.0.2.1", "192.0.2.2") }, log = log,
+            endCloser = PlaylistEndCloser(endTimers) {}, timers = ClockTimers(clock, Looper.getMainLooper()),
+            builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+        )
+        try {
+            resolving.open(url, listOf(url))
+            val item: MediaItem = resolving.player.getMediaItemAt(0)
+            assertEquals(url, item.mediaId)
+            assertEquals(Uri.parse("http://192.0.2.2:8003/t/a.mp4"), item.localConfiguration!!.uri)
+        } finally {
+            resolving.release()
+        }
+    }
+
+    @Test
+    @Covers(85)
+    fun thePositionAndDurationAreStoredOnTheFileEverySecondWhilePlaying() {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+        for (second in 1..5) {
+            run(player).untilPositionAtLeast(second * 1_000L + 500L)
+            val stored = files[a]
+            assertTrue("stored ${stored.position}, playing ${player.currentPosition}", player.currentPosition - stored.position in 0L..1_000L)
+            assertTrue(stored.position >= (second - 1) * 1_000L)
+            assertEquals(960_000L, stored.duration)
+        }
+        engine.pause()
+        val paused = files[a].position
+        clock.advanceTime(5_000L)
+        run(player).untilPendingCommandsAreFullyHandled()
+        assertEquals("no tick stores while paused", paused, files[a].position)
+        assertEquals(paused, savedJson(a).getLong("position"))
+    }
+
+    @Test
+    @Covers(85)
+    fun theFinishedMarkFollowsThePositionOnEveryTick() {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+        engine.seek(SeekAction.SeekTo(945_000L))
+        run(player).untilPositionAtLeast(946_500L)
+        assertTrue("within twice the near-ending offset of the end", files[a].finished)
+
+        engine.seek(SeekAction.SeekTo(600_000L))
+        run(player).untilPositionAtLeast(601_500L)
+        assertFalse("seeking back clears it again", files[a].finished)
+    }
+
+    @Test
+    @Covers(85)
+    fun savesFollowK4sCadenceWhilePlaying() {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+        val savedAt = mutableListOf<Long>()
+        var last = savedJson(a).getLong("position")
+        for (second in 1..140) {
+            run(player).untilPositionAtLeast(second * 1_000L + 500L)
+            val saved = savedJson(a).getLong("position")
+            if (saved != last) savedAt += second.toLong()
+            last = saved
+        }
+        val gaps = savedAt.zipWithNext { earlier, later -> later - earlier }
+        assertTrue("first save $savedAt", savedAt.first() <= 5L)
+        assertTrue("each gap one tick longer, up to 15: $gaps", gaps.zipWithNext().all { (gap, next) -> next == minOf(gap + 1, 15L) })
+        assertEquals(15L, gaps.last())
+    }
+
+    @Test
+    @Covers(93)
+    fun everyTrackChangeSavesTheCurrentFileAsTheLastPlayed() {
+        val a = short("a.mp4")
+        val b = short("b.mp4")
+        val c = short("c.mp4")
+        engine.open(b, listOf(a, b, c))
+        assertEquals(b, settings.lastPlayItem())
+        assertEquals(listOf(b, c, a), engine.fileList)
+
+        engine.playNext()
+        assertEquals(c, engine.url)
+        assertEquals(c, settings.lastPlayItem())
+
+        engine.playPrevious()
+        assertEquals(b, settings.lastPlayItem())
+
+        assertFalse(engine.playItem(a))
+        assertEquals(a, settings.lastPlayItem())
+        assertEquals(2, player.currentMediaItemIndex)
+    }
+
+    @Test
+    @Covers(93, 124)
+    fun nearTheEndOfALongFileItIsMarkedFinishedSavedAndTheNextFilePlays() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.seek(SeekAction.SeekTo(950_000L))
+
+        run(player).untilMediaItemIndex(1)
+
+        assertTrue(files[a].finished)
+        assertTrue(savedJson(a).getBoolean("finished"))
+        assertEquals(b, engine.url)
+        assertEquals(b, settings.lastPlayItem())
+        assertTrue("b resumes where it was", player.currentPosition in 120_000L..121_000L)
+        assertEquals(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, transitions.last())
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(124)
+    fun afterAReallyShortFileThePlayersOwnRepeatCarriesOnIntoANextFileThatStartsAtZero() {
+        val a = short("a.mp4")
+        val b = short("b.mp4")
+        engine.open(a, listOf(a, b))
+        ready()
+
+        run(player).untilMediaItemIndex(1)
+
+        assertTrue(files[a].finished)
+        assertEquals(b, engine.url)
+        assertEquals(b, settings.lastPlayItem())
+        assertTrue(player.currentPosition < 1_000L)
+        assertEquals("the player moved on by itself", Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, transitions.last())
+    }
+
+    @Test
+    @Covers(124)
+    fun afterAReallyShortFileANextFileWithASavedPositionIsPlayedFromIt() {
+        val a = short("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(position = 60_000L, duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+
+        run(player).untilMediaItemIndex(1)
+
+        assertEquals(b, engine.url)
+        assertTrue(player.currentPosition in 60_000L..61_000L)
+        assertEquals(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, transitions.last())
+    }
+
+    @Test
+    @Covers(124)
+    fun asInK4AReallyShortFileClearsTheNextFilesFinishedMarkSoItPlaysAgain() {
+        val a = short("a.mp4")
+        val b = short("b.mp4")
+        val c = short("c.mp4")
+        files.update(b) { it.copy(finished = true, position = 4_000L, duration = 5_000L) }
+        engine.open(a, listOf(a, b, c))
+        ready()
+
+        run(player).untilMediaItemIndex(1)
+
+        assertEquals(b, engine.url)
+        assertTrue("b plays again from its start", player.currentPosition < 1_000L)
+    }
+
+    @Test
+    @Covers(132)
+    fun anErrorMovesTheFileFiveMinutesOnMarksItErroredAndPlaysTheNext() {
+        val bad = junk("bad.mp4")
+        val good = long("good.mp4")
+        files.update(bad) { it.copy(position = 60_000L, duration = 3_600_000L) }
+        engine.open(bad, listOf(bad, good))
+
+        runMainLooperUntil { engine.url == good && player.playbackState == Player.STATE_READY }
+
+        assertEquals(360_000L, files[bad].position)
+        assertTrue(files[bad].error)
+        assertFalse(files[bad].finished)
+        assertTrue(savedJson(bad).getBoolean("error"))
+        assertEquals(good, engine.url)
+        assertEquals(listOf(good, bad), engine.fileList)
+        assertEquals(good, player.currentMediaItem!!.mediaId)
+        assertTrue(player.playWhenReady)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    @Covers(132)
+    fun anErrorNearTheEndMarksTheFileFinished() {
+        val bad = junk("bad.mp4")
+        val good = long("good.mp4")
+        files.update(bad) { it.copy(position = 590_000L, duration = 600_000L) }
+        engine.open(bad, listOf(bad, good))
+
+        runMainLooperUntil { engine.url == good && player.playbackState == Player.STATE_READY }
+
+        assertEquals(590_000L, files[bad].position)
+        assertTrue(files[bad].finished)
+        assertTrue(files[bad].error)
+        assertEquals(good, engine.url)
+    }
+
+    @Test
+    @Covers(132)
+    fun anErrorWithNothingLeftToPlayEndsThePlaylist() {
+        val bad = junk("bad.mp4")
+        engine.open(bad, listOf(bad))
+
+        run(player).untilPlayerError()
+        assertFalse(player.playWhenReady)
+        endTimers.advanceTo(PlaylistEndCloser.FINISH_DELAY)
+
+        assertTrue(files[bad].error)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun aSeekBackIsFrameExactThenSeeksGoBackToTheNextSyncFrame() {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+        engine.seek(SeekAction.SeekTo(120_000L))
+        run(player).untilPositionAtLeast(120_500L)
+
+        engine.seekBackward()
+
+        assertEquals(SeekParameters.NEXT_SYNC, player.seekParameters)
+        assertTrue(player.currentPosition in 105_000L..106_000L)
+    }
+}

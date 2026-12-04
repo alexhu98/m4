@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.exoplayer.dash)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.crashlytics)
     debugImplementation(libs.compose.ui.tooling)
@@ -57,6 +59,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.media3.test.utils)
+    testImplementation(libs.media3.test.utils.robolectric)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 

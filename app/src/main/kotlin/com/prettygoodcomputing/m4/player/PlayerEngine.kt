@@ -1,0 +1,385 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.PlayItem
+import com.prettygoodcomputing.m4.core.playback.PlaybackRules
+import com.prettygoodcomputing.m4.core.playback.Playlist
+import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.SaveCadence
+import com.prettygoodcomputing.m4.core.playback.SeekAction
+import com.prettygoodcomputing.m4.core.remote.Cancelable
+import com.prettygoodcomputing.m4.core.remote.Timers
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+
+/** The player and the playlist it plays, with no Android lifecycle of its own, so a service or a screen can host it. */
+interface PlayerHolder {
+    val player: Player
+    val url: String
+    val fileList: List<String>
+
+    // plays url from its start point, with files rotated so url is first
+    fun open(url: String, files: List<String>)
+
+    // plays url in the open playlist; false when it moved to another file
+    fun playItem(url: String): Boolean
+
+    fun playNext()
+    fun playPrevious()
+    fun resume()
+    fun pause()
+    fun stop()
+    fun seekForward()
+    fun seekBackward()
+    fun seek(action: SeekAction)
+
+    // releases the player for good
+    fun release()
+}
+
+/**
+ * K4's PlayerController on Media3: one ExoPlayer with a quarter of the heap as its buffer, the playlist repeating,
+ * seeks to the next sync frame and no audio focus or "becoming noisy" handling (P2-D08). While it plays, a tick every
+ * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
+ * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next.
+ * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
+ * Call it on the looper the player was built on.
+ */
+@OptIn(UnstableApi::class)
+class PlayerEngine(
+    context: Context,
+    private val files: FileItemStore,
+    private val settings: FolderSettings,
+    private val resolve: (String) -> String,
+    private val log: M4Log,
+    private val endCloser: PlaylistEndCloser,
+    private val timers: Timers = ClockTimers(),
+    maxMemory: Long = Runtime.getRuntime().maxMemory(),
+    builder: ExoPlayer.Builder = ExoPlayer.Builder(context),
+) : PlayerHolder {
+
+    override val player: ExoPlayer = builder
+        .setMediaSourceFactory(MediaSources(context))
+        .setLoadControl(DefaultLoadControl.Builder().setTargetBufferBytes(PlaybackRules.targetBufferBytes(maxMemory)).build())
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
+        .setHandleAudioBecomingNoisy(false)
+        .setSeekParameters(SeekParameters.NEXT_SYNC)
+        .build()
+
+    var playlistChangeListener: ((String) -> Unit)? = null
+
+    private var playlist = Playlist(emptyList())
+    private var currentIndex = 0
+    private var prepared = false
+    private var released = false
+    private val cadence = SaveCadence()
+    private var tick: Cancelable? = null
+
+    override var url = ""
+        private set
+
+    override val fileList: List<String> get() = playlist.urls
+
+    init {
+        player.repeatMode = Player.REPEAT_MODE_ALL
+        player.addListener(Events())
+    }
+
+    override fun open(url: String, files: List<String>) {
+        log.v(TAG, "open() url = $url, files = ${files.size}")
+        if (released) return
+        if (prepared) {
+            setPlaybackState()
+            this.files.save()
+        }
+        prepare(url, files)
+        resumePlayer()
+    }
+
+    // PlayerController.setUrl and preparePlayer on a new player, which starts paused: the playlist from url, then
+    // url's start point
+    private fun prepare(url: String, files: List<String>) {
+        player.playWhenReady = false
+        playlist = Playlist.startingAt(url, files)
+        currentIndex = 0
+        this.url = url
+        player.setMediaItems(playlist.urls.map { MediaSources.mediaItem(PlayItem.of(this.files[it], resolve)) })
+        player.prepare()
+        prepared = true
+        seekTo(applyStartPoint(url))
+    }
+
+    override fun playItem(url: String): Boolean {
+        var ready = true
+        if (released) return ready
+        if (!files[url].deleted) {
+            val index = playlist.urls.indexOf(url)
+            if (index >= 0 && index != currentIndex) {
+                ready = false
+                this.url = url
+                currentIndex = index
+                seekTo(index, applyStartPoint(url))
+                playlistChangeListener?.invoke(url)
+                updateLastPlayItem()
+            }
+        }
+        resumeInternal()
+        return ready
+    }
+
+    override fun playNext() = playNext(recreate = false)
+
+    private fun playNext(recreate: Boolean) {
+        if (released) return
+        val index = playlist.findNext(currentIndex, files::get)
+        if (index == Playlist.PLAYLIST_ENDED) {
+            playlistEnded()
+            return
+        }
+        val next = playlist.urls[index]
+        if (recreate) {
+            prepare(next, playlist.urls)
+            resumeInternal()
+            playlistChangeListener?.invoke(next)
+        } else {
+            val start = applyStartPoint(next)
+            url = next
+            seekTo(index, start)
+        }
+    }
+
+    override fun playPrevious() {
+        if (released) return
+        val index = playlist.findPrevious(currentIndex, files::get)
+        if (index == Playlist.PLAYLIST_ENDED) {
+            playlistEnded()
+            return
+        }
+        val previous = playlist.urls[index]
+        val start = applyStartPoint(previous)
+        url = previous
+        seekTo(index, start)
+    }
+
+    private fun playlistEnded() {
+        pauseInternal()
+        endCloser.playlistEnded()
+    }
+
+    override fun resume() = resumePlayer()
+
+    // PlayerController.resumePlayer and playInternal
+    private fun resumePlayer() {
+        if (released) return
+        resumeInternal()
+        updatePosition()
+        updateLastPlayItem()
+    }
+
+    private fun resumeInternal() {
+        if (prepared && !released) {
+            player.playWhenReady = true
+            setPlaybackState()
+        }
+        files.save()
+    }
+
+    override fun pause() {
+        pauseInternal()
+        setPlaybackState()
+    }
+
+    override fun stop() {
+        pauseInternal()
+        setPlaybackState()
+    }
+
+    private fun pauseInternal() {
+        if (prepared && player.playWhenReady) {
+            player.playWhenReady = false
+            files.save()
+        }
+    }
+
+    override fun seekForward() {
+        if (released) return
+        resumePlayer()
+        resumeInternal()
+        seek(PlaybackRules.seekForward(player.currentPosition, player.duration))
+    }
+
+    override fun seekBackward() {
+        if (released) return
+        resumePlayer()
+        resumeInternal()
+        seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration()))
+    }
+
+    override fun seek(action: SeekAction) {
+        if (released) return
+        when (action) {
+            SeekAction.None -> {}
+            is SeekAction.SeekTo -> when (action.exact) {
+                true -> {
+                    player.setSeekParameters(SeekParameters.EXACT)
+                    seekTo(action.position)
+                    player.setSeekParameters(SeekParameters.NEXT_SYNC)
+                }
+                false -> seekTo(action.position)
+            }
+            is SeekAction.PlayNext -> {
+                files.update(url) { it.copy(position = action.finishedAt, finished = true) }
+                playNext()
+            }
+        }
+    }
+
+    override fun release() {
+        if (released) return
+        released = true
+        setPlaybackState()
+        player.playWhenReady = false
+        player.release()
+        prepared = false
+        tick?.cancel()
+        tick = null
+        files.save()
+    }
+
+    // PlayerController.setMediaPlaybackState: every play, pause, stop and track change saves the last played file and
+    // starts the save cadence again
+    private fun setPlaybackState() {
+        updateLastPlayItem()
+        cadence.reset()
+    }
+
+    private fun updateLastPlayItem() {
+        if (url.isNotEmpty()) {
+            settings.setLastPlayItem(url)
+        }
+    }
+
+    private fun seekTo(position: Long) {
+        player.seekTo(position)
+        updatePosition()
+    }
+
+    private fun seekTo(index: Int, position: Long) {
+        player.seekTo(index, position)
+        updatePosition()
+    }
+
+    // PlayerController.calculateStartPosition: where url starts, its finished and error marks cleared on the record
+    private fun applyStartPoint(url: String): Long {
+        var start = 0L
+        val playingDuration = playingDuration()
+        files.update(url) { item ->
+            PlaybackRules.startPoint(item, playingDuration).also { start = it.position }.item
+        }
+        return start
+    }
+
+    // PlayerController.getDuration: the player's duration, else the playing file's saved one
+    private fun playingDuration(): Long = when (val duration = player.duration) {
+        C.TIME_UNSET -> if (url.isNotEmpty()) files[url].duration else 0L
+        else -> duration
+    }
+
+    // PlayerController.updatePosition, every second; K4 counts a player as playing while playWhenReady is set,
+    // buffering included
+    private fun updatePosition() {
+        if (prepared && player.playWhenReady) {
+            val position = player.currentPosition
+            val duration = player.duration
+            val item = files.update(url) {
+                when (duration) {
+                    C.TIME_UNSET -> it.copy(position = position)
+                    else -> it.copy(position = position, duration = duration, finished = PlaybackRules.finishedAt(position, duration))
+                }
+            }
+            if (cadence.onPositionUpdate()) {
+                files.save()
+            }
+            if (PlaybackRules.isEnding(item.position, item.duration)) {
+                files.update(url) { it.copy(finished = true) }
+                files.save()
+                if (!PlaybackRules.isReallyShort(playingDuration()) || !isNextVideoReady()) {
+                    playNext()
+                }
+            }
+        }
+        tick?.cancel()
+        tick = if (released) null else timers.post(PlaybackRules.UPDATE_POSITION_INTERVAL) { updatePosition() }
+    }
+
+    // PlayerController.isNextVideoReady: whether the player's own repeat can carry on into the next file. As in K4, it
+    // applies the next file's start point even when the answer is already no, which clears its finished and error marks
+    private fun isNextVideoReady(): Boolean {
+        val urls = playlist.urls
+        if (urls.isEmpty()) return false
+        val index = if (currentIndex >= urls.size - 1) 0 else currentIndex + 1
+        if (index == currentIndex) return false
+        val next = files[urls[index]]
+        var ready = !next.deleted && !next.finished
+        if (applyStartPoint(next.url) != 0L) {
+            ready = false
+        }
+        return ready
+    }
+
+    // PlayerController.checkPlaylistChange: the player moved to another file, by its own repeat or by a seek to it
+    private fun checkPlaylistChange() {
+        val index = player.currentMediaItemIndex
+        if (released || !prepared || index == currentIndex || index !in playlist.urls.indices) return
+        currentIndex = index
+        url = playlist.urls[index]
+        updateLastPlayItem()
+        files.update(url) { it.copy(finished = false) }
+        seekTo(applyStartPoint(url))
+        setPlaybackState()
+        playlistChangeListener?.invoke(url)
+    }
+
+    // PlayerController.recoverPlayerError; the network error failover for streaming files waits for row 109
+    private fun recoverPlayerError(error: PlaybackException) {
+        val playingDuration = playingDuration()
+        files.update(url) { PlaybackRules.afterError(it, playingDuration) }
+        files.save()
+        log.w(TAG, "onPlayerError()", error)
+        if (!error.toString().contains("FileNotFound")) {
+            log.logException(TAG, error)
+        }
+        playNext(recreate = true)
+    }
+
+    private inner class Events : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) = updatePosition()
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
+            checkPlaylistChange()
+
+        override fun onTracksChanged(tracks: Tracks) = checkPlaylistChange()
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (prepared && !released) {
+                recoverPlayerError(error)
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "PlayerEngine"
+    }
+}
