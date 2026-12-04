@@ -100,6 +100,7 @@ class StreamingServerTest {
         val main = up()
         val slow = up().apply { mediaDelayMillis = 4_000 }
         use(main.path, slow.path)
+        runBlocking { server.refresh() }
 
         val (active, millis) = refreshTimed()
 

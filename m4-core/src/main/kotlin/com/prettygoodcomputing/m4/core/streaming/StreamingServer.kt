@@ -32,10 +32,12 @@ class StreamingServer(
     private val log: M4Log,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
-    private val probeClient = OkHttpClient.Builder()
-        .connectTimeout(PROBE_TIMEOUT, TimeUnit.MILLISECONDS)
-        .readTimeout(PROBE_TIMEOUT, TimeUnit.MILLISECONDS)
-        .build()
+    private val probeClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(PROBE_TIMEOUT, TimeUnit.MILLISECONDS)
+            .readTimeout(PROBE_TIMEOUT, TimeUnit.MILLISECONDS)
+            .build()
+    }
     private val mutex = Mutex()
 
     @Volatile

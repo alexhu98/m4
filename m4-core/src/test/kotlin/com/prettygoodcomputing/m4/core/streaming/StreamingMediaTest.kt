@@ -122,6 +122,23 @@ class StreamingMediaTest {
 
     @Test
     @Covers(107)
+    fun aResponseCutOffMidwayIsNotRetried() {
+        val main = up().apply {
+            bodies["/api/media/t"] = filesJson
+            cut += "/api/media/t"
+        }
+        val backup = up().apply { bodies["/api/media/t"] = filesJson }
+        use(main.path, backup.path)
+
+        assertEquals(emptyList<StreamingFile>(), runBlocking { media.list("t") })
+
+        assertEquals(listOf("/api/media/t"), main.targets)
+        assertEquals(emptyList<String>(), backup.targets)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    @Covers(107)
     fun noRetryWhenNoOtherServerAnswers() {
         val main = MediaServer.down()
         use(main, MediaServer.down())

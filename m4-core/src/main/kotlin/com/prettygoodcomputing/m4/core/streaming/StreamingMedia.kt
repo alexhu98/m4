@@ -12,6 +12,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -33,17 +34,19 @@ internal data class StreamingMediaFile(
 
 /**
  * K4's StreamingMediaService and DataStore's two listings: `GET api/media` for the folders and `GET api/media/{name}`
- * for a folder's files, built on the main server and sent to the active one. A request that fails is retried once
- * when a new probe finds another server. Any failure gives an empty list.
+ * for a folder's files, built on the main server and sent to the active one. A request that gets no response is
+ * retried once when a new probe finds another server. Any failure gives an empty list.
  */
 class StreamingMedia(
     private val server: StreamingServer,
     private val log: M4Log,
     private val io: CoroutineContext = Dispatchers.IO,
 ) : StreamingFolderSource {
-    internal val client = OkHttpClient.Builder()
-        .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .build()
+    internal val client by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .build()
+    }
 
     override fun serverPath(): String = server.primary()
 
@@ -68,15 +71,15 @@ class StreamingMedia(
         return withContext(io) {
             try {
                 val url = path(primary.toHttpUrl().newBuilder()).build().toString()
-                val body = try {
-                    get(url)
+                val response = try {
+                    send(url)
                 } catch (e: IOException) {
                     // the server could be reachable at a backup address now, e.g. after leaving home Wi-Fi
                     val before = server.getActive()
                     if (server.refresh() == before) throw e
-                    get(url)
+                    send(url)
                 }
-                decode(body)
+                decode(read(response))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SocketTimeoutException) {
@@ -88,12 +91,11 @@ class StreamingMedia(
         }
     }
 
-    private fun get(url: String): String {
-        val request = Request.Builder().url(server.resolve(url)).build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw HttpStatusException(response.code)
-            response.body.string()
-        }
+    private fun send(url: String): Response = client.newCall(Request.Builder().url(server.resolve(url)).build()).execute()
+
+    private fun read(response: Response): String = response.use {
+        if (!it.isSuccessful) throw HttpStatusException(it.code)
+        it.body.string()
     }
 
     class HttpStatusException(val code: Int) : Exception("HTTP $code")

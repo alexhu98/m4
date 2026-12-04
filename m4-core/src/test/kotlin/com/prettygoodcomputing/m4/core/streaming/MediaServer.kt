@@ -12,13 +12,14 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
-/** A streaming server on localhost: a body per path, a delay or status for `api/media`, or a closed port for "down". */
+/** A streaming server on localhost: a body, status, dropped connection or cut-off body per path, a delay for `api/media`, or a closed port for "down". */
 class MediaServer : Closeable {
     private val server = MockWebServer()
     val targets = CopyOnWriteArrayList<String>()
     val bodies = ConcurrentHashMap<String, String>()
     val codes = ConcurrentHashMap<String, Int>()
     val dropped = ConcurrentHashMap.newKeySet<String>()
+    val cut = ConcurrentHashMap.newKeySet<String>()
 
     @Volatile
     var mediaDelayMillis = 0L
@@ -36,6 +37,9 @@ class MediaServer : Closeable {
                 }
                 if (target in dropped) {
                     response.onResponseStart(SocketEffect.CloseSocket())
+                }
+                if (target in cut) {
+                    response.onResponseBody(SocketEffect.CloseSocket())
                 }
                 return response.build()
             }

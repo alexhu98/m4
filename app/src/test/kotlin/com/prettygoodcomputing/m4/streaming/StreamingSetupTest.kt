@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.M4Application
-import com.prettygoodcomputing.m4.core.streaming.ServerPaths
 import com.prettygoodcomputing.m4.testing.Covers
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -38,7 +37,7 @@ class StreamingSetupTest {
     }
 
     private fun setServers(value: String) {
-        app.getSharedPreferences(StreamingSetting.fileName(app), Context.MODE_PRIVATE).edit().putString(ServerPaths.KEY, value).commit()
+        app.getSharedPreferences(StreamingSetting.fileName(app), Context.MODE_PRIVATE).edit().putString("streaming_server_path", value).commit()
     }
 
     private fun waitForActive(expected: String) {
@@ -85,6 +84,7 @@ class StreamingSetupTest {
         mainCode.set(200)
         callbacks.single().onLost(network)
         waitForActive(mainPath)
+        assertEquals(2, main.requestCount)
     }
 
     @Test
