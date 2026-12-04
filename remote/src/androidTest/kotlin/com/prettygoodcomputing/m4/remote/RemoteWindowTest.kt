@@ -32,6 +32,7 @@ class RemoteWindowTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
+    private val keyguard = context.getSystemService(KeyguardManager::class.java)
     private var scenario: ActivityScenario<RemoteActivity>? = null
 
     @Before
@@ -40,6 +41,7 @@ class RemoteWindowTest {
             address = k4.address
             pairingCode = "123456"
         }
+        DeviceShell.markFullScreenHintSeen()
         device.wakeUp()
         DeviceShell.run("wm dismiss-keyguard")
     }
@@ -79,8 +81,19 @@ class RemoteWindowTest {
             showsOverTheLockScreenOnceLocked()
         }
         finally {
-            DeviceShell.run("locksettings set-disabled $lockScreenWasOff")
+            try {
+                unlockThroughTheRemote()
+            }
+            finally {
+                DeviceShell.run("locksettings set-disabled $lockScreenWasOff")
+            }
         }
+    }
+
+    private fun unlockThroughTheRemote() {
+        if (!keyguard.isKeyguardLocked) return
+        scenario?.onActivity { keyguard.requestDismissKeyguard(it, null) }
+        DeviceShell.waitFor("lock screen gone") { !keyguard.isKeyguardLocked }
     }
 
     private fun showsOverTheLockScreenOnceLocked() {
@@ -88,7 +101,6 @@ class RemoteWindowTest {
         device.sleep()
         DeviceShell.waitFor("screen off") { !device.isScreenOn }
         device.wakeUp()
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
         DeviceShell.waitFor("lock screen up") { keyguard.isKeyguardLocked }
         assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), TIMEOUT))
         DeviceShell.waitFor("Remote resumed") { scenario!!.state == Lifecycle.State.RESUMED }

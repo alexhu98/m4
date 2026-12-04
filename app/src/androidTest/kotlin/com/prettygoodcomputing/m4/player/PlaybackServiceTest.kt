@@ -36,10 +36,16 @@ class PlaybackServiceTest {
     private val context = device.context
 
     @Before
-    fun grantPermissions() = device.grantPermissions()
+    fun setUp() {
+        device.grantPermissions()
+        device.liftNotificationRateLimit()
+    }
 
     @After
-    fun stopServiceAndDeleteClips() = device.stopServiceAndDeleteClips()
+    fun tearDown() {
+        device.stopServiceAndDeleteClips()
+        device.putBackNotificationRateLimit()
+    }
 
     private fun clip(asset: String, name: String) = device.clip(asset, name)
 

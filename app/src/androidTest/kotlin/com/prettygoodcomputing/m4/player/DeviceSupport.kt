@@ -22,8 +22,9 @@ import java.io.File
 import org.junit.Assert.assertEquals
 
 /**
- * What the emulator tests share: the permissions granted and Android's full-screen hint marked seen before a case,
- * local clips with their records, the main thread, waits, the system bars, and the service's state.
+ * What the emulator tests share: the permissions granted, Android's full-screen hint marked seen and its notification
+ * rate limit lifted before a case, local clips with their records, the main thread, waits, the system bars, and the
+ * service's state.
  */
 class DeviceSupport {
     val instrumentation = InstrumentationRegistry.getInstrumentation()!!
@@ -43,6 +44,22 @@ class DeviceSupport {
         shell("settings put secure $FULL_SCREEN_HINT confirmed")
         val seen = shell("settings get secure $FULL_SCREEN_HINT").trim()
         assertEquals("Android's full-screen hint marked seen", "confirmed", seen)
+    }
+
+    private var notificationRateLimit: String? = null
+
+    fun liftNotificationRateLimit() {
+        notificationRateLimit = shell("settings get global $NOTIFICATION_RATE_LIMIT").trim()
+        shell("settings put global $NOTIFICATION_RATE_LIMIT $LIFTED_NOTIFICATION_RATE")
+        val limit = shell("settings get global $NOTIFICATION_RATE_LIMIT").trim()
+        assertEquals("Android's notification rate limit lifted", LIFTED_NOTIFICATION_RATE, limit)
+    }
+
+    fun putBackNotificationRateLimit() {
+        when (val limit = notificationRateLimit ?: return) {
+            "null" -> shell("settings delete global $NOTIFICATION_RATE_LIMIT")
+            else -> shell("settings put global $NOTIFICATION_RATE_LIMIT $limit")
+        }
     }
 
     private fun shell(command: String): String =
@@ -116,5 +133,7 @@ class DeviceSupport {
     companion object {
         const val TIMEOUT_MS = 20_000L
         private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
+        private const val NOTIFICATION_RATE_LIMIT = "max_notification_enqueue_rate"
+        private const val LIFTED_NOTIFICATION_RATE = "1000"
     }
 }

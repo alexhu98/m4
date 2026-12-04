@@ -14,6 +14,14 @@ object DeviceShell {
         return ParcelFileDescriptor.AutoCloseInputStream(output).bufferedReader().use { it.readText() }
     }
 
+    fun markFullScreenHintSeen() {
+        run("settings put secure $FULL_SCREEN_HINT confirmed")
+        val seen = run("settings get secure $FULL_SCREEN_HINT").trim()
+        check(seen == "confirmed") { "Android's full-screen hint not marked seen: $seen" }
+    }
+
+    private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
+
     fun waitFor(what: String, timeoutMillis: Long = 10000L, condition: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMillis
         while (!condition()) {

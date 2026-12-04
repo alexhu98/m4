@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +33,9 @@ class RemoteDialogLandscapeTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private var scenario: ActivityScenario<RemoteActivity>? = null
+
+    @Before
+    fun markFullScreenHintSeen() = DeviceShell.markFullScreenHintSeen()
 
     @After
     fun tearDown() {
