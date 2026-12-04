@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.player
 
+import android.app.ActivityManager
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.SystemClock
@@ -23,8 +24,8 @@ import org.junit.runner.RunWith
 
 /**
  * The player screen in MainActivity on a device: full screen in landscape with the screen kept on while it shows, and
- * how it closes. Leaving it (Home) or the notification's Stop closes M4; the playlist's end closes it to the list. The
- * clip is a minute of silence with no video track, as in PlaybackServiceTest.
+ * how it closes. Leaving it (Home, or Back, which also removes its task) or the notification's Stop closes M4; the
+ * playlist's end closes it to the list. The clip is a minute of silence with no video track, as in PlaybackServiceTest.
  */
 @RunWith(AndroidJUnit4::class)
 class PlayerLifecycleTest {
@@ -89,6 +90,23 @@ class PlayerLifecycleTest {
         device.waitFor("M4 to close") { closedM4(activity) }
         device.waitFor("the service to shut") { !device.serviceRunning() }
     }
+
+    // K4's Back finishes the activity and its onStop runs exitApp, which removes the task, so no card stays in Recents
+    @Test
+    @Covers(36)
+    fun backInThePlayerStopsPlaybackAndClosesM4WithItsTask() = play { activity ->
+        val task = activity.taskId
+        UiDevice.getInstance(device.instrumentation).pressBack()
+        device.waitFor("M4 to close") { closedM4(activity) }
+        device.waitFor("the service to shut") { !device.serviceRunning() }
+        device.waitFor("the task to leave Recents") { appTaskIds(activity).none { it == task } }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun appTaskIds(activity: MainActivity): List<Int> =
+        activity.getSystemService(ActivityManager::class.java).appTasks.mapNotNull {
+            runCatching { it.taskInfo }.getOrNull()?.let { info -> if (Build.VERSION.SDK_INT >= 29) info.taskId else info.persistentId }
+        }
 
     @Test
     fun theNotificationsStopClosesM4() = play { activity ->

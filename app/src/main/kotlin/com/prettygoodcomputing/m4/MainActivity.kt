@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,8 +57,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             M4Theme {
                 when (val state = player) {
-                    null -> ListScreen(list, ::folderName, M4Application.folderTotals, onExit = ::exitFromList)
-                    else -> PlayerScreen(playback, onFinish = ::closePlayer, state = state)
+                    null -> ListScreen(
+                        list,
+                        ::folderName,
+                        M4Application.folderTotals,
+                        onExit = ::exitFromList,
+                        onExitApp = ::exitFromDrawer,
+                        onBack = ::finish,
+                    )
+                    else -> {
+                        BackHandler(onBack = ::leavePlayer)
+                        PlayerScreen(playback, onFinish = ::closePlayer, state = state)
+                    }
                 }
             }
         }
@@ -83,6 +94,19 @@ class MainActivity : ComponentActivity() {
     // the list's play button long press and toolbar tap: MainActivity.exitApp(), so deleted records are kept
     private fun exitFromList() {
         if (player == null) exitApp(removeDeleted = false)
+    }
+
+    // the drawer's Exit: MainActivity.exitApp(true), so deleted records go; the service runs only with the player, so
+    // there is none to stop here
+    private fun exitFromDrawer() {
+        if (player == null) exitApp(removeDeleted = true)
+    }
+
+    // Back in the player: K4's finish(), whose onStop stops the player and closes M4 with its task, done here before the
+    // activity is finishing so that exitApp still removes the task
+    private fun leavePlayer() {
+        playback.stop()
+        closePlayer(exitApp = true)
     }
 
     override fun onResume() {

@@ -111,8 +111,9 @@ class ListScreenTest {
 
     private fun title() = compose.onNodeWithTag(LIST_TITLE_TAG)
 
+    // a swipe right starts clear of the left edge, where it would open the drawer
     private fun swipePages(left: Boolean) {
-        compose.onRoot().performTouchInput { if (left) swipeLeft() else swipeRight() }
+        compose.onRoot().performTouchInput { if (left) swipeLeft() else swipeRight(startX = centerX - width / 3f) }
         idle(0)
     }
 

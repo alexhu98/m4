@@ -1,12 +1,21 @@
 <resources>
     <string name="app_name">M4</string>
     <string name="action_refresh">Refresh</string>
+    <string name="action_sort">Sort</string>
+    <string name="action_sort_by_name">Sort by Name</string>
+    <string name="action_sort_by_date">Sort by Date</string>
+    <string name="action_sort_by_size">Sort by Size</string>
+    <string name="action_sort_by_duration">Sort by Duration</string>
     <string name="channel_playing">Playing</string>
+    <string name="drawer_exit">Exit</string>
+    <string name="drawer_folders">Folders</string>
+    <string name="drawer_settings">Settings</string>
     <string name="list_subtitle">%s Free</string>
     <string name="media_next">Next</string>
     <string name="media_play">Play</string>
     <string name="media_seek_backward">Seek backward</string>
     <string name="media_seek_forward">Seek forward</string>
     <string name="media_stop">Stop</string>
+    <string name="navigation_drawer_open">Open navigation drawer</string>
     <string name="progress">Progress</string>
 </resources>

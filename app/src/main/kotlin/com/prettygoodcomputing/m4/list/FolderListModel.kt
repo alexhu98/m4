@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ResumeAction
+import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.remote.Timers
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -124,6 +125,20 @@ class FolderListModel(
         notifyDataSetChanged()
         refreshing = true
         load(folder, force = true)
+    }
+
+    // MainActivity.checkSortOptionsMenu: the folder on screen's sort order
+    fun sortBy(): SortBy = settings.options(currentFolder).sort
+
+    // MainActivity.sortBy: the folder on screen re-sorted by sort, its other options kept, then refresh(true); nothing
+    // with no folder
+    fun sortBy(sort: SortBy) {
+        val folder = currentFolder
+        if (folder.isEmpty()) {
+            return
+        }
+        lists.setOptions(folder, settings.options(folder).copy(sortBy = sort.prefValue))
+        refresh()
     }
 
     // MainActivity.playLastItem, the play button and volume up: the selected file, or the first if it isn't listed,

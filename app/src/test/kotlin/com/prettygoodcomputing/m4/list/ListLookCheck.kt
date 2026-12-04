@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
@@ -39,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
  * Renders the list as the S26 shows K4's (docs/reference/k4-s26-list.jpg): 1035 px high at 3.0 density and 2229 px
  * wide, the shot's width less its 110 px cutout strip on the left, which Robolectric doesn't draw; folder "t" with the
  * fifth of its rows selected, synthetic names, and the shot's free space. Only with -PlookCheck=<png path>, written
- * beside it as <name>-list.png.
+ * beside it as <name>-list.png, and with the drawer open as <name>-drawer.png.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -49,7 +51,17 @@ class ListLookCheck {
     val compose = createComposeRule()
 
     @Test
-    fun listOfAFolder() {
+    fun listOfAFolder() = render("list") { }
+
+    // no shot of K4's drawer exists; this one is for step 22's look on the S26
+    @Test
+    fun theDrawerOpen() = render("drawer") {
+        compose.onNodeWithContentDescription("Open navigation drawer").performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+    }
+
+    private fun render(name: String, action: () -> Unit) {
         val out = System.getProperty("m4.lookCheck").orEmpty()
         assumeTrue(out.isNotEmpty())
         RuntimeEnvironment.setFontScale(S26_FONT_SCALE)
@@ -85,8 +97,9 @@ class ListLookCheck {
         }
         compose.runOnIdle { model.resume(1L) }
         compose.waitForIdle()
+        action()
         val bitmap = compose.onNode(isRoot()).captureToImage().asAndroidBitmap()
-        val list = File(out.removeSuffix(".png") + "-list.png")
+        val list = File(out.removeSuffix(".png") + "-$name.png")
         list.apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         println("look check: ${bitmap.width} x ${bitmap.height} -> $list")
     }

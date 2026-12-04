@@ -1,0 +1,261 @@
+package com.prettygoodcomputing.m4.list
+
+import android.content.Context
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.FileSorter
+import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FileLists
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FolderTotals
+import com.prettygoodcomputing.m4.core.store.FreeSpace
+import com.prettygoodcomputing.m4.core.store.LocalFile
+import com.prettygoodcomputing.m4.core.store.SelectedFolderOptions
+import com.prettygoodcomputing.m4.player.ClockTimers
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeLocalFolders
+import com.prettygoodcomputing.m4.testing.FakeStreamingFolders
+import java.time.Duration
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * The list's drawer, Back and sort popup on Robolectric at xhdpi over the real saved data and FileLists, with SAF
+ * folders faked: the toolbar's icon and an edge swipe open the drawer, its items act and close it, Back closes it or
+ * the screen, the popup ticks the folder's order and a pick re-sorts the folder. File names are synthetic.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w800dp-h400dp-land-xhdpi")
+class ListDrawerTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val stores = SharedPreferencesStores(context)
+    private val files = FileItemStore(stores) { NOW }
+    private val settings = FolderSettings(stores)
+    private val local = FakeLocalFolders()
+    private var reports = 0
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> reports++ }, { 0L })
+    private val freeSpace = FreeSpace { 0L }
+    private val lists = FileLists(files, settings, FileSorter(), local, FakeStreamingFolders(), log, freeSpace)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val calls = mutableListOf<String>()
+    private lateinit var model: FolderListModel
+
+    private val folderT = FakeLocalFolders.folder("Movies/t")
+    private val folderU = FakeLocalFolders.folder("u")
+
+    @After
+    fun cancelScope() = scope.cancel()
+
+    private fun url(folder: String, name: String) = FakeLocalFolders.fileUrl(folder, name)
+
+    private fun list(folder: String, vararg files: Pair<String, Long>) {
+        local.listings[folder] = files.map { (name, size) -> LocalFile(url(folder, name), size, NOW) }
+    }
+
+    private fun show(vararg folders: String) {
+        settings.setSelectedFolders(folders.toList())
+        model = FolderListModel(settings, files, lists, { false }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
+        model.onPlay = { _, _ -> calls += "play" }
+        compose.setContent {
+            ListScreen(
+                model,
+                { LibraryText.formatFolderName(it) { _, _ -> "" } },
+                FolderTotals(files, lists, freeSpace),
+                onExit = { calls += "exit" },
+                onExitApp = { calls += "exit app" },
+                onBack = { calls += "back" },
+                onFolders = { calls += "folders" },
+                onSettings = { calls += "settings" },
+            )
+        }
+        compose.runOnIdle { model.resume(BOOT_TIME) }
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+    }
+
+    private fun idle(millis: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        compose.waitForIdle()
+    }
+
+    private fun openDrawer() {
+        compose.onNodeWithContentDescription("Open navigation drawer").performClick()
+        idle(SETTLE_MILLIS)
+        compose.onNodeWithTag(DRAWER_TAG).assertIsDisplayed()
+    }
+
+    private fun drawerClosed() = compose.onNodeWithTag(DRAWER_TAG).assertIsNotDisplayed()
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        idle(SETTLE_MILLIS)
+    }
+
+    private fun sortItem(text: String) = compose.onNodeWithText(text)
+
+    @Test
+    @Covers(34)
+    fun theIconOpensTheDrawerWithFoldersAndSettingsAtTheTopAndExitAtTheBottomAndEachClosesIt() {
+        list(folderT, "clip a.mp4" to GIB)
+        show(folderT)
+        drawerClosed()
+        openDrawer()
+        val sheet = compose.onNodeWithTag(DRAWER_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals("280 dp wide", 560f, sheet.width, 0.5f)
+        val folders = compose.onNodeWithText("Folders").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val settingsItem = compose.onNodeWithText("Settings").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val exit = compose.onNodeWithText("Exit").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Folders above Settings", folders.bottom <= settingsItem.top)
+        assertEquals("Exit at the bottom", sheet.bottom, exit.bottom, 1f)
+
+        compose.onNodeWithText("Folders").performClick()
+        idle(SETTLE_MILLIS)
+        drawerClosed()
+        openDrawer()
+        compose.onNodeWithText("Settings").performClick()
+        idle(SETTLE_MILLIS)
+        drawerClosed()
+        // the icon is no part of the toolbar's tap, which closes M4
+        idle(TAP_CONFIRM_MILLIS)
+        assertEquals(listOf("folders", "settings"), calls)
+    }
+
+    @Test
+    @Covers(34)
+    fun aSwipeFromTheLeftEdgeOpensTheDrawerAndASwipeElsewhereMovesThePages() {
+        list(folderT, "clip a.mp4" to GIB)
+        list(folderU, "clip b.mp4" to GIB)
+        show(folderT, folderU)
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).performTouchInput { swipeRight(startX = centerX - 100f, endX = right) }
+        idle(SETTLE_MILLIS)
+        drawerClosed()
+        compose.onNodeWithTag(LIST_TITLE_TAG).assertTextEquals("u")
+
+        compose.onNode(isRoot()).performTouchInput {
+            down(Offset(10f, centerY))
+            repeat(10) { moveBy(Offset(30f, 0f)) }
+            up()
+        }
+        idle(SETTLE_MILLIS)
+        compose.onNodeWithTag(DRAWER_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(LIST_TITLE_TAG).assertTextEquals("u")
+
+        // a tap on the scrim closes it
+        compose.onNode(isRoot()).performTouchInput { click(Offset(right - 50f, centerY)) }
+        idle(SETTLE_MILLIS)
+        drawerClosed()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @Covers(35)
+    fun exitCallsTheAppsExitAndClosesTheDrawer() {
+        show()
+        openDrawer()
+        compose.onNodeWithText("Exit").performClick()
+        idle(SETTLE_MILLIS)
+        assertEquals(listOf("exit app"), calls)
+    }
+
+    @Test
+    @Covers(36)
+    fun backClosesAnOpenDrawerAndOtherwiseTheScreen() {
+        list(folderT, "clip a.mp4" to GIB)
+        show(folderT)
+        openDrawer()
+        back()
+        drawerClosed()
+        assertEquals(emptyList<String>(), calls)
+        back()
+        assertEquals(listOf("back"), calls)
+    }
+
+    @Test
+    @Covers(50)
+    fun theSortPopupTicksTheFoldersOrderAndAPickResortsThatFolderKeepingItsOtherOptions() {
+        list(folderT, "clip a.mp4" to 3 * GIB, "clip b.mp4" to GIB, "clip c.mp4" to 2 * GIB)
+        list(folderU, "clip d.mp4" to GIB)
+        lists.setOptions(folderT, SelectedFolderOptions(showPortraitVideosFirst = false), resort = false)
+        show(folderT, folderU)
+        val byName = listOf("clip a.mp4", "clip b.mp4", "clip c.mp4").map { url(folderT, it) }
+        assertEquals(byName, model.fileList(folderT))
+
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertIsDisplayed()
+        sortItem("Sort by Name").assertIsSelected()
+        listOf("Sort by Date", "Sort by Size", "Sort by Duration").forEach { sortItem(it).assertIsNotSelected() }
+        sortItem("Sort by Size").performClick()
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertDoesNotExist()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        assertEquals(listOf("clip b.mp4", "clip c.mp4", "clip a.mp4").map { url(folderT, it) }, model.fileList(folderT))
+        assertEquals(SelectedFolderOptions(sortBy = SortBy.SIZE.prefValue, showPortraitVideosFirst = false), settings.options(folderT))
+        assertEquals(SortBy.NAME, settings.options(folderU).sort)
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Sort by Size").assertIsSelected()
+        sortItem("Sort by Name").assertIsNotSelected()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @Covers(50)
+    fun withNoFolderAPickChangesNothing() {
+        show()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Sort by Name").assertIsSelected()
+        sortItem("Sort by Duration").performClick()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertDoesNotExist()
+        assertEquals(SortBy.NAME, settings.options("").sort)
+        assertFalse(model.refreshing)
+        assertEquals(0, reports)
+    }
+
+    private companion object {
+        const val NOW = 1_700_000_000_000L
+        const val BOOT_TIME = 10_000_000L
+        const val GIB = 1024L * 1024L * 1024L
+
+        // past the drawer's open and close animations
+        const val SETTLE_MILLIS = 1_000L
+
+        // well past GestureDetector's double-tap timeout, which confirms a single tap
+        const val TAP_CONFIRM_MILLIS = 1_000L
+    }
+}

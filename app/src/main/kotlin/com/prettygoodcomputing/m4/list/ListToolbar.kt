@@ -5,6 +5,17 @@ import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.prettygoodcomputing.m4.core.library.SortBy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -44,6 +55,8 @@ const val LIST_TITLE_TAG = "list-title"
 const val LIST_SUBTITLE_TAG = "list-subtitle"
 const val TOOLBAR_TAP_TAG = "toolbar-tap"
 const val REFRESH_BUTTON_TAG = "refresh-button"
+const val SORT_BUTTON_TAG = "sort-button"
+const val MENU_BUTTON_TAG = "menu-button"
 
 // ThemeOverlay.AppCompat.Dark's textColorSecondary, K4's toolbar subtitle
 private val SUBTITLE_COLOR = Color(0xB3FFFFFF)
@@ -74,13 +87,22 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
 }
 
 /**
- * K4's AppCompat toolbar in landscape (app_bar_main.xml, menu_main.xml): 48 dp high, the title (14 dp, medium) over the
- * subtitle (12 dp), 16 dp in, and Refresh as a 48 dp action at the end. A single tap anywhere but the action closes M4
- * (MainActivity.ActionBarGestureListener); its long press (row 27) and swipe (row 28) are later rows. Sort is step 18's,
- * Flag All Finished and Delete All Finished are Phase 3's.
+ * K4's AppCompat toolbar in landscape (app_bar_main.xml, menu_main.xml): 48 dp high, the drawer's icon in a 56 dp
+ * navigation button at the start, the title (14 dp, medium) over the subtitle (12 dp) at 72 dp
+ * (contentInsetStartWithNavigation), then Sort and Refresh as 48 dp actions at the end, in K4's menu order. A single
+ * tap anywhere but the icon and the actions closes M4 (MainActivity.ActionBarGestureListener); its long press (row 27)
+ * and swipe (row 28) are later rows, and so are Flag All Finished and Delete All Finished (Phase 3).
  */
 @Composable
-internal fun ListToolbar(title: String, subtitle: String, onRefresh: () -> Unit, onExit: () -> Unit) {
+internal fun ListToolbar(
+    title: String,
+    subtitle: String,
+    sortBy: () -> SortBy,
+    onSort: (SortBy) -> Unit,
+    onMenu: () -> Unit,
+    onRefresh: () -> Unit,
+    onExit: () -> Unit,
+) {
     val density = LocalDensity.current
     Row(
         Modifier
@@ -89,6 +111,21 @@ internal fun ListToolbar(title: String, subtitle: String, onRefresh: () -> Unit,
             .background(TOOLBAR_BACKGROUND),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            Modifier
+                .width(56.dp)
+                .fillMaxHeight()
+                .clickable(
+                    interactionSource = null,
+                    indication = ripple(bounded = false),
+                    role = Role.Button,
+                    onClick = onMenu,
+                )
+                .testTag(MENU_BUTTON_TAG),
+            contentAlignment = Alignment.Center,
+        ) {
+            DrawerIcon(stringResource(R.string.navigation_drawer_open))
+        }
         Box(
             Modifier
                 .weight(1f)
@@ -124,23 +161,57 @@ internal fun ListToolbar(title: String, subtitle: String, onRefresh: () -> Unit,
                 )
             }
         }
-        Box(
-            Modifier
-                .size(48.dp)
-                .clickable(
-                    interactionSource = null,
-                    indication = ripple(bounded = false),
-                    role = Role.Button,
-                    onClick = onRefresh,
-                )
-                .testTag(REFRESH_BUTTON_TAG),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painterResource(android.R.drawable.stat_notify_sync),
-                contentDescription = stringResource(R.string.action_refresh),
-                modifier = Modifier.size(24.dp),
+        var sorting by remember { mutableStateOf(false) }
+        Box {
+            ToolbarAction(painterResource(R.drawable.ic_menu_sort), stringResource(R.string.action_sort), SORT_BUTTON_TAG) {
+                sorting = true
+            }
+            if (sorting) {
+                SortPopup(sortBy(), onSort, onDismiss = { sorting = false })
+            }
+        }
+        ToolbarAction(painterResource(android.R.drawable.stat_notify_sync), stringResource(R.string.action_refresh), REFRESH_BUTTON_TAG, onRefresh)
+    }
+}
+
+// a 48 dp action button with its 24 dp icon and a borderless ripple
+@Composable
+private fun ToolbarAction(icon: Painter, description: String, tag: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(
+                interactionSource = null,
+                indication = ripple(bounded = false),
+                role = Role.Button,
+                onClick = onClick,
             )
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(icon, contentDescription = description, modifier = Modifier.size(24.dp))
+    }
+}
+
+// ActionBarDrawerToggle's DrawerArrowDrawable with the drawer closed, in the dark action bar's colorControlNormal:
+// three 18 dp bars 2 dp thick and 3 dp apart in a 24 dp square, the middle one on the square's centre line as its
+// draw() rounds it
+@Composable
+private fun DrawerIcon(description: String) {
+    Canvas(
+        Modifier
+            .size(24.dp)
+            .semantics { contentDescription = description },
+    ) {
+        val thickness = 2.dp.toPx()
+        val gap = 3.dp.toPx()
+        val length = 18.dp.toPx()
+        val remainingSpace = (size.height - thickness * 3 - gap * 2).toInt()
+        val middle = (remainingSpace / 4) * 2 + thickness * 1.5f + gap
+        val left = size.width / 2 - length / 2
+        for (bar in -1..1) {
+            val y = middle + bar * (gap + thickness)
+            drawLine(TEXT_COLOR, Offset(left, y), Offset(left + length, y), thickness, StrokeCap.Butt)
         }
     }
 }

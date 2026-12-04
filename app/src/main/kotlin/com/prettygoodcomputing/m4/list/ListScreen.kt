@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.list
 
 import android.media.AudioManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -33,17 +34,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -84,6 +88,7 @@ import com.prettygoodcomputing.m4.player.PlayerVolume
 import com.prettygoodcomputing.m4.player.StreamVolume
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 const val FOLDER_PAGE_TAG = "folder-page"
 const val REFRESH_INDICATOR_TAG = "refresh-indicator"
@@ -117,10 +122,12 @@ private val PLAY_BUTTON_PRESSED_ELEVATION = 12.dp
 private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
 
 /**
- * K4's list screen (MainActivity's app_bar_main and content_main): the toolbar with the folder's name and totals, a
- * page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment), under a
- * pull-to-refresh that is off while the pages move, and the play button while the folder has files. The volume keys
- * reach it through its focus, as MainActivity.onKeyDown's list branch.
+ * K4's list screen (MainActivity's activity_main, app_bar_main and content_main): the toolbar with the folder's name
+ * and totals, a page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment),
+ * under a pull-to-refresh that is off while the pages move, the play button while the folder has files, and the
+ * navigation drawer over them all. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch.
+ * Back closes the drawer, or else calls onBack (MainActivity's onBackPressedCallback). onExit is the list's own exits,
+ * which keep deleted records; onExitApp is the drawer's Exit.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,37 +136,62 @@ fun ListScreen(
     folderName: (String) -> String,
     totals: FolderTotals,
     onExit: () -> Unit,
+    onExitApp: () -> Unit = {},
+    onBack: () -> Unit = {},
+    onFolders: () -> Unit = {},
+    onSettings: () -> Unit = {},
     volume: PlayerVolume = LocalContext.current.let { context ->
         remember(context) { StreamVolume(context.applicationContext, AudioManager.FLAG_SHOW_UI) }
     },
 ) {
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    BackHandler {
+        when (drawer.targetValue) {
+            DrawerValue.Open -> scope.launch { drawer.close() }
+            DrawerValue.Closed -> onBack()
+        }
+    }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(focus) { focus.requestFocus() }
+    // the drawer takes the focus as it opens; the list takes it back once it closes
+    LaunchedEffect(drawer.isOpen) {
+        if (!drawer.isOpen) focus.requestFocus()
+    }
     Box(
         Modifier
             .fillMaxSize()
             .background(APP_BACKGROUND)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
             .focusRequester(focus)
             .onPreviewKeyEvent { listKey(it, model, volume) }
             .focusable(),
     ) {
-        val folder = model.currentFolder
-        Column(Modifier.fillMaxSize()) {
-            ListToolbar(
-                title = if (folder.isEmpty()) stringResource(R.string.app_name) else folderName(folder),
-                subtitle = subtitle(model, totals, folder),
-                onRefresh = model::refresh,
-                onExit = onExit,
-            )
-            FolderPages(model)
-        }
-        if (model.fileList(folder).isNotEmpty()) {
-            PlayButton(
-                onClick = { model.playSelected() },
-                onLongClick = onExit,
-                modifier = Modifier.align(Alignment.BottomEnd),
-            )
+        ListDrawer(drawer, onFolders, onSettings, onExitApp) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+                val folder = model.currentFolder
+                Column(Modifier.fillMaxSize()) {
+                    ListToolbar(
+                        title = if (folder.isEmpty()) stringResource(R.string.app_name) else folderName(folder),
+                        subtitle = subtitle(model, totals, folder),
+                        sortBy = model::sortBy,
+                        onSort = model::sortBy,
+                        onMenu = { scope.launch { drawer.open() } },
+                        onRefresh = model::refresh,
+                        onExit = onExit,
+                    )
+                    FolderPages(model)
+                }
+                if (model.fileList(folder).isNotEmpty()) {
+                    PlayButton(
+                        onClick = { model.playSelected() },
+                        onLongClick = onExit,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
         }
     }
 }
