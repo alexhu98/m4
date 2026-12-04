@@ -30,6 +30,9 @@ interface PlayerHolder {
     val url: String
     val fileList: List<String>
 
+    // PlayerController.getDuration: the player's duration, else the playing file's saved one
+    val playingDuration: Long
+
     // plays url from its start point, with files rotated so url is first
     fun open(url: String, files: List<String>)
 
@@ -224,7 +227,7 @@ class PlayerEngine(
         if (released) return
         resumePlayer()
         resumeInternal()
-        seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration()))
+        seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration))
     }
 
     override fun seek(action: SeekAction) {
@@ -285,18 +288,18 @@ class PlayerEngine(
     // PlayerController.calculateStartPosition: where url starts, its finished and error marks cleared on the record
     private fun applyStartPoint(url: String): Long {
         var start = 0L
-        val playingDuration = playingDuration()
+        val duration = playingDuration
         files.update(url) { item ->
-            PlaybackRules.startPoint(item, playingDuration).also { start = it.position }.item
+            PlaybackRules.startPoint(item, duration).also { start = it.position }.item
         }
         return start
     }
 
-    // PlayerController.getDuration: the player's duration, else the playing file's saved one
-    private fun playingDuration(): Long = when (val duration = player.duration) {
-        C.TIME_UNSET -> if (url.isNotEmpty()) files[url].duration else 0L
-        else -> duration
-    }
+    override val playingDuration: Long
+        get() = when (val duration = player.duration) {
+            C.TIME_UNSET -> if (url.isNotEmpty()) files[url].duration else 0L
+            else -> duration
+        }
 
     // PlayerController.updatePosition, every second; K4 counts a player as playing while playWhenReady is set,
     // buffering included
@@ -316,7 +319,7 @@ class PlayerEngine(
             if (PlaybackRules.isEnding(item.position, item.duration)) {
                 files.update(url) { it.copy(finished = true) }
                 files.save()
-                if (!PlaybackRules.isReallyShort(playingDuration()) || !isNextVideoReady()) {
+                if (!PlaybackRules.isReallyShort(playingDuration) || !isNextVideoReady()) {
                     playNext()
                 }
             }
@@ -355,8 +358,8 @@ class PlayerEngine(
 
     // PlayerController.recoverPlayerError; the network error failover for streaming files waits for row 109
     private fun recoverPlayerError(error: PlaybackException) {
-        val playingDuration = playingDuration()
-        files.update(url) { PlaybackRules.afterError(it, playingDuration) }
+        val duration = playingDuration
+        files.update(url) { PlaybackRules.afterError(it, duration) }
         files.save()
         log.w(TAG, "onPlayerError()", error)
         if (error.errorCode != PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) {

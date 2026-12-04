@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">M4</string>
+    <string name="channel_playing">Playing</string>
+    <string name="media_next">Next</string>
+    <string name="media_seek_backward">Seek backward</string>
+    <string name="media_seek_forward">Seek forward</string>
+    <string name="media_stop">Stop</string>
 </resources>

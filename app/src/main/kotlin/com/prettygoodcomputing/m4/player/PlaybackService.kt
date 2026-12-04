@@ -12,6 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.MediaSession.ConnectionResult
@@ -37,6 +38,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: SessionPlayer
     private var session: MediaSession? = null
     private val handler = Handler(Looper.getMainLooper())
+    private var tapUrl = ""
 
     override fun onCreate() {
         super.onCreate()
@@ -50,9 +52,28 @@ class PlaybackService : MediaSessionService() {
             PlaylistEndCloser(ClockTimers()) { log.v(TAG, "playlist ended") },
         )
         player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown)
+        setMediaNotificationProvider(PlayingNotification(this) { engine.playingDuration })
         session = MediaSession.Builder(this, player)
-            .setCallback(PlaybackSessionCallback(engine, M4Application.bluetoothPlayGuard, log))
+            .setCallback(
+                PlaybackSessionCallback(
+                    engine,
+                    M4Application.bluetoothPlayGuard,
+                    log,
+                    PlayingNotification.platformButtons(this),
+                ),
+            )
+            .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
             .build()
+        engine.player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) = updateTapIntent()
+        })
+    }
+
+    // PlayerService.buildNotification sets the content intent to the playing file each time
+    private fun updateTapIntent() {
+        if (engine.url == tapUrl) return
+        tapUrl = engine.url
+        session?.setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
     }
 
     override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? = session
@@ -97,14 +118,28 @@ class PlaybackSessionCallback(
     private val engine: PlayerHolder,
     private val bluetoothGuard: BluetoothPlayGuard,
     private val log: M4Log,
+    private val notificationButtons: List<CommandButton>,
 ) : MediaSession.Callback {
+    // The media notification controller's commands and buttons are the platform session's, which Android 13 and later
+    // draw the controls from. Without seeking within the file, its seek bar can't be dragged, as K4's session has no
+    // seek-to action
     override fun onConnect(session: MediaSession, controller: ControllerInfo): ConnectionResult {
-        if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
-        return ConnectionResult.AcceptedResultBuilder(session)
-            .setAvailableSessionCommands(
-                ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PlaybackCommands.OPEN).build(),
-            )
-            .build()
+        val sessionCommands = ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+            .add(PlaybackCommands.NEXT_FILE)
+            .add(PlaybackCommands.STOP)
+        val result = ConnectionResult.AcceptedResultBuilder(session)
+        if (session.isMediaNotificationController(controller)) {
+            result
+                .setAvailablePlayerCommands(
+                    ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                        .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                        .build(),
+                )
+                .setMediaButtonPreferences(notificationButtons)
+        } else if (controller.uid == Process.myUid()) {
+            sessionCommands.add(PlaybackCommands.OPEN)
+        }
+        return result.setAvailableSessionCommands(sessionCommands.build()).build()
     }
 
     override fun onCustomCommand(
@@ -113,9 +148,17 @@ class PlaybackSessionCallback(
         customCommand: SessionCommand,
         args: Bundle,
     ): ListenableFuture<SessionResult> {
-        if (customCommand.customAction != PlaybackCommands.ACTION_OPEN) {
-            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        when (customCommand.customAction) {
+            // PlayerService.onFastForward and onStop
+            PlaybackCommands.ACTION_NEXT_FILE -> engine.playNext()
+            PlaybackCommands.ACTION_STOP -> session.player.stop()
+            PlaybackCommands.ACTION_OPEN -> return open(args)
+            else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    private fun open(args: Bundle): ListenableFuture<SessionResult> {
         val url = args.getString(PlaybackCommands.KEY_URL)
             ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
         engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
@@ -168,13 +211,20 @@ class PlaybackSessionCallback(
     }
 }
 
-/** The session commands only M4 sends: open a playlist at a file. */
+/**
+ * The session's own commands: M4 alone opens a playlist at a file; Next file and Stop are the notification's buttons
+ * on Android 13 and later.
+ */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"
+    const val ACTION_NEXT_FILE = "com.prettygoodcomputing.m4.player.NEXT_FILE"
+    const val ACTION_STOP = "com.prettygoodcomputing.m4.player.STOP"
     const val KEY_URL = "url"
     const val KEY_FILES = "files"
 
     val OPEN = SessionCommand(ACTION_OPEN, Bundle.EMPTY)
+    val NEXT_FILE = SessionCommand(ACTION_NEXT_FILE, Bundle.EMPTY)
+    val STOP = SessionCommand(ACTION_STOP, Bundle.EMPTY)
 
     fun openArgs(url: String, files: List<String>): Bundle = Bundle().apply {
         putString(KEY_URL, url)

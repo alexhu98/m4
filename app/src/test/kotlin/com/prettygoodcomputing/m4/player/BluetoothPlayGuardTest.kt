@@ -78,7 +78,7 @@ class BluetoothPlayGuardTest {
     )
     private var now = 10_000_000L
     private val guard = BluetoothPlayGuard { now }
-    private val callback = PlaybackSessionCallback(engine, guard, log)
+    private val callback = PlaybackSessionCallback(engine, guard, log, PlayingNotification.platformButtons(context))
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))
         .setId("BluetoothPlayGuardTest")
         .setCallback(callback)

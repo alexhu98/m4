@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.media.session.MediaController
 import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -15,11 +16,16 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.testing.Covers
 import java.io.File
+import kotlin.math.abs
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -125,6 +131,82 @@ class PlaybackServiceTest {
             onMain { controller.stop() }
             waitFor("the connection to drop") { activity.playback.controller == null }
             waitFor("the service to shut") { !serviceRunning() }
+        }
+    }
+
+    private fun playingNotification(): Notification? =
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .firstOrNull { it.id == PlayingNotification.NOTIFICATION_ID }?.notification
+
+    // the clock Media3 shows while playing counts from the time the position was 0
+    private fun clockMatches(controller: androidx.media3.session.MediaController): Boolean {
+        val notification = playingNotification() ?: return false
+        val startedAt = System.currentTimeMillis() - controller.currentPosition
+        return notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && abs(notification.`when` - startedAt) < 3_000L
+    }
+
+    @Test
+    @Covers(246, 248, 249)
+    fun theNotificationShowsK4sButtonsAndTheClockAndASwipeStops() {
+        val long = clip("silence-1min.mp4", "long.mp4")
+        val short = clip("short-5s.mp4", "short.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            onMain { activity.playback.open(long, listOf(long, short)) }
+            waitFor("the controller to connect") { activity.playback.controller != null }
+            val controller = onMain { activity.playback.controller!! }
+            waitFor("playing", { "state ${controller.playbackState}, error ${controller.playerError}" }) { controller.isPlaying }
+            waitFor("the notification's elapsed clock") { clockMatches(controller) }
+
+            val notification = onMain { playingNotification()!! }
+            assertEquals(
+                listOf("Next", "Seek backward", "Seek forward", "Stop"),
+                notification.actions.map { it.title.toString() },
+            )
+            assertEquals(
+                "a minute is a short file, so the 10 icons",
+                listOf(R.drawable.ic_media_next, R.drawable.ic_media_seek_backward_10, R.drawable.ic_media_seek_forward_10, R.drawable.ic_media_stop),
+                notification.actions.map { it.getIcon().resId },
+            )
+            assertArrayEquals(intArrayOf(1, 3), notification.extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS))
+            assertEquals("long", notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            assertNull(notification.extras.getCharSequence(Notification.EXTRA_TEXT))
+            assertEquals(R.drawable.ic_notification_icon, notification.smallIcon.resId)
+            assertEquals(0xFF111111.toInt(), notification.color)
+            assertTrue("local only", notification.flags and Notification.FLAG_LOCAL_ONLY != 0)
+            assertNotNull("a tap opens M4", notification.contentIntent)
+            val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(notification.channelId)
+            assertEquals(PlayingNotification.CHANNEL_ID, channel.id)
+            assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
+
+            val before = onMain { controller.currentPosition }
+            notification.actions[2].actionIntent.send()
+            waitFor("Seek forward", { "at ${controller.currentPosition}, from $before" }) { controller.currentPosition >= before + 5_000L }
+            waitFor("the clock to follow the seek") { clockMatches(controller) }
+
+            if (Build.VERSION.SDK_INT >= 33) {
+                waitFor("the media notification") { platformToken() != null }
+                val platform = onMain { MediaController(context, platformToken()!!) }
+                val state = onMain { platform.playbackState!! }
+                assertEquals("no seek-to, so the seek bar can't be dragged", 0L, state.actions and PlaybackState.ACTION_SEEK_TO)
+                assertTrue(state.actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS != 0L)
+                assertTrue(state.actions and PlaybackState.ACTION_SKIP_TO_NEXT != 0L)
+                assertEquals(
+                    listOf(PlaybackCommands.ACTION_NEXT_FILE to "Next", PlaybackCommands.ACTION_STOP to "Stop"),
+                    state.customActions.map { it.action to it.name.toString() },
+                )
+                assertEquals(listOf(R.drawable.ic_media_next, R.drawable.ic_media_stop), state.customActions.map { it.icon })
+                onMain { platform.transportControls.sendCustomAction(PlaybackCommands.ACTION_NEXT_FILE, null) }
+            } else {
+                notification.actions[0].actionIntent.send()
+            }
+            waitFor("Next to play the next file") { controller.currentMediaItem?.mediaId == short }
+
+            onMain { playingNotification()!!.deleteIntent }.send()
+            waitFor("the connection to drop") { activity.playback.controller == null }
+            waitFor("the service to shut") { !serviceRunning() }
+            waitFor("the notification to go") { playingNotification() == null }
         }
     }
 
