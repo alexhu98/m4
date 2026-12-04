@@ -48,7 +48,14 @@ class CoverageReportTest {
     }
 
     @Test
-    fun skipsTagsInComments() {
+    fun readsAQualifiedTag() {
+        val (tags, unreadable) = CoverageReport.scan("A.kt", "@com.prettygoodcomputing.m4.testing.Covers(1)")
+        assertEquals(listOf(CoversTag("A.kt", 1, listOf(1))), tags)
+        assertEquals(emptyList<String>(), unreadable)
+    }
+
+    @Test
+    fun skipsTagsInCommentsAndStrings() {
         val text = """
             // @Covers(5)
             fun a() {} // was @Covers(6)
@@ -56,15 +63,32 @@ class CoverageReportTest {
              * @Covers(5)
              */
             /* @Covers(6) */
+            /*
+            @Covers(5)
+            */
+            val s = "@Covers(6)"
         """.trimIndent()
         assertEquals(emptyList<CoversTag>() to emptyList<String>(), CoverageReport.scan("A.kt", text))
+        assertEquals(
+            emptyList<CoversTag>() to emptyList<String>(),
+            CoverageReport.scan("A.kt", "val s = \"\"\"\n@Covers(5)\n\"\"\""),
+        )
+    }
+
+    @Test
+    fun readsTagsAfterCommentsAndStrings() {
+        val text = "val s = \"\"\"\n@Covers(5)\n\"\"\"\n/* flaky */ @Covers(1)\n@Covers(2) // see \"x\""
+        assertEquals(
+            listOf(CoversTag("A.kt", 4, listOf(1)), CoversTag("A.kt", 5, listOf(2))) to emptyList<String>(),
+            CoverageReport.scan("A.kt", text),
+        )
     }
 
     @Test
     fun aTagItCannotReadIsBad() {
-        val (tags, unreadable) = CoverageReport.scan("A.kt", "@Covers(ROW)\n@Covers()")
+        val (tags, unreadable) = CoverageReport.scan("A.kt", "@Covers(ROW)\n@Covers()\n@Covers\nfun a() {}")
         assertEquals(emptyList<CoversTag>(), tags)
-        assertEquals(2, unreadable.size)
+        assertEquals(3, unreadable.size)
         val coverage = CoverageReport.check(features, tags, unreadable)
         assertEquals(unreadable, coverage.badTags)
     }
@@ -101,8 +125,8 @@ class CoverageReportTest {
     fun reportCountsAndTable() {
         val text = CoverageReport.format(CoverageReport.check(features, listOf(CoversTag("A.kt", 1, listOf(2)))))
         assertTrue(text, "6 ported rows: 1 with a test, 1 checked by hand, 4 with no test. 0 bad tags." in text)
-        assertTrue(text, "| 2 | 3 | 1 | 2 |" in text)
-        assertTrue(text, "| 4 | 2 | 0 | 1 |" in text)
+        assertTrue(text, "| 2 | 3 | 1 | 0 | 2 |" in text)
+        assertTrue(text, "| 4 | 2 | 0 | 1 | 1 |" in text)
         assertTrue(text, "- Phase 2 (2): 1, 3" in text)
         assertTrue(text, "7 (Phase 4)" in text)
     }
@@ -118,6 +142,8 @@ class CoverageReportTest {
         root.resolve("app/src/androidTest/kotlin/DeviceTest.kt").writeText("@Covers(4)")
         root.resolve("app/src/testDebug/kotlin").mkdirs()
         root.resolve("app/src/testDebug/kotlin/DebugTest.kt").writeText("@Covers(2)")
+        root.resolve("app/src/testFixtures/kotlin").mkdirs()
+        root.resolve("app/src/testFixtures/kotlin/Fixture.kt").writeText("@Covers(5)")
         val featuresFile = root.resolve("features.json")
         featuresFile.writeText(
             features.joinToString(",\n", "[\n", "\n]") {
