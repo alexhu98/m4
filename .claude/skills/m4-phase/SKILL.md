@@ -51,7 +51,8 @@ Repeat for each remaining step:
 
 1. Run `python3 .claude/skills/m4-phase/usage.py`.
    - `GO`: launch the step.
-   - `STOP-5H`, `STOP-WEEKLY` or `UNKNOWN`: don't start the step. Go to section 5.
+   - `STOP-5H`: don't start the step. Start `python3 .claude/skills/m4-phase/usage.py --wait` in the background (`run_in_background`) and end your turn. It sleeps until the 5-hour window resets, checks again, and waits again on a new `STOP-5H`. Its last line is the verdict: on `GO`, launch the step; on `STOP-WEEKLY` or `UNKNOWN`, go to section 5. While it waits, start nothing else. No step runs, so no watchdog timer runs either. Asked for status, give its `WAIT` line.
+   - `STOP-WEEKLY` or `UNKNOWN`: don't start the step. Go to section 5.
 2. Note origin/main's head (`git rev-parse --short origin/main`) and the time (`date +%s`), the step's start. Launch one `general-purpose` subagent for the step, named `p<n>-step<k>`, with the brief below. It runs in the background; wait for its report. The main session never edits code itself, so its context stays small across the phase.
 3. Start the check-in timer in the background (`run_in_background`): `python3 .claude/skills/m4-phase/watchdog.py <step name>`. It watches the step's transcript and its review's, and exits STALLED when neither has been written for 15 minutes, TIMEOUT after 4 hours, and GONE when no subagent has that name.
    - Pass `--since <the step's start, epoch seconds>` every time, so TIMEOUT counts from the step's start and not from the latest restart.
@@ -107,7 +108,7 @@ Before stopping, finish all the safe work and make sure Progress and the decisio
 
 ## 5. Stopping
 
-- **Usage limit:** if `usage.py` gives anything but `GO`, finish nothing new. Report the figures it printed and which step is next. The user resumes the run, which starts at section 1.
+- **Usage limit:** the check runs only before each step, so a step already running finishes. The 5-hour limit doesn't stop the run: it waits for the window's reset and resumes on its own (section 2, step 1). The weekly limit, or an `UNKNOWN`, is a hard stop: finish nothing new. Report the figures `usage.py` printed and which step is next. The user resumes the run, which starts at section 1.
 - **Showstopper:** report the reason, what is done and the next step. Then ask every pending question in one "What I need from you".
 - **No push notifications:** the user said no on 2026-12-02.
 
