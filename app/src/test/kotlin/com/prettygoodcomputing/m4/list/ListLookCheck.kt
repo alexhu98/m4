@@ -16,6 +16,7 @@ import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.core.store.FreeSpace
 import com.prettygoodcomputing.m4.core.store.LocalFile
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -37,7 +38,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Renders the list as the S26 shows K4's (docs/reference/k4-s26-list.jpg): 1035 px high at 3.0 density and 2229 px
  * wide, the shot's width less its 110 px cutout strip on the left, which Robolectric doesn't draw; folder "t" with the
- * fifth of its rows selected, synthetic names. Only with -PlookCheck=<png path>, written beside it as <name>-list.png.
+ * fifth of its rows selected, synthetic names, and the shot's free space. Only with -PlookCheck=<png path>, written
+ * beside it as <name>-list.png.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -72,12 +74,15 @@ class ListLookCheck {
         settings.setSelectedFolders(listOf(folder))
         settings.setLastSelectedItems(mapOf(folder to FakeLocalFolders.fileUrl(folder, "Sample B Show.mp4")))
         val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
-        val lists = FileLists(files, settings, FileSorter(), local, FakeStreamingFolders(), log, FreeSpace { 0L })
+        val freeSpace = FreeSpace { S26_FREE_SPACE }
+        val lists = FileLists(files, settings, FileSorter(), local, FakeStreamingFolders(), log, freeSpace)
         val model = FolderListModel(
             settings, files, lists, { false }, CoroutineScope(Dispatchers.Main), EmptyCoroutineContext,
             { _, action -> action(); Cancelable { } },
         ) { NOW }
-        compose.setContent { ListScreen(model) { LibraryText.formatFolderName(it) { _, _ -> "" } } }
+        compose.setContent {
+            ListScreen(model, { LibraryText.formatFolderName(it) { _, _ -> "" } }, FolderTotals(files, lists, freeSpace), onExit = {})
+        }
         compose.runOnIdle { model.resume(1L) }
         compose.waitForIdle()
         val bitmap = compose.onNode(isRoot()).captureToImage().asAndroidBitmap()
@@ -91,5 +96,8 @@ class ListLookCheck {
 
         // K4's info lines in the shot step 54 px at 3.0 density: 14 sp at a font scale of about 1.1
         const val S26_FONT_SCALE = 1.1f
+
+        // the shot's subtitle: 10.7G Free
+        const val S26_FREE_SPACE = 11_489_037_517L
     }
 }

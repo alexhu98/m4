@@ -29,16 +29,17 @@ interface PlayerVolume {
     fun lower()
 }
 
-// PlayerFragment.onKeyDown and updateVolumeBar: STREAM_MUSIC, adjusted with no flags, so no system UI shows
-class StreamVolume(context: Context) : PlayerVolume {
+// PlayerFragment.onKeyDown and updateVolumeBar: STREAM_MUSIC, adjusted with no flags, so no system UI shows; the list's
+// keys (MainActivity.onKeyDown) pass FLAG_SHOW_UI
+class StreamVolume(context: Context, private val flags: Int = 0) : PlayerVolume {
     private val audio = context.getSystemService(AudioManager::class.java)
 
     override val volume: Int get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
     override val maxVolume: Int get() = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 
-    override fun raise() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0)
+    override fun raise() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, flags)
 
-    override fun lower() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0)
+    override fun lower() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, flags)
 }
 
 /**

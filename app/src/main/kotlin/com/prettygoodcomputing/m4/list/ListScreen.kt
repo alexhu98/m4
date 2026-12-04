@@ -1,9 +1,12 @@
 package com.prettygoodcomputing.m4.list
 
+import android.media.AudioManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,22 +26,34 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -58,12 +73,15 @@ import com.prettygoodcomputing.m4.core.library.FolderPager
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
+import com.prettygoodcomputing.m4.core.store.FolderTotals
+import com.prettygoodcomputing.m4.player.PlayerVolume
+import com.prettygoodcomputing.m4.player.StreamVolume
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 
-const val LIST_TITLE_TAG = "list-title"
 const val FOLDER_PAGE_TAG = "folder-page"
 const val REFRESH_INDICATOR_TAG = "refresh-indicator"
+const val PLAY_BUTTON_TAG = "play-button"
 
 val Refreshing = SemanticsPropertyKey<Boolean>("Refreshing")
 private var SemanticsPropertyReceiver.refreshing by Refreshing
@@ -79,88 +97,154 @@ private val LIST_DIVIDER = Color(0xFF181818)
 
 // a TextView's font padding above and below its lines, which sets K4's row height
 @Suppress("DEPRECATION")
-private val TEXT_VIEW_PADDING = PlatformTextStyle(includeFontPadding = true)
+internal val TEXT_VIEW_PADDING = PlatformTextStyle(includeFontPadding = true)
 
 // SwipeRefreshLayout's own spinner: a black arc on a light disc
 private val SPINNER_BACKGROUND = Color(0xFFFAFAFA)
 private val SPINNER_COLOR = Color(0xFF000000)
 
+// K4's floating_action_button_background_color
+private val PLAY_BUTTON_BACKGROUND = Color(0xFF222222)
+
 /**
- * K4's list screen content (MainActivity's content_main): the toolbar with the folder's name, and a page per folder
- * that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment), under a pull-to-refresh
- * that is off while the pages move.
+ * K4's list screen (MainActivity's app_bar_main and content_main): the toolbar with the folder's name and totals, a
+ * page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment), under a
+ * pull-to-refresh that is off while the pages move, and the play button while the folder has files. The volume keys
+ * reach it through its focus, as MainActivity.onKeyDown's list branch.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ListScreen(model: FolderListModel, folderName: (String) -> String) {
-    Column(
+fun ListScreen(
+    model: FolderListModel,
+    folderName: (String) -> String,
+    totals: FolderTotals,
+    onExit: () -> Unit,
+    volume: PlayerVolume = LocalContext.current.let { context ->
+        remember(context) { StreamVolume(context.applicationContext, AudioManager.FLAG_SHOW_UI) }
+    },
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(focus) { focus.requestFocus() }
+    Box(
         Modifier
             .fillMaxSize()
             .background(APP_BACKGROUND)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .focusRequester(focus)
+            .onPreviewKeyEvent { listKey(it, model, volume) }
+            .focusable(),
     ) {
-        ListToolbar(folderName(model.currentFolder))
-        val folders = model.folders
-        if (folders.isEmpty()) {
-            return@Column
+        val folder = model.currentFolder
+        Column(Modifier.fillMaxSize()) {
+            ListToolbar(
+                title = if (folder.isEmpty()) stringResource(R.string.app_name) else folderName(folder),
+                subtitle = subtitle(model, totals, folder),
+                onRefresh = model::refresh,
+                onExit = onExit,
+            )
+            FolderPages(model)
         }
-        key(folders.size) {
-            val count = folders.size
-            val pagerState = rememberPagerState(
-                initialPage = FolderPager.getPageInSameLap(FolderPager.getStartPage(count), model.folderIndex, count),
-            ) { FolderPager.getPageCount(count) }
-            LaunchedEffect(pagerState) {
-                snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
-                    model.selectFolder(FolderPager.toFolderIndex(page, count))
-                }
-            }
-            val pullState = rememberPullToRefreshState()
-            val isRefreshing = model.refreshing
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pullToRefresh(
-                        isRefreshing = isRefreshing,
-                        state = pullState,
-                        enabled = !pagerState.isScrollInProgress,
-                        onRefresh = model::pullRefresh,
-                    ),
-            ) {
-                HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                    FolderPage(model, folders[FolderPager.toFolderIndex(page, count)])
-                }
-                PullToRefreshDefaults.Indicator(
-                    state = pullState,
-                    isRefreshing = isRefreshing,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .testTag(REFRESH_INDICATOR_TAG)
-                        .semantics { refreshing = isRefreshing },
-                    containerColor = SPINNER_BACKGROUND,
-                    color = SPINNER_COLOR,
-                )
-            }
+        if (model.fileList(folder).isNotEmpty()) {
+            PlayButton(
+                onClick = { model.playSelected() },
+                onLongClick = onExit,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
         }
     }
 }
 
-// the AppCompat toolbar's title in landscape: 48 dp high, 14 dp medium text 16 dp in
+// read with the records' changes and the folder's list, so each load, scan and page change redraws it, as K4 calls
+// updateActionBar on each
 @Composable
-private fun ListToolbar(title: String) {
+private fun subtitle(model: FolderListModel, totals: FolderTotals, folder: String): String {
+    model.recordChanges
+    model.fileList(folder)
+    return listSubtitle(totals, folder, stringResource(R.string.list_subtitle))
+}
+
+// MainActivity.onKeyDown in the list: volume up plays the selected file, or raises the volume with Android's panel when
+// there is none; volume down lowers it with the panel (row 287's second press at 0 is Phase 5). Each press and repeat
+// acts; the release is taken too.
+private fun listKey(event: KeyEvent, model: FolderListModel, volume: PlayerVolume): Boolean {
+    val up = when (event.key) {
+        Key.VolumeUp -> true
+        Key.VolumeDown -> false
+        else -> return false
+    }
+    if (event.type == KeyEventType.KeyDown) {
+        when {
+            !up -> volume.lower()
+            !model.playSelected() -> volume.raise()
+        }
+    }
+    return true
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderPages(model: FolderListModel) {
+    val folders = model.folders
+    if (folders.isEmpty()) {
+        return
+    }
+    key(folders.size) {
+        val count = folders.size
+        val pagerState = rememberPagerState(
+            initialPage = FolderPager.getPageInSameLap(FolderPager.getStartPage(count), model.folderIndex, count),
+        ) { FolderPager.getPageCount(count) }
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
+                model.selectFolder(FolderPager.toFolderIndex(page, count))
+            }
+        }
+        val pullState = rememberPullToRefreshState()
+        val isRefreshing = model.refreshing
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pullToRefresh(
+                    isRefreshing = isRefreshing,
+                    state = pullState,
+                    enabled = !pagerState.isScrollInProgress,
+                    onRefresh = model::pullRefresh,
+                ),
+        ) {
+            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                FolderPage(model, folders[FolderPager.toFolderIndex(page, count)])
+            }
+            PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .testTag(REFRESH_INDICATOR_TAG)
+                    .semantics { refreshing = isRefreshing },
+                containerColor = SPINNER_BACKGROUND,
+                color = SPINNER_COLOR,
+            )
+        }
+    }
+}
+
+// K4's fab_play (app_bar_main.xml): a 96 dp round button with a 48 dp play icon at the bottom right, 172 dp from the
+// right and 32 dp from the bottom, at Material's 6 dp elevation; a long press exits
+@Composable
+private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
     Box(
-        Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .background(TOOLBAR_BACKGROUND)
-            .padding(start = 16.dp, end = 16.dp),
-        contentAlignment = Alignment.CenterStart,
+        modifier
+            .padding(end = 172.dp, bottom = 32.dp)
+            .size(96.dp)
+            .shadow(6.dp, CircleShape)
+            .background(PLAY_BUTTON_BACKGROUND, CircleShape)
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
+            .testTag(PLAY_BUTTON_TAG),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            title,
-            modifier = Modifier.testTag(LIST_TITLE_TAG),
-            style = TextStyle(color = TEXT_COLOR, fontSize = 14.sp, fontWeight = FontWeight.Medium),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Image(
+            painterResource(R.drawable.fab_play),
+            contentDescription = stringResource(R.string.media_play),
+            modifier = Modifier.size(48.dp),
         )
     }
 }

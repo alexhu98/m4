@@ -105,17 +105,29 @@ class FolderListModel(
     fun resume(now: Long) {
         when (ListRules.onResume(folders.size, lastPauseTime, now)) {
             ResumeAction.NONE -> Unit
-            ResumeAction.REFRESH -> {
-                notifyDataSetChanged()
-                refreshing = true
-                load(currentFolder, force = true)
-            }
+            ResumeAction.REFRESH -> refresh()
             ResumeAction.SHOW_SAVED_LIST -> refreshCurrentFolder()
         }
     }
 
     fun pause(now: Long) {
         lastPauseTime = now
+    }
+
+    // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept
+    fun refresh() {
+        notifyDataSetChanged()
+        refreshing = true
+        load(currentFolder, force = true)
+    }
+
+    // MainActivity.playLastItem, the play button and volume up: the selected file, or the first if it isn't listed,
+    // with the page's list as the playlist; false when the list is empty
+    fun playSelected(): Boolean {
+        val list = fileList(currentFolder)
+        val item = ListRules.itemToPlay(list.map(files::get), selectedItem()) ?: return false
+        onPlay(item.url, list)
+        return true
     }
 
     // MainActivity.onRefresh, the pull down: the selection cleared and the folder rescanned

@@ -30,6 +30,7 @@ import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.core.store.FreeSpace
 import com.prettygoodcomputing.m4.core.store.LocalFile
 import com.prettygoodcomputing.m4.core.store.VolumeNames
@@ -97,7 +98,7 @@ class ListScreenTest {
         model = FolderListModel(settings, files, lists, { scan(it) }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
         model.onPlay = { url, files -> played += url to files }
         compose.setContent {
-            ListScreen(model) { LibraryText.formatFolderName(it, volumeNames::name) }
+            ListScreen(model, { LibraryText.formatFolderName(it, volumeNames::name) }, FolderTotals(files, lists, FreeSpace { 0L }), onExit = {})
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
         idle(0)

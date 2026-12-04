@@ -38,7 +38,7 @@ class MainActivity : ComponentActivity() {
             Dispatchers.IO,
             ClockTimers(),
             System::currentTimeMillis,
-        ).also { it.onPlay = ::play }
+        ).also { list -> list.onPlay = ::playFromList }
     }
 
     // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             M4Theme {
                 when (val state = player) {
-                    null -> ListScreen(list, ::folderName)
+                    null -> ListScreen(list, ::folderName, M4Application.folderTotals, onExit = ::exitFromList)
                     else -> PlayerScreen(playback, onFinish = ::closePlayer, state = state)
                 }
             }
@@ -74,6 +74,14 @@ class MainActivity : ComponentActivity() {
         player = PlayerScreenState().apply { showOverlay() }
         playback.open(url, files)
     }
+
+    // a play from the list acts only while it shows, so a volume key's repeat before the player covers it does nothing
+    private fun playFromList(url: String, files: List<String>) {
+        if (player == null) play(url, files)
+    }
+
+    // the list's play button long press and toolbar tap: MainActivity.exitApp(), so deleted records are kept
+    private fun exitFromList() = exitApp(removeDeleted = false)
 
     override fun onResume() {
         super.onResume()
@@ -115,16 +123,16 @@ class MainActivity : ComponentActivity() {
         if (player == null) return
         player = null
         if (exitApp) {
-            exitApp()
+            exitApp(removeDeleted = true)
             return
         }
         M4Application.fileItems.save()
         list.playerClosed(M4Application.folderSettings.lastPlayItem())
     }
 
-    // MainActivity.exitApp(true); an activity already finishing (a notification tap clears the task) leaves the task
-    private fun exitApp() {
-        M4Application.fileItems.save(removeDeleted = true)
+    // MainActivity.exitApp; an activity already finishing (a notification tap clears the task) leaves the task
+    private fun exitApp(removeDeleted: Boolean) {
+        M4Application.fileItems.save(removeDeleted)
         if (!isFinishing) finishAndRemoveTask()
     }
 
