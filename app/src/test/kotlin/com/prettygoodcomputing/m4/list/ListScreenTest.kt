@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
@@ -233,6 +234,33 @@ class ListScreenTest {
         compose.runOnIdle { model.playerClosed(onScreen) }
         idle(0)
         assertEquals("a row on screen doesn't scroll", before, placeInPage(onScreen))
+
+        val nearTheEnd = url(folderT, "clip 48.mp4")
+        compose.runOnIdle { model.playerClosed(nearTheEnd) }
+        idle(0)
+        compose.onNodeWithTag(nearTheEnd).assertIsDisplayed()
+    }
+
+    @Test
+    @Covers(18)
+    fun aFolderScrolledAwayFromItsSelectionStaysWhereItWasWhenSwipedBackTo() {
+        val names = (10..49).map { "clip $it.mp4" }
+        list(folderT, *names.toTypedArray())
+        list(folderU, "clip c.mp4")
+        show(folderT, folderU)
+        val selected = url(folderT, "clip 40.mp4")
+        compose.runOnIdle { model.playerClosed(selected) }
+        idle(0)
+        compose.onNodeWithTag(selected).assertIsDisplayed()
+
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).performScrollToIndex(0)
+        idle(0)
+        swipePages(left = true)
+        title().assertTextEquals("u")
+        swipePages(left = false)
+        title().assertTextEquals("t")
+        compose.onNodeWithTag(url(folderT, "clip 10.mp4")).assertIsDisplayed()
+        compose.onNodeWithTag(selected).assertDoesNotExist()
     }
 
     @Test
@@ -325,6 +353,25 @@ class ListScreenTest {
         assertEquals(listOf(tapped to all), played)
         assertEquals(tapped, settings.lastSelectedItems()[folderT])
         assertTrue("highlighted", count(capture(tapped), TEXT_SELECTION) > 0)
+    }
+
+    @Test
+    @Covers(23)
+    fun aTapOnTheNextFoldersPageBeforeThePagesSettleSelectsInThatFolder() {
+        list(folderT, "clip a.mp4")
+        list(folderU, "clip c.mp4")
+        show(folderT, folderU)
+        val tapped = url(folderU, "clip c.mp4")
+        compose.runOnIdle {
+            model.tap(folderU, tapped)
+            model.playerClosed(tapped)
+        }
+        idle(0)
+        assertEquals(tapped, played.single().first)
+        assertEquals(folderU, model.currentFolder)
+        assertEquals(folderU, settings.lastSelectedFolder())
+        assertEquals(tapped, settings.lastSelectedItems()[folderU])
+        assertEquals(null, settings.lastSelectedItems()[folderT])
     }
 
     private companion object {

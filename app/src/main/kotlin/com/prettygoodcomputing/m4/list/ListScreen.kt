@@ -30,7 +30,11 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,9 +171,11 @@ private fun FolderPage(model: FolderListModel, folder: String) {
     val highlight = model.highlight(folder)
     val listState = rememberLazyListState()
     val scrollRequest = model.scrollRequest(folder)
+    var scrolledFor by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(scrollRequest) {
-        if (scrollRequest > 0) {
+        if (scrollRequest > scrolledFor) {
             scrollToSelection(listState, files.indexOf(highlight), files.size)
+            scrolledFor = scrollRequest
         }
     }
     LazyColumn(
@@ -206,8 +212,7 @@ private suspend fun scrollToSelection(listState: LazyListState, index: Int, size
     listState.scrollToItem(scroll.index)
     if (scroll.atBottom) {
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scroll.index } ?: return
-        val viewport = listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
-        listState.scrollBy(-(viewport - row.size).toFloat())
+        listState.scrollBy((row.offset + row.size - listState.layoutInfo.viewportEndOffset).toFloat())
     }
 }
 

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.core.os.bundleOf
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -152,6 +153,18 @@ class GestureCommandsTest {
         // 120 px at 1500 px/s: 5 s per 60 px, times 1.5
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(120f, 1500f)))
         assertEquals(15_000L, engine.player.currentPosition)
+    }
+
+    @Test
+    @Covers(261)
+    fun aPlaylistOpenedAfterAStopShowsItsInfoAgain() {
+        val m4 = connect()
+        m4.stop()
+        settle()
+        assertEquals(MediaMetadata.EMPTY, session.player.mediaMetadata)
+
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.OPEN, PlaybackCommands.openArgs(urls[2], urls)))
+        assertEquals("c", session.player.mediaMetadata.title)
     }
 
     @Test

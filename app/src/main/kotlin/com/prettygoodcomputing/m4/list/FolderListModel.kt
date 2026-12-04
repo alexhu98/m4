@@ -16,6 +16,8 @@ import com.prettygoodcomputing.m4.core.store.FolderSettings
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -60,6 +62,7 @@ class FolderListModel(
     private val scrollRequests = mutableStateMapOf<String, Int>()
 
     private val loading = mutableSetOf<String>()
+    private val refreshes = mutableMapOf<String, Mutex>()
     private val refreshedFolders = mutableSetOf<String>()
     private var dismissRefresh: Cancelable? = null
     private var lastPauseTime = 0L
@@ -126,6 +129,7 @@ class FolderListModel(
     // the adapter's click and MainActivity.onListFragmentClick: the file highlighted, selected and played in the
     // page's list
     fun tap(folder: String, url: String) {
+        folders.indexOf(folder).takeIf { it >= 0 && it != folderIndex }?.let(::selectFolder)
         highlights[folder] = url
         setSelectedItem(url)
         onPlay(selectedItem(), fileList(folder))
@@ -165,7 +169,8 @@ class FolderListModel(
         loading += folder
         scope.launch {
             try {
-                setFileList(folder, withContext(io) { lists.refresh(folder) }, touchSelection = false)
+                val list = refreshes.getOrPut(folder) { Mutex() }.withLock { withContext(io) { lists.refresh(folder) } }
+                setFileList(folder, list, touchSelection = false)
             } finally {
                 loading -= folder
             }

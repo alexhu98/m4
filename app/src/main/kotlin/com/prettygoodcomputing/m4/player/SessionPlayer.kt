@@ -52,6 +52,10 @@ class SessionPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    fun playlistOpened() {
+        stopped = false
+    }
+
     // PlayerService.onStop: stop the player and shut the service
     override fun handleStop(): ListenableFuture<*> {
         holder.stop()

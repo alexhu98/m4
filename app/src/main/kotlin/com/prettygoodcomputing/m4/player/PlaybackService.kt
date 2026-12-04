@@ -37,6 +37,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var engine: PlayerEngine
     private lateinit var player: SessionPlayer
     private var session: MediaSession? = null
+    private var sessionsBuilt = 0
     private val handler = Handler(Looper.getMainLooper())
     private var tapUrl = ""
 
@@ -60,6 +61,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun newSession(): MediaSession = MediaSession.Builder(this, player)
+        .setId("${sessionsBuilt++}")
         .setCallback(
             PlaybackSessionCallback(
                 engine,
@@ -78,10 +80,15 @@ class PlaybackService : MediaSessionService() {
         session?.setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
     }
 
-    // a controller that binds after a Stop released the session, before the service went, gets a new one: M4's
+    // M4's own controller binding after a Stop released the session, before the service went, gets a new one: M4's
     // screen opening a playlist right after it closed the player to the list
-    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? =
-        session ?: newSession().also { session = it }
+    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? {
+        session?.let { return it }
+        if (controllerInfo.uid != Process.myUid() || controllerInfo.controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION) {
+            return null
+        }
+        return newSession().also { session = it }
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         player.stop()
@@ -175,7 +182,7 @@ class PlaybackSessionCallback(
                 engine.playNext()
             }
             PlaybackCommands.ACTION_STOP -> session.player.stop()
-            PlaybackCommands.ACTION_OPEN -> return open(args)
+            PlaybackCommands.ACTION_OPEN -> return open(session, args)
             PlaybackCommands.ACTION_PLAY_ITEM -> return playItem(args)
             // PlayerFragment's swipes on the video
             PlaybackCommands.ACTION_PREVIOUS_FILE -> {
@@ -195,9 +202,10 @@ class PlaybackSessionCallback(
         }
     }
 
-    private fun open(args: Bundle): ListenableFuture<SessionResult> {
+    private fun open(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
         val url = args.getString(PlaybackCommands.KEY_URL)
             ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        (session.player as? SessionPlayer)?.playlistOpened()
         engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
