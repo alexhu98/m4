@@ -121,6 +121,7 @@ class ListToolbarTest {
                 totals,
                 onExit = { exits++ },
                 onMediaButton = buttons::press,
+                onMediaButtonRelease = buttons::release,
                 volume = volume,
             )
         }
@@ -311,6 +312,8 @@ class ListToolbarTest {
             KeyEvent.KEYCODE_MEDIA_PREVIOUS,
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
             KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_MEDIA_RECORD,
+            KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK,
         ).forEach(::press)
         idle(DOUBLE_TAP_MILLIS * 2)
         assertEquals(emptyList<Pair<String, List<String>>>(), played)
@@ -323,6 +326,17 @@ class ListToolbarTest {
         assertEquals(listOf(all[1] to all, all[1] to all), played)
         press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        idle(DOUBLE_TAP_MILLIS * 2)
+        assertEquals(2, played.size)
+        assertTrue(dispatch(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK, 0)))
+        idle(DOUBLE_TAP_MILLIS * 2)
+        assertTrue(dispatch(KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK, 1)))
+        assertTrue(dispatch(KeyEvent(0L, 0L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK, 0)))
+        idle(DOUBLE_TAP_MILLIS * 2)
+        assertEquals(2, played.size)
+        assertTrue(dispatch(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_HEADSETHOOK)))
+        val canceledUp = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_HEADSETHOOK)
+        assertTrue(dispatch(KeyEvent.changeFlags(canceledUp, KeyEvent.FLAG_CANCELED)))
         idle(DOUBLE_TAP_MILLIS * 2)
         assertEquals(2, played.size)
         assertEquals(0, stops)

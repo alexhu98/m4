@@ -127,7 +127,8 @@ private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
  * and totals, a page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment),
  * under a pull-to-refresh that is off while the pages move, the play button while the folder has files, and the
  * navigation drawer over them all. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch,
- * and so do the media keys, which go to onMediaButton, as K4's session sends them to MainActivity's list branch.
+ * and so do the media keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to
+ * MainActivity's list branch.
  * Back closes the drawer, or else calls onBack (MainActivity's onBackPressedCallback). onExit is the list's own exits,
  * which keep deleted records; onExitApp is the drawer's Exit.
  */
@@ -143,6 +144,7 @@ fun ListScreen(
     onFolders: () -> Unit = {},
     onSettings: () -> Unit = {},
     onMediaButton: (MediaButton, repeatCount: Int) -> Unit = { _, _ -> },
+    onMediaButtonRelease: (MediaButton) -> Unit = {},
     volume: PlayerVolume = LocalContext.current.let { context ->
         remember(context) { StreamVolume(context.applicationContext, AudioManager.FLAG_SHOW_UI) }
     },
@@ -165,7 +167,7 @@ fun ListScreen(
             .fillMaxSize()
             .background(APP_BACKGROUND)
             .focusRequester(focus)
-            .onPreviewKeyEvent { listKey(it, model, volume, onMediaButton) }
+            .onPreviewKeyEvent { listKey(it, model, volume, onMediaButton, onMediaButtonRelease) }
             .focusable(),
     ) {
         ListDrawer(drawer, onFolders, onSettings, onExitApp) {
@@ -210,15 +212,19 @@ private fun subtitle(model: FolderListModel, totals: FolderTotals, folder: Strin
 
 // MainActivity.onKeyDown in the list: volume up plays the selected file, or raises the volume with Android's panel when
 // there is none; volume down lowers it with the panel (row 287's second press at 0 is Phase 5). Each press and repeat
-// acts; the release is taken too. A media key's press goes to onMediaButton, and its release is taken too.
+// acts; the release is taken too. A media key's press goes to onMediaButton and its release to onMediaButtonRelease.
 private fun listKey(
     event: KeyEvent,
     model: FolderListModel,
     volume: PlayerVolume,
     onMediaButton: (MediaButton, Int) -> Unit,
+    onMediaButtonRelease: (MediaButton) -> Unit,
 ): Boolean {
     MEDIA_KEYS[event.key]?.let { button ->
-        if (event.type == KeyEventType.KeyDown) onMediaButton(button, event.nativeKeyEvent.repeatCount)
+        when (event.type) {
+            KeyEventType.KeyDown -> onMediaButton(button, event.nativeKeyEvent.repeatCount)
+            KeyEventType.KeyUp -> if (!event.nativeKeyEvent.isCanceled) onMediaButtonRelease(button)
+        }
         return true
     }
     val up = when (event.key) {
@@ -235,7 +241,7 @@ private fun listKey(
     return true
 }
 
-// the keys Android's MediaSession.Callback.onMediaButtonEvent takes
+// the keys Android's PhoneFallbackEventHandler sends on to the media session
 private val MEDIA_KEYS = mapOf(
     Key.MediaPlay to MediaButton.PLAY,
     Key.MediaPlayPause to MediaButton.PLAY_PAUSE,
@@ -246,6 +252,8 @@ private val MEDIA_KEYS = mapOf(
     Key.MediaPrevious to MediaButton.PREVIOUS,
     Key.MediaFastForward to MediaButton.FAST_FORWARD,
     Key.MediaRewind to MediaButton.REWIND,
+    Key.MediaRecord to MediaButton.RECORD,
+    Key.MediaAudioTrack to MediaButton.AUDIO_TRACK,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)

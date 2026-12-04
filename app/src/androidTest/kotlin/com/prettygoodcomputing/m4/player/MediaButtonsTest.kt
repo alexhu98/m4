@@ -68,6 +68,7 @@ class MediaButtonsTest {
     @Test
     @Covers(251)
     fun inTheListNextDoesNothingAndStopClosesM4() {
+        device.waitFor("an earlier test's service to shut") { !device.serviceRunning() }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }

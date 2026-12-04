@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
 
     private val mediaButtons by lazy {
         val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
-        ListMediaButtons(ClockTimers(), doubleTap, onPlay = ::playFromMediaButton, onStop = ::exitFromDrawer)
+        ListMediaButtons(ClockTimers(), doubleTap, onPlay = ::playFromMediaButton, onStop = ::stopFromMediaButton)
     }
 
     // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
                         onExitApp = ::exitFromDrawer,
                         onBack = ::finish,
                         onMediaButton = mediaButtons::press,
+                        onMediaButtonRelease = mediaButtons::release,
                     )
                     else -> {
                         BackHandler(onBack = ::leavePlayer)
@@ -110,10 +111,16 @@ class MainActivity : ComponentActivity() {
         if (player == null) exitApp(removeDeleted = false)
     }
 
-    // the drawer's Exit, and Stop from a media button (PlayerFragment.exitPlayer(true) in the list):
-    // MainActivity.exitApp(true), so deleted records go; the service runs only with the player, so there is none to stop
+    // the drawer's Exit: MainActivity.exitApp(true), so deleted records go; the service runs only with the player, so
+    // there is none to stop here
     private fun exitFromDrawer() {
         if (player == null) exitApp(removeDeleted = true)
+    }
+
+    // Stop from a media button: PlayerFragment.exitPlayer(true), then MainActivity.exitApp(true), so deleted records go
+    private fun stopFromMediaButton() {
+        if (player != null) playback.stop()
+        exitApp(removeDeleted = true)
     }
 
     // Back in the player: K4's finish(), whose onStop stops the player and closes M4 with its task, done here before the
