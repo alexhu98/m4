@@ -117,7 +117,9 @@ class PlayerLifecycleTest {
         device.waitFor("the service to shut") { !device.serviceRunning() }
         assertFalse("M4 stays open", device.onMain { closedM4(activity) })
         device.waitFor("the screen allowed to time out") { !screenKeptOn(activity) }
+        SystemClock.sleep(1_500)
         assertFalse("the status bar stays hidden", device.onMain { device.statusBarShown(activity) })
+        assertFalse("the navigation bar stays hidden", device.onMain { device.navigationBarShown(activity) })
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, device.onMain { activity.requestedOrientation })
     }
 

@@ -19,7 +19,10 @@ import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.library.FileItem
 import java.io.File
 
-/** What the emulator tests share: local clips with their records, the main thread, waits, and the service's state. */
+/**
+ * What the emulator tests share: local clips with their records, the main thread, waits, the system bars, and the
+ * service's state.
+ */
 class DeviceSupport {
     val instrumentation = InstrumentationRegistry.getInstrumentation()!!
     val context = instrumentation.targetContext!!
@@ -71,14 +74,14 @@ class DeviceSupport {
             return window.attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN == 0 &&
                 window.decorView.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
         }
-        return ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
+        return ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars()) != false
     }
 
     @Suppress("DEPRECATION")
     fun navigationBarShown(activity: Activity): Boolean {
         val decor = activity.window.decorView
         if (Build.VERSION.SDK_INT < 30) return decor.windowSystemUiVisibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
-        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.navigationBars()) == true
+        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.navigationBars()) != false
     }
 
     fun serviceRunning(): Boolean {
