@@ -152,12 +152,29 @@ class FolderSourcesTest {
     }
 
     @Test
-    fun aFolderUrlThatIsNotATreeIsAnErrorAndKeepsItsRecords() = runTest {
+    fun aSizeThatCantBeReadIsZeroAndTheFolderIsStillListed() = runTest {
+        write("primary", "t/a.mp4", bytes = 300)
+        provider.unreadableSizes = true
+
+        assertEquals(listOf(LocalFile(urlT("a.mp4"), 0L, File(disk.root, "primary/t/a.mp4").lastModified())), saf.list(folderT))
+    }
+
+    @Test
+    fun aFolderUrlThatIsNotATreeIsAnErrorThatARefreshLogs() = runTest {
+        val notATree = "content://${FakeDocumentsProvider.AUTHORITY}/document/primary%3At"
         try {
-            saf.list("content://${FakeDocumentsProvider.AUTHORITY}/document/primary%3At")
+            saf.list(notATree)
             fail("expected an error")
         } catch (_: IllegalArgumentException) {
         }
+
+        assertEquals(emptyList<String>(), lists.refresh(notATree))
+        assertTrue(errors.single() is IllegalArgumentException)
+    }
+
+    @Test
+    fun aStreamingFolderNameThatCantBeDecodedRefreshesToAnEmptyList() = runTest {
+        assertEquals(emptyList<String>(), lists.refresh(streaming.folder("100% Pure")))
     }
 
     @Test
@@ -205,8 +222,9 @@ class FolderSourcesTest {
 
     @Test
     @Covers(12)
-    fun aScanSkipsFilesWithADurationAndStreamingFiles() = runTest {
+    fun aScanSkipsFilesWithADurationRemovedFilesAndStreamingFiles() = runTest {
         write("primary", "t/wide.mp4")
+        write("primary", "t/gone.mp4")
         write("primary", "t/timed.streaming", text = "media/t/timed.mp4\n100\n90\n")
         write("primary", "t/untimed.streaming", text = "media/t/untimed.mp4\n")
         video(urlT("wide.mp4"), 61_000L, 1920, 1080)
@@ -214,6 +232,7 @@ class FolderSourcesTest {
         val streamingFolder = streaming.folder("s")
         lists.refresh(folderT)
         lists.refresh(streamingFolder)
+        files.update(urlT("gone.mp4")) { it.copy(deleted = true) }
         val read = mutableListOf<String>()
         val counting = MediaScan(files, lists) { MediaInfoReader { url -> read += url; MediaInfo() } }
 

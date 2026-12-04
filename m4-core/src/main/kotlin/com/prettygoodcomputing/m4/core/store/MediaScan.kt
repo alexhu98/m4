@@ -14,8 +14,9 @@ fun interface MediaInfoReader : AutoCloseable {
 
 /**
  * K4's background media scan (FileItemsFragment.extractMediaInfo): after a folder's list loads, each local file
- * with no duration yet gets its duration, width and height from its metadata, an error mark when none could be read
- * and the portrait mark. One scan runs at a time; a scan asked for while one runs is skipped. The list isn't re-sorted.
+ * with no duration yet, removed files left out, gets its duration, width and height from its metadata, an error mark
+ * when none could be read and the portrait mark. One scan runs at a time; a scan asked for while one runs is skipped.
+ * The list isn't re-sorted.
  */
 class MediaScan(
     private val files: FileItemStore,
@@ -33,7 +34,7 @@ class MediaScan(
             var updated = false
             newReader().use { reader ->
                 for (url in lists.cached(folder)) {
-                    if (FolderUrls.isStreamingLink(url) || files[url].duration != 0L) {
+                    if (FolderUrls.isStreamingLink(url) || files[url].let { it.deleted || it.duration != 0L }) {
                         continue
                     }
                     val info = reader.read(url)

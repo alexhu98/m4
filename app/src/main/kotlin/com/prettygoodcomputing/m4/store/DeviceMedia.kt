@@ -30,7 +30,11 @@ class RetrieverMediaInfo(context: Context, private val log: M4Log) : MediaInfoRe
 
     override fun close() {
         if (opened) {
-            retriever.release()
+            try {
+                retriever.release()
+            } catch (e: Exception) {
+                log.logException(TAG, e)
+            }
         }
     }
 

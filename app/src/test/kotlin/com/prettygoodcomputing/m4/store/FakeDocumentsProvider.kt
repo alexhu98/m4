@@ -15,11 +15,13 @@ import java.io.FileNotFoundException
 
 /**
  * Android's external storage documents provider for Robolectric, backed by a folder: document `<volume>:<path>` is
- * the file `<volume>/<path>` under it. Set [failing] to make every query fail, as an unplugged drive's does.
+ * the file `<volume>/<path>` under it. Set [failing] to make every query fail, as an unplugged drive's does, and
+ * [unreadableSizes] to give each file's size as text that isn't a number.
  */
 class FakeDocumentsProvider : DocumentsProvider() {
     lateinit var root: File
     var failing = false
+    var unreadableSizes = false
 
     override fun onCreate(): Boolean = true
 
@@ -66,7 +68,7 @@ class FakeDocumentsProvider : DocumentsProvider() {
         row.add(Document.COLUMN_DOCUMENT_ID, documentId)
         row.add(Document.COLUMN_DISPLAY_NAME, file.name)
         row.add(Document.COLUMN_MIME_TYPE, if (file.isDirectory) Document.MIME_TYPE_DIR else "video/mp4")
-        row.add(Document.COLUMN_SIZE, if (file.isDirectory) null else file.length())
+        row.add(Document.COLUMN_SIZE, if (file.isDirectory) null else if (unreadableSizes) "unknown" else file.length())
         row.add(Document.COLUMN_LAST_MODIFIED, file.lastModified())
     }
 

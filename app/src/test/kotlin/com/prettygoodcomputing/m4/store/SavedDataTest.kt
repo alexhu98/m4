@@ -11,6 +11,7 @@ import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FreeSpace
 import com.prettygoodcomputing.m4.core.store.KeyValueEditor
 import com.prettygoodcomputing.m4.core.store.KeyValueStore
 import com.prettygoodcomputing.m4.core.store.KeyValueStores
@@ -42,7 +43,7 @@ class SavedDataTest {
     private var sorter = FileSorter()
     private var files = FileItemStore(writes, { now })
     private var settings = FolderSettings(writes)
-    private var lists = FileLists(files, settings, sorter, local, streaming, log)
+    private var lists = FileLists(files, settings, sorter, local, streaming, log, FreeSpace { 0L })
 
     private val folderT = FakeLocalFolders.folder("t")
     private val folderU = FakeLocalFolders.folder("u")
@@ -58,7 +59,7 @@ class SavedDataTest {
         files = FileItemStore(writes, { now })
         settings = FolderSettings(writes)
         sorter = FileSorter()
-        lists = FileLists(files, settings, sorter, local, streaming, log)
+        lists = FileLists(files, settings, sorter, local, streaming, log, FreeSpace { 0L })
     }
 
     private fun savedJson(url: String): String? =

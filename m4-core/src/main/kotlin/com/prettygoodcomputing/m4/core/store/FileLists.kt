@@ -20,7 +20,7 @@ class FileLists(
     private val local: LocalFolderSource,
     private val streaming: StreamingFolderSource,
     private val log: M4Log,
-    private val freeSpace: FreeSpace = FreeSpace { 0L },
+    private val freeSpace: FreeSpace,
 ) {
     private val cache = mutableMapOf<String, List<String>>()
 
