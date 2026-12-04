@@ -215,7 +215,36 @@ class SessionPlayerTest {
         assertEquals(b, engine.url)
         assertEquals(
             listOf("seekForward", "seekForward", "seekBackward", "seekBackward", "seekBackward", "playNext"),
-            calls.filter { it != "resume" },
+            calls,
         )
+    }
+
+    @Test
+    fun controllersCantChangeRepeatShuffleOrTheListTheEngineKeeps() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        openAndPlay(a, listOf(a, b))
+
+        assertFalse(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE))
+        assertFalse(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+        assertFalse(sessionPlayer.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
+        assertTrue("a voice search still reaches the session", sessionPlayer.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM))
+
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ONE
+        sessionPlayer.shuffleModeEnabled = true
+        sessionPlayer.removeMediaItem(1)
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+
+        assertEquals(Player.REPEAT_MODE_ALL, engine.player.repeatMode)
+        assertFalse(engine.player.shuffleModeEnabled)
+        assertEquals(2, engine.player.mediaItemCount)
+    }
+
+    @Test
+    fun aNegativeSavedDurationIsLeftOutRatherThanThrowing() {
+        val metadata = NowPlaying.metadata("file:///clips/a.mp4", listOf("file:///clips/a.mp4"), -1_000L, false)
+
+        assertEquals("a", metadata.title)
+        assertEquals(null, metadata.durationMs)
     }
 }

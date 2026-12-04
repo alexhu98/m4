@@ -28,8 +28,10 @@ class SessionPlayer(
 
     override fun getState(): State {
         val state = super.getState()
-        if (state.timeline.isEmpty) return state
-        return state.buildUpon().setPlaylist(state.timeline, state.currentTracks, nowPlaying()).build()
+        val session = state.buildUpon()
+            .setAvailableCommands(state.availableCommands.buildUpon().removeAll(*ENGINE_ONLY_COMMANDS).build())
+        if (!state.timeline.isEmpty) session.setPlaylist(state.timeline, state.currentTracks, nowPlaying())
+        return session.build()
     }
 
     private fun nowPlaying(): MediaMetadata {
@@ -69,6 +71,14 @@ class SessionPlayer(
         holder.release()
         return Futures.immediateVoidFuture()
     }
+
+    private companion object {
+        val ENGINE_ONLY_COMMANDS = intArrayOf(
+            Player.COMMAND_SET_REPEAT_MODE,
+            Player.COMMAND_SET_SHUFFLE_MODE,
+            Player.COMMAND_CHANGE_MEDIA_ITEMS,
+        )
+    }
 }
 
 /**
@@ -93,7 +103,7 @@ object NowPlaying {
             .setArtist(if (carMode) "" else subtitle)
             .setAlbumTitle(if (carMode) subtitle else "")
             .setSubtitle(subtitle)
-            .setDurationMs(duration)
+            .setDurationMs(duration.takeIf { it >= 0 })
             .setTrackNumber(trackNumber)
             .setTotalTrackCount(fileList.size)
             .setExtras(

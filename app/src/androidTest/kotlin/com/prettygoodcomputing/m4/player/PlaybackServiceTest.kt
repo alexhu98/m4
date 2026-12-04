@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Intent
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.net.Uri
@@ -47,7 +48,8 @@ class PlaybackServiceTest {
     }
 
     @After
-    fun deleteClips() {
+    fun stopServiceAndDeleteClips() {
+        context.stopService(Intent(context, PlaybackService::class.java))
         clips.deleteRecursively()
     }
 

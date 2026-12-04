@@ -1,10 +1,12 @@
 package com.prettygoodcomputing.m4.player
 
 import android.app.UiModeManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
@@ -48,6 +50,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        player.stop()
+    }
+
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         player.release()
@@ -71,7 +77,7 @@ class PlaybackService : MediaSessionService() {
 
     private inner class Callback : MediaSession.Callback {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): ConnectionResult {
-            if (controller.packageName != packageName) return super.onConnect(session, controller)
+            if (controller.uid != Process.myUid()) return super.onConnect(session, controller)
             return ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(
                     ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(PlaybackCommands.OPEN).build(),
@@ -85,10 +91,11 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle,
         ): ListenableFuture<SessionResult> {
-            val url = args.getString(PlaybackCommands.KEY_URL)
-            if (customCommand.customAction != PlaybackCommands.ACTION_OPEN || url == null) {
+            if (customCommand.customAction != PlaybackCommands.ACTION_OPEN) {
                 return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
             }
+            val url = args.getString(PlaybackCommands.KEY_URL)
+                ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
             engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
