@@ -249,7 +249,7 @@
 {"n":248,"pick":"port","phase":2,"test":"E"},
 {"n":249,"pick":"port","phase":2,"test":"E"},
 {"n":250,"pick":"port","phase":4,"test":"E"},
-{"n":251,"pick":"port","phase":4,"test":"E"},
+{"n":251,"pick":"port","phase":2,"test":"E"},
 {"n":252,"pick":"port","phase":2,"test":"E"},
 {"n":253,"pick":"port","phase":2,"test":"R"},
 {"n":254,"pick":"port","phase":4,"test":"E"},

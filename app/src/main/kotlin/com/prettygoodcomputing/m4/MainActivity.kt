@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
 import com.prettygoodcomputing.m4.player.ClockTimers
@@ -42,6 +44,11 @@ class MainActivity : ComponentActivity() {
         ).also { list -> list.onPlay = ::playFromList }
     }
 
+    private val mediaButtons by lazy {
+        val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
+        ListMediaButtons(ClockTimers(), doubleTap, onPlay = ::playFromMediaButton, onStop = ::exitFromDrawer)
+    }
+
     // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
     private var player by mutableStateOf<PlayerScreenState?>(null)
 
@@ -64,6 +71,7 @@ class MainActivity : ComponentActivity() {
                         onExit = ::exitFromList,
                         onExitApp = ::exitFromDrawer,
                         onBack = ::finish,
+                        onMediaButton = mediaButtons::press,
                     )
                     else -> {
                         BackHandler(onBack = ::leavePlayer)
@@ -91,13 +99,19 @@ class MainActivity : ComponentActivity() {
         if (player == null) play(url, files)
     }
 
+    // PlayerService.onPlay, sent to MainActivity's list branch: ignored while the Bluetooth guard holds, as from a
+    // headset or car
+    private fun playFromMediaButton() {
+        if (player == null && !M4Application.bluetoothPlayGuard.blocksPlay()) list.playListedSelection()
+    }
+
     // the list's play button long press and toolbar tap: MainActivity.exitApp(), so deleted records are kept
     private fun exitFromList() {
         if (player == null) exitApp(removeDeleted = false)
     }
 
-    // the drawer's Exit: MainActivity.exitApp(true), so deleted records go; the service runs only with the player, so
-    // there is none to stop here
+    // the drawer's Exit, and Stop from a media button (PlayerFragment.exitPlayer(true) in the list):
+    // MainActivity.exitApp(true), so deleted records go; the service runs only with the player, so there is none to stop
     private fun exitFromDrawer() {
         if (player == null) exitApp(removeDeleted = true)
     }
@@ -124,6 +138,7 @@ class MainActivity : ComponentActivity() {
     // PlayerFragment.onStop: leaving the player stops it and closes M4
     override fun onStop() {
         super.onStop()
+        mediaButtons.cancel()
         if (player != null) {
             playback.stop()
             closePlayer(exitApp = true)

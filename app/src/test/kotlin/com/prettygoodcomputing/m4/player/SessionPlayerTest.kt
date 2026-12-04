@@ -199,6 +199,7 @@ class SessionPlayerTest {
     }
 
     @Test
+    @Covers(251)
     fun nextAndPreviousSeekFastForwardPlaysTheNextFileAndRewindSeeksBack() {
         val a = long("a.mp4")
         val b = long("b.mp4")
@@ -235,6 +236,7 @@ class SessionPlayerTest {
     }
 
     @Test
+    @Covers(251)
     fun fastForwardPlaysTheNextFileBeforeTheFileCanSeek() {
         val a = long("a.mp4")
         val b = long("b.mp4")

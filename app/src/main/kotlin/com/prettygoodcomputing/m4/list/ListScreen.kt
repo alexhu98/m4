@@ -83,6 +83,7 @@ import com.prettygoodcomputing.m4.core.library.FolderPager
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
+import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.player.PlayerVolume
 import com.prettygoodcomputing.m4.player.StreamVolume
@@ -125,7 +126,8 @@ private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
  * K4's list screen (MainActivity's activity_main, app_bar_main and content_main): the toolbar with the folder's name
  * and totals, a page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment),
  * under a pull-to-refresh that is off while the pages move, the play button while the folder has files, and the
- * navigation drawer over them all. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch.
+ * navigation drawer over them all. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch,
+ * and so do the media keys, which go to onMediaButton, as K4's session sends them to MainActivity's list branch.
  * Back closes the drawer, or else calls onBack (MainActivity's onBackPressedCallback). onExit is the list's own exits,
  * which keep deleted records; onExitApp is the drawer's Exit.
  */
@@ -140,6 +142,7 @@ fun ListScreen(
     onBack: () -> Unit = {},
     onFolders: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onMediaButton: (MediaButton, repeatCount: Int) -> Unit = { _, _ -> },
     volume: PlayerVolume = LocalContext.current.let { context ->
         remember(context) { StreamVolume(context.applicationContext, AudioManager.FLAG_SHOW_UI) }
     },
@@ -162,7 +165,7 @@ fun ListScreen(
             .fillMaxSize()
             .background(APP_BACKGROUND)
             .focusRequester(focus)
-            .onPreviewKeyEvent { listKey(it, model, volume) }
+            .onPreviewKeyEvent { listKey(it, model, volume, onMediaButton) }
             .focusable(),
     ) {
         ListDrawer(drawer, onFolders, onSettings, onExitApp) {
@@ -207,8 +210,17 @@ private fun subtitle(model: FolderListModel, totals: FolderTotals, folder: Strin
 
 // MainActivity.onKeyDown in the list: volume up plays the selected file, or raises the volume with Android's panel when
 // there is none; volume down lowers it with the panel (row 287's second press at 0 is Phase 5). Each press and repeat
-// acts; the release is taken too.
-private fun listKey(event: KeyEvent, model: FolderListModel, volume: PlayerVolume): Boolean {
+// acts; the release is taken too. A media key's press goes to onMediaButton, and its release is taken too.
+private fun listKey(
+    event: KeyEvent,
+    model: FolderListModel,
+    volume: PlayerVolume,
+    onMediaButton: (MediaButton, Int) -> Unit,
+): Boolean {
+    MEDIA_KEYS[event.key]?.let { button ->
+        if (event.type == KeyEventType.KeyDown) onMediaButton(button, event.nativeKeyEvent.repeatCount)
+        return true
+    }
     val up = when (event.key) {
         Key.VolumeUp -> true
         Key.VolumeDown -> false
@@ -222,6 +234,19 @@ private fun listKey(event: KeyEvent, model: FolderListModel, volume: PlayerVolum
     }
     return true
 }
+
+// the keys Android's MediaSession.Callback.onMediaButtonEvent takes
+private val MEDIA_KEYS = mapOf(
+    Key.MediaPlay to MediaButton.PLAY,
+    Key.MediaPlayPause to MediaButton.PLAY_PAUSE,
+    Key.HeadsetHook to MediaButton.PLAY_PAUSE,
+    Key.MediaPause to MediaButton.PAUSE,
+    Key.MediaStop to MediaButton.STOP,
+    Key.MediaNext to MediaButton.NEXT,
+    Key.MediaPrevious to MediaButton.PREVIOUS,
+    Key.MediaFastForward to MediaButton.FAST_FORWARD,
+    Key.MediaRewind to MediaButton.REWIND,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

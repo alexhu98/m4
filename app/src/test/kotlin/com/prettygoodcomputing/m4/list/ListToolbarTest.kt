@@ -22,6 +22,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
@@ -55,7 +56,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The list's toolbar, play button and volume keys on Robolectric at xhdpi (2 px per dp) over the real saved data,
  * FileLists and FolderTotals, with SAF folders faked: the title and subtitle, Refresh, the play button and its long
- * press, the toolbar tap, volume up and down. The keys go through the activity's window. File names are synthetic.
+ * press, the toolbar tap, volume up and down, the media keys. The keys go through the activity's window. File names are
+ * synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -78,6 +80,7 @@ class ListToolbarTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val played = mutableListOf<Pair<String, List<String>>>()
     private val volumeCalls = mutableListOf<String>()
+    private var stops = 0
     private var exits = 0
     private lateinit var model: FolderListModel
 
@@ -110,8 +113,16 @@ class ListToolbarTest {
         settings.setSelectedFolders(folders.toList())
         model = FolderListModel(settings, files, lists, { false }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
         model.onPlay = { url, files -> played += url to files }
+        val buttons = ListMediaButtons(ClockTimers(), DOUBLE_TAP_MILLIS, model::playListedSelection) { stops++ }
         compose.setContent {
-            ListScreen(model, { LibraryText.formatFolderName(it) { _, _ -> "" } }, totals, onExit = { exits++ }, volume = volume)
+            ListScreen(
+                model,
+                { LibraryText.formatFolderName(it) { _, _ -> "" } },
+                totals,
+                onExit = { exits++ },
+                onMediaButton = buttons::press,
+                volume = volume,
+            )
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
         idle(0)
@@ -285,7 +296,57 @@ class ListToolbarTest {
         assertEquals(1, played.size)
     }
 
+    // K4's session in the list: Play and Play/Pause play the saved selection only while it's listed, Stop exits, the rest
+    // do nothing
+    @Test
+    @Covers(251)
+    fun mediaPlayPlaysTheListedSelectionStopExitsAndTheOtherMediaKeysDoNothing() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        val all = listOf(url(folderT, "clip a.mp4"), url(folderT, "clip b.mp4"))
+        settings.setLastSelectedItems(mapOf(folderT to all[1]))
+        show(folderT)
+        listOf(
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+        ).forEach(::press)
+        idle(DOUBLE_TAP_MILLIS * 2)
+        assertEquals(emptyList<Pair<String, List<String>>>(), played)
+
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertEquals(listOf(all[1] to all), played)
+        press(KeyEvent.KEYCODE_HEADSETHOOK)
+        assertEquals(1, played.size)
+        idle(DOUBLE_TAP_MILLIS)
+        assertEquals(listOf(all[1] to all, all[1] to all), played)
+        press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        press(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        idle(DOUBLE_TAP_MILLIS * 2)
+        assertEquals(2, played.size)
+        assertEquals(0, stops)
+
+        press(KeyEvent.KEYCODE_MEDIA_STOP)
+        assertEquals(1, stops)
+        assertEquals(0, exits)
+    }
+
+    // unlike the play button, no first file stands in for a selection that isn't listed
+    @Test
+    @Covers(251)
+    fun mediaPlayDoesNothingWhenTheSelectionIsntListed() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to url(folderT, "gone.mp4")))
+        show(folderT)
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertEquals(emptyList<Pair<String, List<String>>>(), played)
+        playButton().performClick()
+        assertEquals(listOf(url(folderT, "clip a.mp4")), played.map { it.first })
+    }
+
     private companion object {
+        const val DOUBLE_TAP_MILLIS = 300L
         const val NOW = 1_700_000_000_000L
         const val BOOT_TIME = 10_000_000L
         const val GIB = 1024L * 1024L * 1024L

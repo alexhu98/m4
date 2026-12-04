@@ -150,6 +150,13 @@ class FolderListModel(
         return true
     }
 
+    // MainActivity's onPlay media button in the list: the selected file with the page's list, only while it's listed
+    fun playListedSelection() {
+        val list = fileList(currentFolder)
+        val url = selectedItem()
+        if (url in list) onPlay(url, list)
+    }
+
     // MainActivity.onRefresh, the pull down: the selection cleared and the folder rescanned
     fun pullRefresh() {
         refreshing = true
