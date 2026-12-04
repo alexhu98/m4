@@ -70,6 +70,7 @@ import com.prettygoodcomputing.m4.ScreenToolbar
 import com.prettygoodcomputing.m4.ToolbarIconButton
 import com.prettygoodcomputing.m4.actionBarHeight
 import com.prettygoodcomputing.m4.core.store.FolderUrls
+import com.prettygoodcomputing.m4.floatingButtonBorder
 import com.prettygoodcomputing.m4.list.APP_BACKGROUND
 import com.prettygoodcomputing.m4.list.SELECTION_BACKGROUND
 import com.prettygoodcomputing.m4.list.TEXT_COLOR
@@ -361,8 +362,8 @@ private class FolderDrag(private val model: FoldersModel) {
     }
 }
 
-// K4's fab_add: a 56 dp round button 32 dp from the bottom right, at Material's 6 dp elevation that rises to 12 dp
-// while pressed
+// K4's fab_add: a 56 dp round button 32 dp from the bottom right, with Material's light ring at its edge, at
+// Material's 6 dp elevation that rises to 12 dp while pressed
 @Composable
 private fun AddButton(onClick: () -> Unit, modifier: Modifier) {
     val interactions = remember { MutableInteractionSource() }
@@ -378,6 +379,7 @@ private fun AddButton(onClick: () -> Unit, modifier: Modifier) {
             .size(56.dp)
             .shadow(elevation, CircleShape)
             .background(ADD_BUTTON_BACKGROUND, CircleShape)
+            .floatingButtonBorder()
             .clickable(interactionSource = interactions, indication = LocalIndication.current, onClick = onClick)
             .testTag(ADD_FOLDER_TAG),
         contentAlignment = Alignment.Center,

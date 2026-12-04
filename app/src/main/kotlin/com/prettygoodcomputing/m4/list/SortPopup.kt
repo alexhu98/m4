@@ -41,8 +41,9 @@ import com.prettygoodcomputing.m4.core.library.SortBy
 
 const val SORT_POPUP_TAG = "sort-popup"
 
-// K4's night theme's colorBackgroundFloating (background_floating_material_dark) and colorAccent, the checked box
-private val POPUP_BACKGROUND = Color(0xFF424242)
+// K4's android:itemBackground (menu_background_color), which fills each item and so the whole popup, and colorAccent, the
+// checked box
+private val ITEM_BACKGROUND = Color(0xFF222222)
 private val CHECK_COLOR = Color(0xFFAAAAAA)
 
 private val SORT_ITEMS = listOf(
@@ -56,18 +57,17 @@ private val SORT_ITEMS = listOf(
  * K4's sort popup (MainActivity.openSortMenu, menu_sort.xml) under the toolbar's Sort: Sort by Name, Date, Size and
  * Duration, where only the folder's current order is checkable and so shows its ticked box (checkSortOptionsMenu). A
  * pick dismisses it, as a PopupMenu does, and so do a tap outside and Back. AppCompat's dark popup menu: items 48 dp
- * high and at least 196 dp wide, 16 sp white text 16 dp in, the box 16 dp from the end, on #424242. Portrait first
- * (row 55) and the audio effects submenu (row 58) are later rows.
+ * high and at least 196 dp wide, 16 sp white text 16 dp in, the box 16 dp from the end, each on K4's #222222 item
+ * background, with nothing above or below them. Portrait first (row 55) and the audio effects submenu (row 58) are
+ * later rows.
  */
 @Composable
 internal fun SortPopup(current: SortBy, onSort: (SortBy) -> Unit, onDismiss: () -> Unit) {
     Popup(popupPositionProvider = DropDownPosition, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(
             Modifier
-                .padding(4.dp)
                 .shadow(8.dp, POPUP_SHAPE)
-                .background(POPUP_BACKGROUND, POPUP_SHAPE)
-                .padding(vertical = 8.dp)
+                .background(ITEM_BACKGROUND)
                 .width(IntrinsicSize.Max)
                 .widthIn(min = 196.dp)
                 .testTag(SORT_POPUP_TAG),
@@ -108,7 +108,7 @@ private fun SortItem(text: String, checked: Boolean, onClick: () -> Unit) {
                     Checkbox(
                         checked = true,
                         onCheckedChange = null,
-                        colors = CheckboxDefaults.colors(checkedColor = CHECK_COLOR, checkmarkColor = POPUP_BACKGROUND),
+                        colors = CheckboxDefaults.colors(checkedColor = CHECK_COLOR, checkmarkColor = ITEM_BACKGROUND),
                     )
                 }
             }

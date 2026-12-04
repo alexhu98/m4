@@ -85,6 +85,7 @@ import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
 import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.store.FolderTotals
+import com.prettygoodcomputing.m4.floatingButtonBorder
 import com.prettygoodcomputing.m4.player.PlayerVolume
 import com.prettygoodcomputing.m4.player.StreamVolume
 import kotlinx.coroutines.flow.drop
@@ -303,7 +304,8 @@ private fun FolderPages(model: FolderListModel) {
 }
 
 // K4's fab_play (app_bar_main.xml): a 96 dp round button with a 48 dp play icon at the bottom right, 172 dp from the
-// right and 32 dp from the bottom, at Material's 6 dp elevation that rises to 12 dp while pressed; a long press exits
+// right and 32 dp from the bottom, with Material's light ring at its edge, at Material's 6 dp elevation that rises to
+// 12 dp while pressed; a long press exits
 @Composable
 private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) {
     val interactions = remember { MutableInteractionSource() }
@@ -319,6 +321,7 @@ private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: M
             .size(96.dp)
             .shadow(elevation, CircleShape)
             .background(PLAY_BUTTON_BACKGROUND, CircleShape)
+            .floatingButtonBorder()
             .combinedClickable(
                 interactionSource = interactions,
                 indication = LocalIndication.current,
@@ -414,10 +417,11 @@ private fun FileRow(item: FileItem, selected: Boolean, onClick: () -> Unit) {
                 softWrap = false,
                 overflow = TextOverflow.MiddleEllipsis,
             )
-            // K4's date line under the name, left empty since K4 stopped filling it, still sets the row's height
+            // K4's date line under the name, left empty since K4 stopped filling it, still sets the row's height; its
+            // 4 dp bottom margin has no bottom constraint in K4's ConstraintLayout, so it adds nothing
             Text(
                 "",
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 4.dp),
                 style = TextStyle(fontSize = 14.sp, platformStyle = TEXT_VIEW_PADDING),
                 maxLines = 1,
             )
