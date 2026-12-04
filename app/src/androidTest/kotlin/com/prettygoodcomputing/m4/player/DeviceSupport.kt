@@ -9,6 +9,7 @@ import android.content.Intent
 import android.media.session.MediaSession
 import android.net.Uri
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.View
 import android.view.WindowManager
@@ -35,6 +36,11 @@ class DeviceSupport {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
         permissions.forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
+    }
+
+    fun markFullScreenHintSeen() {
+        val command = "settings put secure immersive_mode_confirmations confirmed"
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
     }
 
     fun stopServiceAndDeleteClips() {

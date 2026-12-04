@@ -30,7 +30,10 @@ class PlayerLifecycleTest {
     private val device = DeviceSupport()
 
     @Before
-    fun grantPermissions() = device.grantPermissions()
+    fun prepareDevice() {
+        device.grantPermissions()
+        device.markFullScreenHintSeen()
+    }
 
     @After
     fun stopServiceAndDeleteClips() = device.stopServiceAndDeleteClips()

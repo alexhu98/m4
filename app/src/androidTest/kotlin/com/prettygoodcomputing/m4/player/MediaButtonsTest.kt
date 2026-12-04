@@ -24,7 +24,10 @@ class MediaButtonsTest {
     private val keys = UiDevice.getInstance(device.instrumentation)
 
     @Before
-    fun grantPermissions() = device.grantPermissions()
+    fun prepareDevice() {
+        device.grantPermissions()
+        device.markFullScreenHintSeen()
+    }
 
     @After
     fun stopServiceAndDeleteClips() = device.stopServiceAndDeleteClips()
