@@ -1,0 +1,63 @@
+package com.prettygoodcomputing.m4.core.library
+
+import com.prettygoodcomputing.m4.testing.Covers
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ListRulesTest {
+
+    private val folders = listOf("folder-a", "folder-b", "folder-c")
+    private val saved = 1_700_000_000_000L
+    private val files = listOf(FileItem("u/a.mp4"), FileItem("u/b.mp4"), FileItem("u/c.mp4"))
+
+    @Test
+    @Covers(3)
+    fun launchReopensTheLastFolderOnlyWithinFiveMinutesOfTheLastSave() {
+        assertEquals(2, ListRules.launchFolderIndex(folders, "folder-c", saved, saved + 5 * 60 * 1000L - 1))
+        assertEquals(0, ListRules.launchFolderIndex(folders, "folder-c", saved, saved + 5 * 60 * 1000L))
+        assertEquals(0, ListRules.launchFolderIndex(folders, "folder-gone", saved, saved + 1000L))
+        assertEquals(0, ListRules.launchFolderIndex(emptyList(), "folder-c", saved, saved + 1000L))
+        assertEquals(0, ListRules.launchFolderIndex(folders, "", 0L, saved))
+    }
+
+    @Test
+    @Covers(21)
+    fun comingBackAfterOverAnHourRescans() {
+        val paused = 5_000_000L
+        assertEquals(ResumeAction.REFRESH, ListRules.onResume(3, paused, paused + 60 * 60 * 1000L + 1))
+        assertEquals(ResumeAction.SHOW_SAVED_LIST, ListRules.onResume(3, paused, paused + 60 * 60 * 1000L))
+        assertEquals(ResumeAction.SHOW_SAVED_LIST, ListRules.onResume(3, 0L, paused + 2 * 60 * 60 * 1000L))
+        assertEquals(ResumeAction.NONE, ListRules.onResume(0, paused, paused + 2 * 60 * 60 * 1000L))
+    }
+
+    @Test
+    @Covers(286)
+    fun volumeUpInTheListPlaysTheSelectedFileOrRaisesTheVolumeWhenTheListIsEmpty() {
+        assertEquals(ListVolumeUp.Play(files[1]), ListRules.volumeUp(files, "u/b.mp4"))
+        assertEquals(ListVolumeUp.Play(files[0]), ListRules.volumeUp(files, "u/gone.mp4"))
+        assertEquals(ListVolumeUp.Play(files[0]), ListRules.volumeUp(files, ""))
+        assertEquals(ListVolumeUp.RaiseVolume, ListRules.volumeUp(emptyList(), "u/b.mp4"))
+    }
+
+    @Test
+    @Covers(66)
+    fun markingFinishesAllUnlessAllAreFinishedAlready() {
+        val mixed = listOf(FileItem("u/a.mp4", finished = true), FileItem("u/b.mp4"))
+        assertEquals(listOf(true, true), ListRules.toggleFinished(mixed).map { it.finished })
+        val done = listOf(FileItem("u/a.mp4", finished = true), FileItem("u/b.mp4", finished = true))
+        assertEquals(listOf(false, false), ListRules.toggleFinished(done).map { it.finished })
+        assertEquals(emptyList<FileItem>(), ListRules.toggleFinished(emptyList()))
+    }
+
+    @Test
+    @Covers(66)
+    fun aFileWithinFiveMinutesOfItsEndGoesBackToTheStartEitherWay() {
+        val minute = 60_000L
+        val nearEnd = FileItem("u/a.mp4", position = 56 * minute, duration = 60 * minute)
+        val atFiveMinutes = FileItem("u/b.mp4", position = 55 * minute, duration = 60 * minute)
+        val unknownLength = FileItem("u/c.mp4", position = 10 * minute)
+        assertEquals(listOf(1L, 55 * minute, 10 * minute), ListRules.toggleFinished(listOf(nearEnd, atFiveMinutes, unknownLength)).map { it.position })
+        val unmarked = ListRules.toggleFinished(listOf(nearEnd.copy(finished = true)))
+        assertEquals(listOf(1L to false), unmarked.map { it.position to it.finished })
+    }
+}
