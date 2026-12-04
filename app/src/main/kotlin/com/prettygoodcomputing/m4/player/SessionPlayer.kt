@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 
 /**
@@ -59,12 +60,14 @@ class SessionPlayer(
         return Futures.immediateVoidFuture()
     }
 
-    // PlayerService.onSkipToNext, onSkipToPrevious, onRewind and onFastForward
+    // PlayerService.onSkipToNext, onSkipToPrevious, onRewind and onFastForward, and the player screen's seek bar
+    // (PlayerController.seekTo, which saves the new position)
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> holder.seekForward()
             Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_BACK -> holder.seekBackward()
             Player.COMMAND_SEEK_FORWARD -> holder.playNext()
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> holder.seek(SeekAction.SeekTo(positionMs))
             else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
         }
         return Futures.immediateVoidFuture()

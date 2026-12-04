@@ -1,0 +1,174 @@
+package com.prettygoodcomputing.m4.player
+
+import android.graphics.Typeface
+import android.os.Build
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.prettygoodcomputing.m4.core.player.SeekBarTrack
+
+/** What the overlay draws (XorPlayerView's time panel, file name and seek bar), read from the saved record. */
+@Immutable
+data class OverlayContent(
+    val shown: Boolean,
+    val timeLines: List<String>,
+    val fileName: String,
+    val seekBarShown: Boolean,
+    val seekBarMax: Int,
+    val seekBarProgress: Int,
+) {
+    val seekBarDrawn: Boolean get() = seekBarShown && seekBarMax > 0
+
+    companion object {
+        val NONE = OverlayContent(false, emptyList(), "", false, 0, 0)
+    }
+}
+
+/**
+ * XorPlayerView.drawPanels in its white-outline style (P2-D06): 14 dp text of weight 600, white with a 2 dp black stroke
+ * half outside it, 4 dp in from the sides and 2 dp from the top and bottom; the time panel top right, the file name
+ * bottom left cut with "…" 8 dp short of the right margin (row 185's clock, Phase 3, would sit there); the seek bar
+ * white with a 1 dp black outline. It takes no touches.
+ */
+@Composable
+internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifier) {
+    if (!content.shown) return
+    val fill = rememberInfoTextStyle(Fill, Color.White)
+    val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), Color.Black)
+    Box(modifier.fillMaxSize()) {
+        if (content.timeLines.isNotEmpty()) {
+            OutlinedText(
+                content.timeLines.joinToString("\n"),
+                fill,
+                outline,
+                Modifier.align(Alignment.TopEnd).padding(top = V_MARGIN, end = H_MARGIN).testTag(TIME_PANEL_TAG),
+                TextAlign.End,
+            )
+        }
+        if (content.fileName.isNotEmpty()) {
+            OutlinedText(
+                content.fileName,
+                fill,
+                outline,
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = H_MARGIN, end = H_MARGIN + FILE_NAME_GAP, bottom = V_MARGIN)
+                    .testTag(FILE_NAME_TAG),
+                TextAlign.Start,
+                singleLine = true,
+            )
+        }
+        if (content.seekBarDrawn) {
+            Canvas(Modifier.fillMaxSize().testTag(SEEK_BAR_TAG)) { drawSeekBar(content.seekBarProgress, content.seekBarMax) }
+        }
+    }
+}
+
+@Composable
+private fun OutlinedText(text: String, fill: TextStyle, outline: TextStyle, modifier: Modifier, align: TextAlign, singleLine: Boolean = false) {
+    val overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip
+    val maxLines = if (singleLine) 1 else Int.MAX_VALUE
+    Box(modifier.semantics(mergeDescendants = true) {}) {
+        BasicText(text, Modifier.clearAndSetSemantics {}, outline.copy(textAlign = align), overflow = overflow, softWrap = !singleLine, maxLines = maxLines)
+        BasicText(text, style = fill.copy(textAlign = align), overflow = overflow, softWrap = !singleLine, maxLines = maxLines)
+    }
+}
+
+// XorPlayerView.INFO_TYPEFACE: weight 600, or sans-serif-medium before Android 9; sized in dp, so font scale doesn't apply
+@Composable
+private fun rememberInfoTextStyle(drawStyle: DrawStyle, color: Color): TextStyle {
+    val density = LocalDensity.current
+    return remember(density, drawStyle, color) {
+        val family = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) FontFamily.Default else FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+        TextStyle(
+            color = color,
+            fontSize = with(density) { TEXT_SIZE.toSp() },
+            fontFamily = family,
+            fontWeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) FontWeight(INFO_TEXT_WEIGHT) else null,
+            drawStyle = drawStyle,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+}
+
+// the track's two halves leave a gap round the thumb; every shape's outline goes first, so it never darkens a fill
+private fun DrawScope.drawSeekBar(progress: Int, max: Int) {
+    val track = SeekBarTrack(size.width, size.height, density)
+    val thickness = SeekBarTrack.TRACK_THICKNESS_DP * density
+    val thumbRadius = SeekBarTrack.THUMB_RADIUS_DP * density
+    val thumbGap = SeekBarTrack.THUMB_GAP_DP * density
+    val thumbX = track.thumbX(progress, max)
+    val leftEnd = (thumbX - thumbGap).coerceAtLeast(track.left)
+    val rightStart = (thumbX + thumbGap).coerceAtMost(track.right)
+    val top = track.centerY - thickness / 2f
+    val outline = Stroke(width = 1f * density, join = StrokeJoin.Round)
+    for ((color, style) in listOf(Color.Black to outline, Color.White to Fill)) {
+        if (leftEnd > track.left) {
+            drawRect(color, Offset(track.left, top), Size(leftEnd - track.left, thickness), style = style)
+        }
+        if (rightStart < track.right) {
+            drawRect(color, Offset(rightStart, top), Size(track.right - rightStart, thickness), style = style)
+        }
+        drawCircle(color, thumbRadius, Offset(thumbX, track.centerY), style = style)
+    }
+}
+
+/**
+ * XorPlayerView.onTouchEvent: a touch within 25 dp of the seek bar's line and on its track drags it, seeking to the
+ * touch at every move and on lifting, while the bar shows. Above the bottom 50 dp the gesture panel takes the touch.
+ */
+internal fun Modifier.seekBarDrag(enabled: () -> Boolean, max: () -> Int, onSeek: (progress: Int) -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val track = SeekBarTrack(size.width.toFloat(), size.height.toFloat(), density)
+            if (!enabled() || !track.hits(down.position.x, down.position.y)) return@awaitEachGesture
+            down.consume()
+            onSeek(track.progressAt(down.position.x, max()))
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                change.consume()
+                onSeek(track.progressAt(change.position.x, max()))
+                if (!change.pressed) break
+            }
+        }
+    }
+
+const val TIME_PANEL_TAG = "timePanel"
+const val FILE_NAME_TAG = "fileName"
+const val SEEK_BAR_TAG = "seekBar"
+
+private val TEXT_SIZE = 14.dp
+private val H_MARGIN = 4.dp
+private val V_MARGIN = 2.dp
+private val FILE_NAME_GAP = 8.dp
+private const val INFO_TEXT_WEIGHT = 600

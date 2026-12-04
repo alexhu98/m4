@@ -1,6 +1,8 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -17,38 +19,62 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import androidx.media3.ui.compose.modifiers.resizeWithContentScale
+import androidx.media3.ui.compose.state.rememberPresentationState
 import com.prettygoodcomputing.m4.core.player.GestureAction
+import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
 
 /** What the player screen's gestures do to the playing file. */
 interface PlayerControls {
+    // the player the video surface shows, null with no connection
+    val player: Player?
+
     // PlayerController.isPlaying: playWhenReady, so a buffering player counts as playing
     val isPlaying: Boolean
 
-    // the playing file's saved duration, 0 while unknown
+    // the playing file's URL, empty with none
+    val url: String
+
+    // the playing file's saved position and duration, the duration 0 while unknown
+    val savedPosition: Long
     val savedDuration: Long
 
     fun pauseOrResume()
     fun stop()
+    fun seekTo(position: Long)
     fun jump(distance: Float, velocity: Float)
     fun playPrevious(markFinished: Boolean)
     fun playNext(markFinished: Boolean)
 }
 
-/** The player screen's own state: for now only whether the overlay shows, which step 13 draws. */
+/**
+ * The player screen's own state: whether the overlay and its seek bar show, redrawn by K4's 1 s tick
+ * (PlayerFragment.updateProgress), which also reads the saved record again.
+ */
 @Stable
 class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     private val overlay = OverlayTimer(now)
     private var changes by mutableIntStateOf(0)
+
+    // a seek bar seek's position, shown until the next tick reads the record the seek updated
+    private var seekPosition: Long? = null
 
     val overlayShown: Boolean
         get() {
@@ -65,12 +91,45 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
         overlay.toggle()
         changes++
     }
+
+    fun tick() {
+        overlay.tick()
+        seekPosition = null
+        changes++
+    }
+
+    // onSeekBarSeek: K4 saves the position at once only while playing (PlayerController.updatePosition)
+    fun seek(controls: PlayerControls, progress: Int) {
+        overlay.show()
+        val position = progress * 1000L
+        controls.seekTo(position)
+        seekPosition = position.takeIf { controls.isPlaying }
+        changes++
+    }
+
+    val seekBarEnabled: Boolean get() = overlay.isSeekBarShown
+
+    fun content(controls: PlayerControls): OverlayContent {
+        changes
+        val url = controls.url
+        if (url.isEmpty()) return OverlayContent.NONE
+        val position = seekPosition ?: controls.savedPosition
+        val duration = controls.savedDuration
+        return OverlayContent(
+            shown = overlay.isShown,
+            timeLines = OverlayText.timeLines(position, duration),
+            fileName = OverlayText.fileName(url),
+            seekBarShown = overlay.isSeekBarShown,
+            seekBarMax = OverlayText.seconds(duration),
+            seekBarProgress = OverlayText.seconds(position),
+        )
+    }
 }
 
 /**
- * K4's player screen (fragment_player.xml): black, with the gesture panel over the video down to 50 dp above the
- * bottom, the strip left for the seek bar. onFinish closes the player after the gesture stopped it: to the file list,
- * or, with exitApp, out of M4.
+ * K4's player screen (fragment_player.xml): the video in Fill under the overlay, and the gesture panel over both down
+ * to 50 dp above the bottom, the strip left for the seek bar's drag. onFinish closes the player after the gesture
+ * stopped it: to the file list, or, with exitApp, out of M4.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -84,7 +143,30 @@ fun PlayerScreen(
     val finish = rememberUpdatedState(onFinish)
     val touches = remember(context, controls, state) { PlayerTouches(context, controls, state, finish) }
     DisposableEffect(touches) { onDispose(touches::cancel) }
+    DisposableEffect(state) {
+        val handler = Handler(Looper.getMainLooper())
+        val tick = object : Runnable {
+            override fun run() {
+                state.tick()
+                handler.postDelayed(this, OverlayTimer.TICK_INTERVAL)
+            }
+        }
+        handler.postDelayed(tick, OverlayTimer.TICK_INTERVAL)
+        onDispose { handler.removeCallbacks(tick) }
+    }
+    val content = state.content(controls)
     Box(modifier.fillMaxSize().background(Color.Black)) {
+        controls.player?.let { PlayerVideo(it) }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .seekBarDrag(
+                    enabled = { state.seekBarEnabled && OverlayText.seconds(controls.savedDuration) > 0 },
+                    max = { OverlayText.seconds(controls.savedDuration) },
+                    onSeek = { state.seek(controls, it) },
+                ),
+        )
+        PlayerOverlay(content)
         Box(
             Modifier
                 .fillMaxSize()
@@ -96,7 +178,23 @@ fun PlayerScreen(
     }
 }
 
+// PlayerFragment.initializePlayer: RESIZE_MODE_ZOOM on a TextureView (fragment_player.xml), so the video fills the
+// screen and its edges are cut off; row 207's fit on open is Phase 3
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun PlayerVideo(player: Player) {
+    val presentation = rememberPresentationState(player)
+    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+        PlayerSurface(
+            player,
+            Modifier.resizeWithContentScale(ContentScale.Crop, presentation.videoSizeDp).testTag(VIDEO_TAG),
+            SURFACE_TYPE_TEXTURE_VIEW,
+        )
+    }
+}
+
 const val GESTURE_PANEL_TAG = "gesturePanel"
+const val VIDEO_TAG = "video"
 
 /** PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the action. */
 private class PlayerTouches(
@@ -147,7 +245,10 @@ private class PlayerTouches(
         when (action) {
             GestureAction.None -> {}
             GestureAction.ToggleOverlay -> state.toggleOverlay()
-            GestureAction.PauseOrResume -> controls.pauseOrResume()
+            GestureAction.PauseOrResume -> {
+                controls.pauseOrResume()
+                state.showOverlay()
+            }
             GestureAction.CloseToList -> finish(exitApp = false)
             GestureAction.Exit -> finish(exitApp = true)
             is GestureAction.Jump -> controls.jump(action.distance, action.velocity)

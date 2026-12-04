@@ -112,29 +112,3 @@ class PlayerGestures(densityDpi: Int) {
         private const val DENSITY_DEFAULT = 160
     }
 }
-
-/**
- * When the overlay shows (PlayerFragment.showControls, hideControls, toggleControls): shown for 30 s from the last
- * show; hiding sets the show time far enough back. Hidden until first shown. Step 13 adds the times near the start and
- * end of a file when it stays up.
- */
-class OverlayTimer(private val now: () -> Long) {
-    private var shownAt: Long? = null
-
-    val isShown: Boolean get() = shownAt?.let { now() - it <= SHOW_TIME } ?: false
-
-    fun show() {
-        shownAt = now()
-    }
-
-    fun hide() {
-        shownAt = now() - SHOW_TIME * 2
-    }
-
-    fun toggle() = if (isShown) hide() else show()
-
-    companion object {
-        // PlayerFragment.UPDATE_CONTROLS_SHOW_TIME
-        const val SHOW_TIME = 30_000L
-    }
-}

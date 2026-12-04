@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -68,6 +69,7 @@ class SessionPlayerTest {
         override fun playNext() = record("playNext") { engine.playNext() }
         override fun seekForward() = record("seekForward") { engine.seekForward() }
         override fun seekBackward() = record("seekBackward") { engine.seekBackward() }
+        override fun seek(action: SeekAction) = record("seek $action") { engine.seek(action) }
     }
     private var carMode = false
     private var stops = 0
@@ -217,6 +219,19 @@ class SessionPlayerTest {
             listOf("seekForward", "seekForward", "seekBackward", "seekBackward", "seekBackward", "playNext"),
             calls,
         )
+    }
+
+    @Test
+    fun aSeekWithinTheFileGoesThroughTheHolderWhichSavesTheNewPosition() {
+        val a = long("a.mp4")
+        openAndPlay(a, listOf(a))
+
+        sessionPlayer.seekTo(600_000L)
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+
+        assertEquals(listOf("seek ${SeekAction.SeekTo(600_000L)}"), calls)
+        assertTrue(engine.player.currentPosition >= 600_000L)
+        assertEquals("the record has the new position at once, as PlayerController.seekTo saves it", 600_000L, files[a].position)
     }
 
     @Test

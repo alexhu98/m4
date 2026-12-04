@@ -36,33 +36,7 @@ class PlayerScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private class FakeControls : PlayerControls {
-        val calls = mutableListOf<String>()
-        override var isPlaying = true
-        override var savedDuration = 600_000L
-
-        override fun pauseOrResume() {
-            calls += "pauseOrResume"
-        }
-
-        override fun stop() {
-            calls += "stop"
-        }
-
-        override fun jump(distance: Float, velocity: Float) {
-            calls += "jump ${distance.toInt()} ${if (velocity > 0) "right" else "left"}"
-        }
-
-        override fun playPrevious(markFinished: Boolean) {
-            calls += "playPrevious markFinished=$markFinished"
-        }
-
-        override fun playNext(markFinished: Boolean) {
-            calls += "playNext markFinished=$markFinished"
-        }
-    }
-
-    private val controls = FakeControls()
+    private val controls = FakePlayerControls()
     private var now = 1_000_000L
     private val state = PlayerScreenState { now }
     private val finishes = mutableListOf<Boolean>()
@@ -165,11 +139,14 @@ class PlayerScreenTest {
     fun doubleTapInTheMiddleHalfPausesOrResumes() {
         compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(center()) }
         idle(TAP_CONFIRM_MILLIS)
-        assertEquals(listOf("pauseOrResume"), controls.calls)
-        assertFalse("a double tap is no single tap", state.overlayShown)
+        assertTrue("pausing or resuming shows the overlay", state.overlayShown)
+        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(center()) }
+        idle(TAP_CONFIRM_MILLIS)
+        assertEquals(listOf("pauseOrResume", "pauseOrResume"), controls.calls)
+        assertTrue("a double tap is no single tap, which would hide it", state.overlayShown)
         compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(Offset(panel.width / 8f, panel.height / 2f)) }
         idle(TAP_CONFIRM_MILLIS)
-        assertEquals(listOf("pauseOrResume"), controls.calls)
+        assertEquals(listOf("pauseOrResume", "pauseOrResume"), controls.calls)
     }
 
     @Test

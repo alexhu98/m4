@@ -33,6 +33,10 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            // -PlookCheck=<png path> renders the player with its overlay at the S26's size for the look check
+            it.systemProperty("m4.lookCheck", project.findProperty("lookCheck")?.toString().orEmpty())
+        }
     }
 
     sourceSets {
@@ -53,6 +57,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.exoplayer.dash)
+    implementation(libs.media3.ui.compose)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.crashlytics)
     debugImplementation(libs.compose.ui.tooling)
