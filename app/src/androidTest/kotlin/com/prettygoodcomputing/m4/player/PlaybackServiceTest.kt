@@ -136,6 +136,25 @@ class PlaybackServiceTest {
         }
     }
 
+    @Test
+    fun aStopBeforeTheControllerConnectsLeavesNothingPlaying() {
+        val long = clip("silence-1min.mp4", "long.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+
+            onMain {
+                activity.playback.open(long, listOf(long))
+                activity.playback.stop()
+            }
+            SystemClock.sleep(3_000)
+
+            assertNull(onMain { activity.playback.controller })
+            assertFalse("the playlist never opened", serviceRunning())
+            assertNull(platformToken())
+        }
+    }
+
     private fun playingNotification(): Notification? =
         context.getSystemService(NotificationManager::class.java).activeNotifications
             .firstOrNull { it.id == PlayingNotification.NOTIFICATION_ID }?.notification

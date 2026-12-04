@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import androidx.media3.test.utils.FakeAudioRenderer
 import androidx.media3.test.utils.FakeClock
@@ -136,7 +137,7 @@ class GestureCommandsTest {
         assertTrue(files[urls[1]].finished)
 
         val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
-        send(notification, PlaybackCommands.NEXT_FILE, Bundle.EMPTY)
+        send(notification, PlaybackCommands.NEXT_FILE, PlaybackCommands.moveArgs(true))
         assertEquals(urls[0], engine.url)
         assertFalse("the notification's Next file marks nothing", files[urls[2]].finished)
     }
@@ -146,6 +147,8 @@ class GestureCommandsTest {
     fun jumpSeeksFromTheSavedPositionBySwipeDistanceAndSpeed() {
         val m4 = connect()
         assertEquals(0L, files[urls[1]].position)
+        assertEquals(SessionError.ERROR_BAD_VALUE, send(m4, PlaybackCommands.JUMP, Bundle.EMPTY))
+        assertEquals(0L, engine.player.currentPosition)
         // 120 px at 1500 px/s: 5 s per 60 px, times 1.5
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(120f, 1500f)))
         assertEquals(15_000L, engine.player.currentPosition)

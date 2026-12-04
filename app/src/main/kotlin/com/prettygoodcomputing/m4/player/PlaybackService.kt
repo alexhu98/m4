@@ -139,7 +139,7 @@ class PlaybackSessionCallback(
                         .build(),
                 )
                 .setMediaButtonPreferences(notificationButtons)
-        } else if (controller.uid == Process.myUid()) {
+        } else if (isM4(session, controller)) {
             sessionCommands.add(PlaybackCommands.OPEN)
                 .add(PlaybackCommands.PREVIOUS_FILE)
                 .add(PlaybackCommands.JUMP)
@@ -156,26 +156,25 @@ class PlaybackSessionCallback(
         when (customCommand.customAction) {
             // PlayerService.onFastForward and onStop
             PlaybackCommands.ACTION_NEXT_FILE -> {
-                markFinishedIfAsked(controller, args)
+                markFinishedIfAsked(session, controller, args)
                 engine.playNext()
             }
             PlaybackCommands.ACTION_STOP -> session.player.stop()
             PlaybackCommands.ACTION_OPEN -> return open(args)
             // PlayerFragment's swipes on the video
             PlaybackCommands.ACTION_PREVIOUS_FILE -> {
-                markFinishedIfAsked(controller, args)
+                markFinishedIfAsked(session, controller, args)
                 engine.playPrevious()
             }
-            PlaybackCommands.ACTION_JUMP ->
-                engine.jump(args.getFloat(PlaybackCommands.KEY_DISTANCE), args.getFloat(PlaybackCommands.KEY_VELOCITY))
+            PlaybackCommands.ACTION_JUMP -> return jump(args)
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
     // the mark and the move happen together here, so no position tick between them can clear the mark
-    private fun markFinishedIfAsked(controller: ControllerInfo, args: Bundle) {
-        if (controller.uid == Process.myUid() && args.getBoolean(PlaybackCommands.KEY_MARK_FINISHED)) {
+    private fun markFinishedIfAsked(session: MediaSession, controller: ControllerInfo, args: Bundle) {
+        if (isM4(session, controller) && args.getBoolean(PlaybackCommands.KEY_MARK_FINISHED)) {
             engine.markFinished()
         }
     }
@@ -184,6 +183,14 @@ class PlaybackSessionCallback(
         val url = args.getString(PlaybackCommands.KEY_URL)
             ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
         engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    private fun jump(args: Bundle): ListenableFuture<SessionResult> {
+        if (!args.containsKey(PlaybackCommands.KEY_DISTANCE) || !args.containsKey(PlaybackCommands.KEY_VELOCITY)) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        }
+        engine.jump(args.getFloat(PlaybackCommands.KEY_DISTANCE), args.getFloat(PlaybackCommands.KEY_VELOCITY))
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 

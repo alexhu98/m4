@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -82,6 +83,7 @@ fun PlayerScreen(
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
     val touches = remember(context, controls, state) { PlayerTouches(context, controls, state, finish) }
+    DisposableEffect(touches) { onDispose(touches::cancel) }
     Box(modifier.fillMaxSize().background(Color.Black)) {
         Box(
             Modifier
@@ -110,6 +112,13 @@ private class PlayerTouches(
     fun onTouch(event: MotionEvent): Boolean {
         detector.onTouchEvent(event)
         return true
+    }
+
+    fun cancel() {
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        detector.onTouchEvent(event)
+        event.recycle()
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {

@@ -13,9 +13,10 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
 /**
  * M4's MediaController on PlaybackService. It connects when a playlist opens, which starts the service, and lets the
  * service go when the service shuts down (Stop) or the screen releases it. The player screen's controls act only on
- * a connected controller. Call it on the main thread.
+ * a connected controller, except Stop, which drops a connection still under way so its playlist never opens. Call it
+ * on the main thread.
  */
-class PlaybackConnection(context: Context, private val files: FileItemStore) : PlayerControls {
+class PlaybackConnection(context: Context, private val fileItems: FileItemStore) : PlayerControls {
     private val context = context.applicationContext
     private var pending: ListenableFuture<MediaController>? = null
 
@@ -31,14 +32,17 @@ class PlaybackConnection(context: Context, private val files: FileItemStore) : P
         get() = controller?.playWhenReady == true
 
     override val savedDuration: Long
-        get() = controller?.currentMediaItem?.mediaId?.let { files[it].duration } ?: 0L
+        get() = controller?.currentMediaItem?.mediaId?.let { fileItems[it].duration } ?: 0L
 
     override fun pauseOrResume() {
         controller?.run { if (playWhenReady) pause() else play() }
     }
 
     override fun stop() {
-        controller?.stop()
+        when (val controller = controller) {
+            null -> release()
+            else -> controller.stop()
+        }
     }
 
     override fun jump(distance: Float, velocity: Float) = send(PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(distance, velocity))

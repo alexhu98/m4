@@ -1,6 +1,9 @@
 package com.prettygoodcomputing.m4.player
 
 import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
@@ -64,11 +67,12 @@ class PlayerScreenTest {
     private val state = PlayerScreenState { now }
     private val finishes = mutableListOf<Boolean>()
     private var panel = IntSize.Zero
+    private var shown by mutableStateOf(true)
 
     @Before
     fun show() {
         compose.setContent {
-            PlayerScreen(controls, onFinish = { finishes += it }, state = state)
+            if (shown) PlayerScreen(controls, onFinish = { finishes += it }, state = state)
         }
         compose.waitForIdle()
         panel = compose.onNodeWithTag(GESTURE_PANEL_TAG).fetchSemanticsNode().size
@@ -142,6 +146,18 @@ class PlayerScreenTest {
         tap()
         assertEquals(listOf("stop"), controls.calls)
         assertEquals(listOf(false), finishes)
+    }
+
+    @Test
+    fun aTapStillWaitingToBeConfirmedWhenTheScreenGoesDoesNothing() {
+        controls.isPlaying = false
+        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { click(center()) }
+        assertEquals(emptyList<Boolean>(), finishes)
+        shown = false
+        compose.waitForIdle()
+        idle(TAP_CONFIRM_MILLIS)
+        assertEquals(emptyList<String>(), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
     }
 
     @Test
