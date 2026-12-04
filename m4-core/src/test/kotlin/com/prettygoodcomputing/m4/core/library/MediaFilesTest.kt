@@ -57,6 +57,7 @@ class MediaFilesTest {
     }
 
     @Test
+    @Covers(98)
     fun pointerFileHoldsTheLinkThenTheSizeThenTheDurationInSeconds() {
         assertEquals(
             StreamingPointer("http://192.0.2.1:8080/media/clip.mp4", 734003200L, 1_800_000L),
