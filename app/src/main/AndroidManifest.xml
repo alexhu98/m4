@@ -32,6 +32,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".folders.FoldersActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:label="@string/title_activity_folders"
+            android:parentActivityName=".MainActivity"
+            android:screenOrientation="sensor" />
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:label="@string/title_activity_settings"
+            android:parentActivityName=".MainActivity"
+            android:screenOrientation="sensor" />
         <service
             android:name=".player.PlaybackService"
             android:exported="false"

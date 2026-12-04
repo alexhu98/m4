@@ -11,6 +11,7 @@ import com.prettygoodcomputing.m4.core.LogLevel
 import com.prettygoodcomputing.m4.core.LogSink
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileSorter
+import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderTotals
@@ -93,6 +94,9 @@ class M4Application : Application() {
 
         lateinit var volumeNames: VolumeNames
             private set
+
+        // a folder's name as the list's title and the Folders screen show it
+        fun folderName(folder: String): String = LibraryText.formatFolderName(folder, volumeNames::name)
     }
 }
 

@@ -11,6 +11,11 @@ class StreamingSetting(context: Context) {
 
     fun value(): String = prefs.getString(ServerPaths.KEY, "") ?: ""
 
+    // EditTextPreference's persistString: the text as typed
+    fun setValue(value: String) {
+        prefs.edit().putString(ServerPaths.KEY, value).apply()
+    }
+
     companion object {
         fun fileName(context: Context): String = "${context.packageName}_preferences"
     }

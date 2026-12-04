@@ -16,14 +16,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
-import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
+import com.prettygoodcomputing.m4.folders.FoldersActivity
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
 import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
+import com.prettygoodcomputing.m4.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 
 class MainActivity : ComponentActivity() {
@@ -66,11 +67,13 @@ class MainActivity : ComponentActivity() {
                 when (val state = player) {
                     null -> ListScreen(
                         list,
-                        ::folderName,
+                        M4Application::folderName,
                         M4Application.folderTotals,
                         onExit = ::exitFromList,
                         onExitApp = ::exitFromDrawer,
                         onBack = ::finish,
+                        onFolders = ::openFolders,
+                        onSettings = ::openSettings,
                         onMediaButton = mediaButtons::press,
                         onMediaButtonRelease = mediaButtons::release,
                     )
@@ -147,8 +150,6 @@ class MainActivity : ComponentActivity() {
         M4Application.fileItems.save()
     }
 
-    private fun folderName(folder: String): String = LibraryText.formatFolderName(folder, M4Application.volumeNames::name)
-
     // PlayerFragment.onStop: leaving the player stops it and closes M4
     override fun onStop() {
         super.onStop()
@@ -190,6 +191,25 @@ class MainActivity : ComponentActivity() {
         M4Application.fileItems.save(removeDeleted)
         if (!isFinishing) finishAndRemoveTask()
     }
+
+    // the Folders screen's result: the pages rebuilt on the same folder if it's still selected, else the first
+    private val foldersRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null) {
+            list.setSelectedFolders(data.getStringArrayExtra(FoldersActivity.EXTRA_SELECTED_FOLDERS)?.toList().orEmpty())
+        }
+    }
+
+    // back from Settings, however it closed: the server may have changed, so it's probed again and the list redrawn
+    private val settingsRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        M4Application.streamingServer.refreshAsync()
+        list.notifyDataSetChanged()
+    }
+
+    // the drawer's Folders and Settings
+    private fun openFolders() = foldersRequest.launch(FoldersActivity.newIntent(this))
+
+    private fun openSettings() = settingsRequest.launch(SettingsActivity.newIntent(this))
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         M4Application.log.v(TAG, "startup permissions $results")

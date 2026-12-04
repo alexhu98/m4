@@ -263,7 +263,7 @@ private fun FolderPages(model: FolderListModel) {
     if (folders.isEmpty()) {
         return
     }
-    key(folders.size) {
+    key(folders) {
         val count = folders.size
         val pagerState = rememberPagerState(
             initialPage = FolderPager.getPageInSameLap(FolderPager.getStartPage(count), model.folderIndex, count),

@@ -115,6 +115,15 @@ class FolderListModel(
         lastPauseTime = now
     }
 
+    // MainActivity's Folders result: the folders saved and their pages rebuilt, on the same folder if it's still
+    // selected, else the first
+    fun setSelectedFolders(selected: List<String>) {
+        val folder = currentFolder
+        settings.setSelectedFolders(selected)
+        folders = selected
+        selectFolder(maxOf(0, selected.indexOf(folder)))
+    }
+
     // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept;
     // nothing with no folder, as K4 has no page to refresh
     fun refresh() {
@@ -243,7 +252,7 @@ class FolderListModel(
     }
 
     // MainActivity.notifyDataSetChangedImpl: the page on screen selects the selected file again and redraws
-    private fun notifyDataSetChanged() {
+    fun notifyDataSetChanged() {
         val folder = currentFolder
         if (folder.isNotEmpty()) {
             selectInPage(folder, selectedItem())

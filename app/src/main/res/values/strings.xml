@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">M4</string>
+    <string name="action_add_folder">Add folder</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_discover">Discover Streaming Folders</string>
+    <string name="action_mode_done">Done</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_sort">Sort</string>
     <string name="action_sort_by_name">Sort by Name</string>
@@ -7,6 +11,7 @@
     <string name="action_sort_by_size">Sort by Size</string>
     <string name="action_sort_by_duration">Sort by Duration</string>
     <string name="channel_playing">Playing</string>
+    <string name="drag_handle">Drag handle</string>
     <string name="drawer_exit">Exit</string>
     <string name="drawer_folders">Folders</string>
     <string name="drawer_settings">Settings</string>
@@ -16,6 +21,13 @@
     <string name="media_seek_backward">Seek backward</string>
     <string name="media_seek_forward">Seek forward</string>
     <string name="media_stop">Stop</string>
+    <string name="navigate_up">Navigate up</string>
     <string name="navigation_drawer_open">Open navigation drawer</string>
+    <string name="pref_dialog_streaming_server">Primary server first, backup servers after commas</string>
+    <string name="pref_header_streaming">Streaming</string>
+    <string name="pref_streaming_server_info">%1$s\nIn use: %2$s</string>
+    <string name="pref_title_streaming_server">Streaming Server Path</string>
     <string name="progress">Progress</string>
+    <string name="title_activity_folders">Folders</string>
+    <string name="title_activity_settings">Settings</string>
 </resources>
