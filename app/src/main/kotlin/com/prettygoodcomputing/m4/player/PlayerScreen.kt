@@ -50,6 +50,8 @@ import com.prettygoodcomputing.m4.core.player.GestureAction
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
+import com.prettygoodcomputing.m4.core.player.PlayerOrientation
+import com.prettygoodcomputing.m4.core.player.ScreenOnTimer
 import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
 import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.player.VolumeKeyAction
@@ -70,6 +72,9 @@ interface PlayerControls {
     val savedPosition: Long
     val savedDuration: Long
 
+    // the playing file is marked rotated (a turned video)
+    val isRotated: Boolean
+
     fun pauseOrResume()
     fun stop()
     fun seekTo(position: Long)
@@ -79,14 +84,16 @@ interface PlayerControls {
 }
 
 /**
- * The player screen's own state: whether the overlay, its seek bar and the volume bar show, redrawn by K4's 1 s tick
- * (PlayerFragment.updateProgress), which also reads the saved record again. Every show checks the volume bar's 5 s and
- * starts the tick over, as K4's showControls runs updateProgress; a hide doesn't.
+ * The player screen's own state: whether the overlay, its seek bar and the volume bar show and whether the screen
+ * stays on, redrawn by K4's 1 s tick (PlayerFragment.updateProgress), which also reads the saved record again. Every
+ * show checks the volume bar's 5 s and starts the tick over, as K4's showControls runs updateProgress; a hide doesn't.
  */
 @Stable
 class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     private val overlay = OverlayTimer(now)
     private val volumeBar = VolumeBarTimer(now)
+    private val screenOn = ScreenOnTimer(now)
+    private var screenKeptOn = true
     private var changes by mutableIntStateOf(0)
 
     // a seek bar seek's position, shown until the next tick reads the record the seek updated
@@ -131,9 +138,17 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
         changes++
     }
 
-    fun tick() {
+    // MainActivity.hideMainLayout keeps the screen on from the show; the tick then follows updateKeepScreenOn
+    val keepScreenOn: Boolean
+        get() {
+            changes
+            return screenKeptOn
+        }
+
+    fun tick(isPlaying: Boolean) {
         overlay.tick()
         volumeBar.tick()
+        screenKeptOn = screenOn.keepOn(isPlaying)
         seekPosition = null
         changes++
     }
@@ -172,8 +187,8 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
 /**
  * K4's player screen (fragment_player.xml): the video in Fill under the overlay, and the gesture panel over both down
  * to 50 dp above the bottom, the strip left for the seek bar's drag. The screen holds the focus, so the volume keys
- * reach it. onFinish closes the player after a gesture or a volume key stopped it: to the file list, or, with exitApp,
- * out of M4.
+ * reach it, and runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the player
+ * after a gesture or a volume key stopped it: to the file list, or, with exitApp, out of M4.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -190,11 +205,12 @@ fun PlayerScreen(
     DisposableEffect(touches) { onDispose(touches::cancel) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
+    val currentControls = rememberUpdatedState(controls)
     DisposableEffect(state) {
         val handler = Handler(Looper.getMainLooper())
         val tick = object : Runnable {
             override fun run() {
-                state.tick()
+                state.tick(currentControls.value.isPlaying)
                 handler.postDelayed(this, OverlayTimer.TICK_INTERVAL)
             }
         }
@@ -209,6 +225,7 @@ fun PlayerScreen(
             state.tickRestarter = {}
         }
     }
+    PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated))
     val content = state.content(controls)
     val drawn = rememberUpdatedState(content)
     val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }

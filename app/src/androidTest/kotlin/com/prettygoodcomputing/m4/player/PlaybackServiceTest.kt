@@ -1,26 +1,17 @@
 package com.prettygoodcomputing.m4.player
 
-import android.Manifest
-import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationManager
-import android.content.Intent
 import android.media.session.MediaController
-import android.media.session.MediaSession
 import android.media.session.PlaybackState
-import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
-import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.testing.Covers
-import java.io.File
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -41,60 +32,24 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class PlaybackServiceTest {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
-    private val clips = File(context.filesDir, "test-clips")
+    private val device = DeviceSupport()
+    private val context = device.context
 
     @Before
-    fun grantPermissions() {
-        // granted first, so no prompt covers MainActivity while the service goes to the foreground
-        val permissions = buildList {
-            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        permissions.forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
-    }
+    fun grantPermissions() = device.grantPermissions()
 
     @After
-    fun stopServiceAndDeleteClips() {
-        context.stopService(Intent(context, PlaybackService::class.java))
-        clips.deleteRecursively()
-    }
+    fun stopServiceAndDeleteClips() = device.stopServiceAndDeleteClips()
 
-    private fun clip(asset: String, name: String): String {
-        clips.mkdirs()
-        val file = File(clips, name)
-        instrumentation.context.assets.open("clips/$asset").use { input -> file.outputStream().use { input.copyTo(it) } }
-        return Uri.fromFile(file).toString().also { M4Application.fileItems.update(FileItem(it)) }
-    }
+    private fun clip(asset: String, name: String) = device.clip(asset, name)
 
-    private fun <T> onMain(read: () -> T): T {
-        var value: T? = null
-        instrumentation.runOnMainSync { value = read() }
-        @Suppress("UNCHECKED_CAST")
-        return value as T
-    }
+    private fun <T> onMain(read: () -> T): T = device.onMain(read)
 
-    private fun waitFor(what: String, state: () -> String = { "" }, condition: () -> Boolean) {
-        val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
-        while (!onMain(condition)) {
-            if (SystemClock.elapsedRealtime() >= end) throw AssertionError("timed out waiting for $what ${onMain(state)}")
-            SystemClock.sleep(100)
-        }
-    }
+    private fun waitFor(what: String, state: () -> String = { "" }, condition: () -> Boolean) = device.waitFor(what, state, condition)
 
-    private fun serviceRunning(): Boolean {
-        @Suppress("DEPRECATION") // still lists the caller's own services
-        val running = context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
-        return running.any { it.service.className == PlaybackService::class.java.name }
-    }
+    private fun serviceRunning() = device.serviceRunning()
 
-    // the platform session's token, from the media notification Media3 posts while M4 plays
-    private fun platformToken(): MediaSession.Token? =
-        context.getSystemService(NotificationManager::class.java).activeNotifications.firstNotNullOfOrNull {
-            @Suppress("DEPRECATION")
-            it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
-        }
+    private fun platformToken() = device.platformToken()
 
     @Test
     @Covers(252)
@@ -155,9 +110,7 @@ class PlaybackServiceTest {
         }
     }
 
-    private fun playingNotification(): Notification? =
-        context.getSystemService(NotificationManager::class.java).activeNotifications
-            .firstOrNull { it.id == PlayingNotification.NOTIFICATION_ID }?.notification
+    private fun playingNotification() = device.playingNotification()
 
     // the clock Media3 shows while playing counts from the time the position was 0
     private fun clockMatches(controller: androidx.media3.session.MediaController): Boolean {
@@ -229,9 +182,5 @@ class PlaybackServiceTest {
             waitFor("the service to shut") { !serviceRunning() }
             waitFor("the notification to go") { playingNotification() == null }
         }
-    }
-
-    private companion object {
-        const val TIMEOUT_MS = 20_000L
     }
 }

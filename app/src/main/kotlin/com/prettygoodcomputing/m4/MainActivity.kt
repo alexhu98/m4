@@ -14,14 +14,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.player.PlaybackConnection
+import com.prettygoodcomputing.m4.player.PlayerScreen
+import com.prettygoodcomputing.m4.player.PlayerScreenState
 
 class MainActivity : ComponentActivity() {
-    internal val playback by lazy { PlaybackConnection(this, M4Application.fileItems) }
+    internal val playback by lazy {
+        PlaybackConnection(this, M4Application.fileItems, M4Application.log).also { it.onClose = ::onPlaybackClosed }
+    }
+
+    // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
+    private var player by mutableStateOf<PlayerScreenState?>(null)
+
+    internal val playerShown: Boolean
+        get() = player != null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,13 +42,61 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        setContent { M4Theme { M4App() } }
+        setContent {
+            M4Theme {
+                when (val state = player) {
+                    null -> M4App()
+                    else -> PlayerScreen(playback, onFinish = ::closePlayer, state = state)
+                }
+            }
+        }
         if (savedInstanceState == null) requestStartupPermissions()
+    }
+
+    // MainActivity.playItem and PlayerFragment.playItem: with the player showing, url plays in the open playlist;
+    // otherwise the player shows with its overlay and opens the playlist at url
+    fun play(url: String, files: List<String>) {
+        if (player != null) {
+            playback.playItem(url)
+            return
+        }
+        player = PlayerScreenState().apply { showOverlay() }
+        playback.open(url, files)
+    }
+
+    // PlayerFragment.onStop: leaving the player stops it and closes M4
+    override fun onStop() {
+        super.onStop()
+        if (player != null) {
+            playback.stop()
+            closePlayer(exitApp = true)
+        }
     }
 
     override fun onDestroy() {
         playback.release()
         super.onDestroy()
+    }
+
+    // the session closed the player: the playlist ended or couldn't open (to the list), or it stopped on its own, from
+    // the notification or a headset (out of M4, as K4's onStop callback runs exitPlayer(true))
+    private fun onPlaybackClosed(exitApp: Boolean) {
+        if (player == null) return
+        playback.stop()
+        closePlayer(exitApp)
+    }
+
+    // MainActivity.onPlayerFragmentFinish, once the player was stopped: the list with the records saved, or exitApp
+    private fun closePlayer(exitApp: Boolean) {
+        if (player == null) return
+        player = null
+        if (exitApp) exitApp() else M4Application.fileItems.save()
+    }
+
+    // MainActivity.exitApp(true); an activity already finishing (a notification tap clears the task) leaves the task
+    private fun exitApp() {
+        M4Application.fileItems.save(removeDeleted = true)
+        if (!isFinishing) finishAndRemoveTask()
     }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->

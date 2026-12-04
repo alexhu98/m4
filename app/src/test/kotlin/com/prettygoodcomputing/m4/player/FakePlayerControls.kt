@@ -10,6 +10,7 @@ class FakePlayerControls : PlayerControls {
     override var url = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2001.mp4"
     override var savedPosition = 0L
     override var savedDuration = 600_000L
+    override var isRotated = false
 
     override fun pauseOrResume() {
         calls += "pauseOrResume"

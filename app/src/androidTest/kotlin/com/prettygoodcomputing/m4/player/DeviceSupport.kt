@@ -1,0 +1,80 @@
+package com.prettygoodcomputing.m4.player
+
+import android.Manifest
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Intent
+import android.media.session.MediaSession
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import androidx.test.platform.app.InstrumentationRegistry
+import com.prettygoodcomputing.m4.M4Application
+import com.prettygoodcomputing.m4.core.library.FileItem
+import java.io.File
+
+/** What the emulator tests share: local clips with their records, the main thread, waits, and the service's state. */
+class DeviceSupport {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()!!
+    val context = instrumentation.targetContext!!
+    private val clips = File(context.filesDir, "test-clips")
+
+    // granted first, so no prompt covers MainActivity while the service goes to the foreground
+    fun grantPermissions() {
+        val permissions = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        permissions.forEach { instrumentation.uiAutomation.grantRuntimePermission(context.packageName, it) }
+    }
+
+    fun stopServiceAndDeleteClips() {
+        context.stopService(Intent(context, PlaybackService::class.java))
+        clips.deleteRecursively()
+    }
+
+    // the clip copied from the test assets, with a fresh record
+    fun clip(asset: String, name: String, record: (String) -> FileItem = ::FileItem): String {
+        clips.mkdirs()
+        val file = File(clips, name)
+        instrumentation.context.assets.open("clips/$asset").use { input -> file.outputStream().use { input.copyTo(it) } }
+        return Uri.fromFile(file).toString().also { M4Application.fileItems.update(record(it)) }
+    }
+
+    fun <T> onMain(read: () -> T): T {
+        var value: T? = null
+        instrumentation.runOnMainSync { value = read() }
+        @Suppress("UNCHECKED_CAST")
+        return value as T
+    }
+
+    fun waitFor(what: String, state: () -> String = { "" }, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
+        while (!onMain(condition)) {
+            if (SystemClock.elapsedRealtime() >= end) throw AssertionError("timed out waiting for $what ${onMain(state)}")
+            SystemClock.sleep(100)
+        }
+    }
+
+    fun serviceRunning(): Boolean {
+        @Suppress("DEPRECATION") // still lists the caller's own services
+        val running = context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
+        return running.any { it.service.className == PlaybackService::class.java.name }
+    }
+
+    // the platform session's token, from the media notification Media3 posts while M4 plays
+    fun platformToken(): MediaSession.Token? =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.firstNotNullOfOrNull {
+            @Suppress("DEPRECATION")
+            it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+        }
+
+    fun playingNotification(): Notification? =
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .firstOrNull { it.id == PlayingNotification.NOTIFICATION_ID }?.notification
+
+    companion object {
+        const val TIMEOUT_MS = 20_000L
+    }
+}

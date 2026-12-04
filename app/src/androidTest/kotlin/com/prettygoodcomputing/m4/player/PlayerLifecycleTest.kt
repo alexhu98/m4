@@ -1,0 +1,104 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.pm.ActivityInfo
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.UiDevice
+import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.testing.Covers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The player screen in MainActivity on a device: full screen in landscape with the screen kept on while it shows, and
+ * how it closes. Leaving it (Home) or the notification's Stop closes M4; the playlist's end closes it to the list. The
+ * clip is a minute of silence with no video track, as in PlaybackServiceTest.
+ */
+@RunWith(AndroidJUnit4::class)
+class PlayerLifecycleTest {
+    private val device = DeviceSupport()
+
+    @Before
+    fun grantPermissions() = device.grantPermissions()
+
+    @After
+    fun stopServiceAndDeleteClips() = device.stopServiceAndDeleteClips()
+
+    private fun play(record: (String) -> FileItem = ::FileItem, test: (MainActivity) -> Unit) {
+        val long = device.clip("silence-1min.mp4", "long.mp4", record)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.play(long, listOf(long)) }
+            device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                activity.playback.controller?.isPlaying == true
+            }
+            test(activity)
+        }
+    }
+
+    private fun screenKeptOn(activity: MainActivity): Boolean =
+        activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+
+    private fun barsVisible(activity: MainActivity): Boolean =
+        ViewCompat.getRootWindowInsets(activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.statusBars()) == true
+
+    private fun closedM4(activity: MainActivity): Boolean = activity.isFinishing || activity.isDestroyed
+
+    @Test
+    @Covers(135, 219)
+    fun thePlayerShowsFullScreenInLandscapeWithTheScreenKeptOn() = play { activity ->
+        device.waitFor("sensor landscape") { activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+        device.waitFor("the screen kept on") { screenKeptOn(activity) }
+        device.waitFor("the system bars to hide") { !barsVisible(activity) }
+
+        device.onMain { activity.playback.pauseOrResume() }
+        device.waitFor("paused") { activity.playback.controller?.playWhenReady == false }
+        SystemClock.sleep(1_500)
+        assertTrue("kept on for 15 min after a pause", device.onMain { screenKeptOn(activity) })
+        assertTrue("the rotation didn't recreate the screen", device.onMain { activity.playerShown && !closedM4(activity) })
+    }
+
+    @Test
+    @Covers(219)
+    fun aTurnedVideoLocksOneLandscapeSide() = play({ FileItem(it, rotated = true) }) { activity ->
+        device.waitFor("landscape") { activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+    }
+
+    @Test
+    @Covers(137)
+    fun leavingThePlayerStopsPlaybackAndClosesM4() = play { activity ->
+        UiDevice.getInstance(device.instrumentation).pressHome()
+        device.waitFor("M4 to close") { closedM4(activity) }
+        device.waitFor("the service to shut") { !device.serviceRunning() }
+    }
+
+    @Test
+    fun theNotificationsStopClosesM4() = play { activity ->
+        device.waitFor("the notification") { device.playingNotification() != null }
+        device.onMain { device.playingNotification()!!.deleteIntent }.send()
+        device.waitFor("M4 to close") { closedM4(activity) }
+        device.waitFor("the service to shut") { !device.serviceRunning() }
+    }
+
+    @Test
+    fun theEndOfThePlaylistClosesThePlayerToTheList() = play { activity ->
+        device.onMain { activity.playback.seekTo(58_000L) }
+        device.waitFor("the player to close") { !activity.playerShown }
+        device.waitFor("the service to shut") { !device.serviceRunning() }
+        assertFalse("M4 stays open", device.onMain { closedM4(activity) })
+        device.waitFor("the screen allowed to time out") { !screenKeptOn(activity) }
+        device.waitFor("the system bars back") { barsVisible(activity) }
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, device.onMain { activity.requestedOrientation })
+    }
+}

@@ -49,7 +49,7 @@ class PlaybackService : MediaSessionService() {
             M4Application.folderSettings,
             M4Application.streamingServer::resolve,
             log,
-            PlaylistEndCloser(ClockTimers()) { log.v(TAG, "playlist ended") },
+            PlaylistEndCloser(ClockTimers(), ::playlistEnded),
         )
         player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown)
         setMediaNotificationProvider(PlayingNotification(this) { engine.playingDuration })
@@ -88,6 +88,15 @@ class PlaybackService : MediaSessionService() {
         session?.release()
         session = null
         super.onDestroy()
+    }
+
+    // PlayerFragment.onPlayerStopped's 10 ms close: M4's screen closes to the list, as K4's finish() with exitNext false,
+    // and its Stop then shuts the service
+    private fun playlistEnded() {
+        val session = session ?: return
+        session.connectedControllers.filter { isM4(session, it) }.forEach {
+            session.sendCustomCommand(it, PlaybackCommands.PLAYLIST_ENDED, Bundle.EMPTY)
+        }
     }
 
     // PlayerService.stopForegroundService: releasing the session disconnects every controller, so M4's own lets the
@@ -141,6 +150,7 @@ class PlaybackSessionCallback(
                 .setMediaButtonPreferences(notificationButtons)
         } else if (isM4(session, controller)) {
             sessionCommands.add(PlaybackCommands.OPEN)
+                .add(PlaybackCommands.PLAY_ITEM)
                 .add(PlaybackCommands.PREVIOUS_FILE)
                 .add(PlaybackCommands.JUMP)
         }
@@ -161,6 +171,7 @@ class PlaybackSessionCallback(
             }
             PlaybackCommands.ACTION_STOP -> session.player.stop()
             PlaybackCommands.ACTION_OPEN -> return open(args)
+            PlaybackCommands.ACTION_PLAY_ITEM -> return playItem(args)
             // PlayerFragment's swipes on the video
             PlaybackCommands.ACTION_PREVIOUS_FILE -> {
                 markFinishedIfAsked(session, controller, args)
@@ -183,6 +194,13 @@ class PlaybackSessionCallback(
         val url = args.getString(PlaybackCommands.KEY_URL)
             ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
         engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    private fun playItem(args: Bundle): ListenableFuture<SessionResult> {
+        val url = args.getString(PlaybackCommands.KEY_URL)
+            ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        engine.playItem(url)
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
@@ -228,24 +246,28 @@ class PlaybackSessionCallback(
         return SessionResult.RESULT_SUCCESS
     }
 
-    // M4's own Media3 controller, not the notification's (Media3 sends it the headset's buttons) or a platform one in
-    // M4's process (Media3 passes media buttons on through one while the notification's isn't connected)
-    private fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
-        controller.uid == Process.myUid() &&
-            controller.controllerVersion != ControllerInfo.LEGACY_CONTROLLER_VERSION &&
-            !session.isMediaNotificationController(controller)
-
     private companion object {
         const val TAG = "PlaybackSessionCallback"
     }
 }
 
+// M4's own Media3 controller, not the notification's (Media3 sends it the headset's buttons) or a platform one in M4's
+// process (Media3 passes media buttons on through one while the notification's isn't connected)
+@OptIn(UnstableApi::class)
+internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
+    controller.uid == Process.myUid() &&
+        controller.controllerVersion != ControllerInfo.LEGACY_CONTROLLER_VERSION &&
+        !session.isMediaNotificationController(controller)
+
 /**
- * The session's own commands: M4 alone opens a playlist at a file, plays the previous file and jumps; Next file and
- * Stop are also the notification's buttons on Android 13 and later. Only M4 may mark the file finished on the way.
+ * The session's own commands: M4 alone opens a playlist at a file, plays another file in it, plays the previous file
+ * and jumps; Next file and Stop are also the notification's buttons on Android 13 and later. Only M4 may mark the file
+ * finished on the way. Playlist ended goes the other way, from the session to M4's controller.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"
+    const val ACTION_PLAY_ITEM = "com.prettygoodcomputing.m4.player.PLAY_ITEM"
+    const val ACTION_PLAYLIST_ENDED = "com.prettygoodcomputing.m4.player.PLAYLIST_ENDED"
     const val ACTION_NEXT_FILE = "com.prettygoodcomputing.m4.player.NEXT_FILE"
     const val ACTION_PREVIOUS_FILE = "com.prettygoodcomputing.m4.player.PREVIOUS_FILE"
     const val ACTION_JUMP = "com.prettygoodcomputing.m4.player.JUMP"
@@ -257,6 +279,8 @@ object PlaybackCommands {
     const val KEY_VELOCITY = "velocity"
 
     val OPEN = SessionCommand(ACTION_OPEN, Bundle.EMPTY)
+    val PLAY_ITEM = SessionCommand(ACTION_PLAY_ITEM, Bundle.EMPTY)
+    val PLAYLIST_ENDED = SessionCommand(ACTION_PLAYLIST_ENDED, Bundle.EMPTY)
     val NEXT_FILE = SessionCommand(ACTION_NEXT_FILE, Bundle.EMPTY)
     val PREVIOUS_FILE = SessionCommand(ACTION_PREVIOUS_FILE, Bundle.EMPTY)
     val JUMP = SessionCommand(ACTION_JUMP, Bundle.EMPTY)
@@ -268,6 +292,8 @@ object PlaybackCommands {
         putFloat(KEY_DISTANCE, distance)
         putFloat(KEY_VELOCITY, velocity)
     }
+
+    fun playItemArgs(url: String): Bundle = Bundle().apply { putString(KEY_URL, url) }
 
     fun openArgs(url: String, files: List<String>): Bundle = Bundle().apply {
         putString(KEY_URL, url)

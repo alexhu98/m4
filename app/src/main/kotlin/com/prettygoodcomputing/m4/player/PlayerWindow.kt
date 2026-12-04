@@ -1,0 +1,56 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.pm.ActivityInfo
+import android.view.Window
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.prettygoodcomputing.m4.core.player.PlayerOrientation
+
+/**
+ * The activity's window while the player shows: the system bars hidden, hidden again whenever the window regains the
+ * focus (App.enterImmersiveMode from MainActivity.showPlayer and onWindowFocusChanged); the screen kept on as the
+ * 1 s tick says (PlayerFragment.updateKeepScreenOn); and landscape, one side only for a turned video
+ * (PlayerFragment.lockRotatedVideo). When the player goes, the bars show, the screen may time out and the window keeps
+ * sensor landscape, as K4's PlayerFragment.finish and showMainLayout leave it.
+ */
+@Composable
+internal fun PlayerWindow(keepScreenOn: Boolean, orientation: PlayerOrientation) {
+    val activity = LocalActivity.current ?: return
+    val window = activity.window
+    val view = LocalView.current
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) {
+        if (focused) {
+            WindowCompat.getInsetsController(window, view).run {
+                hide(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
+    }
+    LaunchedEffect(keepScreenOn) { window.keepScreenOn(keepScreenOn) }
+    LaunchedEffect(orientation) { activity.requestedOrientation = orientation.activityInfo() }
+    DisposableEffect(activity) {
+        onDispose {
+            WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
+            window.keepScreenOn(false)
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+}
+
+private fun Window.keepScreenOn(on: Boolean) {
+    if (on) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+}
+
+private fun PlayerOrientation.activityInfo(): Int = when (this) {
+    PlayerOrientation.SENSOR_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+}
