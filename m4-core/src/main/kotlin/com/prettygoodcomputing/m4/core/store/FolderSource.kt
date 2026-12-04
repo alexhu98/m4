@@ -45,6 +45,14 @@ object FolderUrls {
 
     fun parseStreamingFolderUrl(url: String): String = url.substringBeforeLast(STREAMING_FOLDER_SEPARATOR)
 
+    // the storage volume a folder or file is on, read from the text after its last slash; "primary" when it names none
+    fun parseUuid(url: String): String {
+        val tokens = URLDecoder.decode(url, "UTF-8").substringAfterLast("/").split(":")
+        return if (tokens.size > 1) tokens[0] else PRIMARY_VOLUME
+    }
+
+    const val PRIMARY_VOLUME = "primary"
+
     // the key a folder's options are saved under: a streaming folder's link without its name
     fun optionsKey(folder: String): String = when (folder.contains(STREAMING_FOLDER_SEPARATOR)) {
         true -> parseStreamingFolderUrl(folder)

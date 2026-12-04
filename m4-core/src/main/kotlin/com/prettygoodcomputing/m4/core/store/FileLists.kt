@@ -10,7 +10,8 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * K4's folder lists (DataStore.refreshFileList and its list cache): a refresh prunes removed records, lists the
  * folder, updates its records, marks missing files removed, sorts by the folder's options and keeps the sorted URLs
- * until the next refresh or an options change. The app keeps one instance, with the one FileSorter.
+ * until the next refresh or an options change, which also drop the folder's volume's free space. The app keeps one
+ * instance, with the one FileSorter and FreeSpace.
  */
 class FileLists(
     private val files: FileItemStore,
@@ -19,6 +20,7 @@ class FileLists(
     private val local: LocalFolderSource,
     private val streaming: StreamingFolderSource,
     private val log: M4Log,
+    private val freeSpace: FreeSpace = FreeSpace { 0L },
 ) {
     private val cache = mutableMapOf<String, List<String>>()
 
@@ -42,6 +44,7 @@ class FileLists(
         }
         synchronized(this) {
             val sorted = listed?.let { sort(folder, it) }.orEmpty()
+            freeSpace.uncache(folder)
             cache[folder] = sorted
             return sorted
         }
@@ -53,6 +56,7 @@ class FileLists(
             settings.setOptions(folder, options)
             if (resort) {
                 cache.remove(folder)
+                freeSpace.uncache(folder)
                 sorter.clearScores()
             }
         }
