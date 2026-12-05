@@ -22,6 +22,7 @@ class SeekQueue(
         private set
     var forwardCount = 0
         private set(value) {
+            if (field == value) return
             field = value
             onChange()
         }
@@ -29,11 +30,13 @@ class SeekQueue(
         private set
     var repeat = false
         private set(value) {
+            if (field == value) return
             field = value
             onChange()
         }
     var fast = false
         private set(value) {
+            if (field == value) return
             field = value
             onChange()
         }

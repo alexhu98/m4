@@ -88,8 +88,8 @@ interface PlayerHolder {
  * seeks to the next sync frame and no audio focus or "becoming noisy" handling (P2-D08). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
  * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next.
- * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, fast and speed
- * go to seekRepeatListener whenever they change.
+ * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
+ * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
  * Call it on the looper the player was built on.
  */

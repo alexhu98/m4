@@ -232,7 +232,7 @@ class SeekRepeatCommandsTest {
     }
 
     @Test
-    fun aSeekFromAMediaButtonOrAStopSetsTheSpeedBackToOne() {
+    fun aSeekFromAMediaButtonALongPressOrAStopSetsTheSpeedBackToOne() {
         val m4 = connect()
         m4.play()
         settle()
@@ -250,8 +250,13 @@ class SeekRepeatCommandsTest {
         assertEquals(1f, speed)
 
         send(m4, PlaybackCommands.STEP_SPEED)
+        send(m4, PlaybackCommands.SEEK_FORWARD_REPEAT)
+        assertEquals("a forward long press sets the speed back to 1x too", 1f, speed)
+        send(m4, PlaybackCommands.CANCEL_SEEK_REPEAT)
+
+        send(m4, PlaybackCommands.STEP_SPEED)
         send(m4, PlaybackCommands.SEEK_BACKWARD_REPEAT)
-        assertEquals("a long press sets the speed back to 1x too", 1f, speed)
+        assertEquals("a backward long press sets the speed back to 1x too", 1f, speed)
         send(m4, PlaybackCommands.CANCEL_SEEK_REPEAT)
 
         send(m4, PlaybackCommands.STEP_SPEED)
