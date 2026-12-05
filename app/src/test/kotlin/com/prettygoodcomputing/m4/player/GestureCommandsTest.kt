@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.core.os.bundleOf
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -161,11 +162,16 @@ class GestureCommandsTest {
     @Test
     fun theColumnsSeeksResumeAPausedPlayerAndSetTheSpeedBackToOne() {
         val m4 = connect()
+        val transitions = mutableListOf<String?>()
+        m4.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                transitions += mediaItem?.mediaId
+            }
+        })
         assertFalse(engine.player.playWhenReady)
         send(m4, PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
         assertEquals(3f, engine.playbackSpeed)
-        m4.seekToNext()
-        settle()
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.SEEK_FORWARD, Bundle.EMPTY))
         assertTrue("a forward seek resumes", engine.player.playWhenReady)
         assertEquals(1f, engine.playbackSpeed)
         val forward = engine.player.currentPosition
@@ -174,11 +180,12 @@ class GestureCommandsTest {
         m4.pause()
         settle()
         send(m4, PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
-        m4.seekToPrevious()
-        settle()
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.SEEK_BACKWARD, Bundle.EMPTY))
         assertTrue("a backward seek resumes", engine.player.playWhenReady)
         assertEquals(1f, engine.playbackSpeed)
         assertTrue("seeked back from $forward", engine.player.currentPosition < forward)
+        assertEquals(urls[1], engine.url)
+        assertEquals("M4's controller never shows another file, even for a moment", emptyList<String?>(), transitions)
     }
 
     @Test
@@ -194,12 +201,16 @@ class GestureCommandsTest {
     }
 
     @Test
-    fun onlyM4CanSendThePreviousFileAndJump() {
+    fun onlyM4CanSendThePreviousFileJumpAndTheColumnsSeeks() {
+        val commands = listOf(
+            PlaybackCommands.PREVIOUS_FILE,
+            PlaybackCommands.JUMP,
+            PlaybackCommands.SEEK_FORWARD,
+            PlaybackCommands.SEEK_BACKWARD,
+        )
         val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
-        assertFalse(notification.isSessionCommandAvailable(PlaybackCommands.PREVIOUS_FILE))
-        assertFalse(notification.isSessionCommandAvailable(PlaybackCommands.JUMP))
+        commands.forEach { assertFalse(it.customAction, notification.isSessionCommandAvailable(it)) }
         val m4 = connect()
-        assertTrue(m4.isSessionCommandAvailable(PlaybackCommands.PREVIOUS_FILE))
-        assertTrue(m4.isSessionCommandAvailable(PlaybackCommands.JUMP))
+        commands.forEach { assertTrue(it.customAction, m4.isSessionCommandAvailable(it)) }
     }
 }

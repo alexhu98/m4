@@ -124,9 +124,9 @@ class PlaybackConnection(
 
     override fun seekTo(position: Long) = act { it.seekTo(position) }
 
-    override fun seekForward() = act { it.seekToNext() }
+    override fun seekForward() = send(PlaybackCommands.SEEK_FORWARD, Bundle.EMPTY)
 
-    override fun seekBackward() = act { it.seekToPrevious() }
+    override fun seekBackward() = send(PlaybackCommands.SEEK_BACKWARD, Bundle.EMPTY)
 
     override fun jump(distance: Float, velocity: Float) = send(PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(distance, velocity))
 

@@ -168,6 +168,8 @@ class PlaybackSessionCallback(
                 .add(PlaybackCommands.PLAY_ITEM)
                 .add(PlaybackCommands.PREVIOUS_FILE)
                 .add(PlaybackCommands.JUMP)
+                .add(PlaybackCommands.SEEK_FORWARD)
+                .add(PlaybackCommands.SEEK_BACKWARD)
                 .add(PlaybackCommands.SEEK_FORWARD_REPEAT)
                 .add(PlaybackCommands.SEEK_BACKWARD_REPEAT)
                 .add(PlaybackCommands.CANCEL_SEEK_REPEAT)
@@ -197,7 +199,16 @@ class PlaybackSessionCallback(
                 engine.playPrevious()
             }
             PlaybackCommands.ACTION_JUMP -> return jump(args)
-            // PlayerFragment's seekForwardRepeat, seekBackwardRepeat, cancelSeekRepeat and pressTopCorner
+            // PlayerFragment's seekForward, seekBackward, seekForwardRepeat, seekBackwardRepeat, cancelSeekRepeat and
+            // pressTopCorner
+            PlaybackCommands.ACTION_SEEK_FORWARD -> {
+                engine.cancelSpeed()
+                engine.seekForward()
+            }
+            PlaybackCommands.ACTION_SEEK_BACKWARD -> {
+                engine.cancelSpeed()
+                engine.seekBackward()
+            }
             PlaybackCommands.ACTION_SEEK_FORWARD_REPEAT -> seekForwardRepeat()
             PlaybackCommands.ACTION_SEEK_BACKWARD_REPEAT -> {
                 engine.cancelSpeed()
@@ -317,6 +328,8 @@ object PlaybackCommands {
     const val ACTION_JUMP = "com.prettygoodcomputing.m4.player.JUMP"
     const val ACTION_STOP = "com.prettygoodcomputing.m4.player.STOP"
     const val ACTION_SEEK_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_REPEAT"
+    const val ACTION_SEEK_FORWARD = "com.prettygoodcomputing.m4.player.SEEK_FORWARD"
+    const val ACTION_SEEK_BACKWARD = "com.prettygoodcomputing.m4.player.SEEK_BACKWARD"
     const val ACTION_SEEK_FORWARD_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_FORWARD_REPEAT"
     const val ACTION_SEEK_BACKWARD_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_BACKWARD_REPEAT"
     const val ACTION_CANCEL_SEEK_REPEAT = "com.prettygoodcomputing.m4.player.CANCEL_SEEK_REPEAT"
@@ -335,6 +348,8 @@ object PlaybackCommands {
     val JUMP = SessionCommand(ACTION_JUMP, Bundle.EMPTY)
     val STOP = SessionCommand(ACTION_STOP, Bundle.EMPTY)
     val SEEK_REPEAT = SessionCommand(ACTION_SEEK_REPEAT, Bundle.EMPTY)
+    val SEEK_FORWARD = SessionCommand(ACTION_SEEK_FORWARD, Bundle.EMPTY)
+    val SEEK_BACKWARD = SessionCommand(ACTION_SEEK_BACKWARD, Bundle.EMPTY)
     val SEEK_FORWARD_REPEAT = SessionCommand(ACTION_SEEK_FORWARD_REPEAT, Bundle.EMPTY)
     val SEEK_BACKWARD_REPEAT = SessionCommand(ACTION_SEEK_BACKWARD_REPEAT, Bundle.EMPTY)
     val CANCEL_SEEK_REPEAT = SessionCommand(ACTION_CANCEL_SEEK_REPEAT, Bundle.EMPTY)
