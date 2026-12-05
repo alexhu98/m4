@@ -236,6 +236,20 @@ class ZoomRulesTest {
     }
 
     @Test
+    fun aPinchDuringTheLastChangesAnimationTestsTheModeTheViewShows() {
+        assertEquals(
+            "a remembered fit still in Fill: the zoomed fit, not exact fit",
+            fit(1.1f),
+            ZoomRules.pinch(extraFit, input(), 0.4f, shownResizeMode = ResizeMode.ZOOM),
+        )
+        assertEquals(
+            "turning back to Fill, still in Fit: Fill, saved",
+            ZoomChange(fill, save = true),
+            ZoomRules.pinch(fill, input(), 2.0f, shownResizeMode = ResizeMode.FIT),
+        )
+    }
+
+    @Test
     fun aTwistTurnsPast45DegreesShortOfAFullTurn() {
         assertTrue(ZoomRules.isTwist(46f))
         assertTrue(ZoomRules.isTwist(-46f))

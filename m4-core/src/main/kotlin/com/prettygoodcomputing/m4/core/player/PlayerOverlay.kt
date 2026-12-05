@@ -33,6 +33,11 @@ class OverlayTimer(private val now: () -> Long) {
 
     fun toggle(held: Boolean) = if (isShown) hide(held) else show()
 
+    // PlayerFragment.updateControls() on its own, as after a twist: the seek bar as a show would set it, the 30 s kept
+    fun update(held: Boolean) {
+        seekBar = isVisible(held)
+    }
+
     // PlayerFragment.updateProgress's updateControls(false, false): the seek bar is only ever taken away there
     fun tick(held: Boolean) {
         if (!isVisible(held)) seekBar = false

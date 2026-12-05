@@ -41,6 +41,10 @@ class FakePlayerControls : PlayerControls {
         savedScaleFactor = scaleFactor
     }
 
+    override fun toggleRotated() {
+        isRotated = !isRotated
+    }
+
     override fun pauseOrResume() {
         calls += "pauseOrResume"
     }

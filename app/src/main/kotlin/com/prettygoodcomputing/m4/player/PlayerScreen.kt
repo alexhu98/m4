@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
 import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.player.VolumeKeyAction
 import com.prettygoodcomputing.m4.core.player.VolumeKeys
+import com.prettygoodcomputing.m4.core.player.ZoomChange
 import com.prettygoodcomputing.m4.core.player.ZoomInput
 import com.prettygoodcomputing.m4.core.player.ZoomRules
 
@@ -112,6 +114,9 @@ interface PlayerControls {
 
     // PlayerFragment.applyZoom: the zoom kept on the playing file's record, which auto-fit restores on its next open
     fun saveZoom(resizeMode: Int, scaleFactor: Float)
+
+    // PlayerFragment.toggleForceRotate: turns the playing file's record to turned or back
+    fun toggleRotated()
 }
 
 /**
@@ -123,7 +128,7 @@ interface PlayerControls {
 @Stable
 class PlayerScreenState(
     private val clock: () -> String = { "" },
-    private val now: () -> Long = SystemClock::elapsedRealtime,
+    internal val now: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val overlay = OverlayTimer(now)
     private val volumeBar = VolumeBarTimer(now)
@@ -160,6 +165,14 @@ class PlayerScreenState(
         val held = isHeld(controls)
         overlay.toggle(held)
         if (overlay.isShown) restartTick()
+        updateClock(overlay.isVisible(held))
+        changes++
+    }
+
+    // PlayerFragment.updateControls() after a twist: the seek bar set as a show would, the overlay's 30 s kept
+    fun updateControls(controls: PlayerControls) {
+        val held = isHeld(controls)
+        overlay.update(held)
         updateClock(overlay.isVisible(held))
         changes++
     }
@@ -289,8 +302,8 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
-    val touches = remember(context, controls, state, volume, brightness) {
-        PlayerTouches(context, controls, state, volume, brightness, finish)
+    val touches = remember(context, controls, state, volume, brightness, zoom) {
+        PlayerTouches(context, controls, state, volume, brightness, zoom, finish)
     }
     DisposableEffect(touches) { onDispose(touches::cancel) }
     val focus = remember { FocusRequester() }
@@ -373,27 +386,36 @@ const val VIDEO_TAG = "video"
 /**
  * PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the zone and
  * the action; and PlayerFragment.onKeyDown for the volume keys. A finger down in a seek column seeks before the
- * detector knows the gesture, so a long press, a swipe or a double tap there seeks first, as in K4.
+ * detector knows the gesture, so a long press, a swipe or a double tap there seeks first, as in K4. Two fingers pinch
+ * (Android's ScaleGestureDetector) and twist (RotateGestureDetector), each read as the second finger lifts, the pinch
+ * first, so one lift can do both, as in K4.
  */
 private class PlayerTouches(
-    context: Context,
+    private val context: Context,
     private val controls: PlayerControls,
     private val state: PlayerScreenState,
     private val volume: PlayerVolume,
     private val brightness: ScreenBrightness,
+    private val zoom: VideoZoomState,
     private val onFinish: State<(Boolean) -> Unit>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
     private val detector = GestureDetector(context, this)
+    private val scaleDetector = ScaleGestureDetector(context, PinchListener())
+    private val rotateDetector = RotateGestureDetector(context, TwistListener())
     private var finished = false
+    private var pinchEndedAt: Long? = null
     var width = 0
     var screenHeight = 0
 
     fun onTouch(event: MotionEvent): Boolean {
         detector.onTouchEvent(event)
+        scaleDetector.onTouchEvent(event)
+        rotateDetector.onTouchEvent(event)
         return true
     }
 
+    // only the tap detector: a cancel would end a pinch or twist in progress, which would then zoom or turn the video
     fun cancel() {
         val now = SystemClock.uptimeMillis()
         val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
@@ -423,9 +445,10 @@ private class PlayerTouches(
         act(gestures.longPress(zone(e)))
     }
 
-    // every fling shows the overlay, whatever it did, so after a volume swipe with its seek bar
+    // every fling shows the overlay, whatever it did, so after a volume swipe with its seek bar; none within 1.5 s of a pinch
     override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
         if (e1 == null) return false
+        if (gestures.isAfterPinch(state.now(), pinchEndedAt)) return true
         act(gestures.fling(zone(e1), e1.x, e1.y, e2.x, e2.y, velocityX, velocityY, controls.savedDuration, volume.volume, QuietMode.isOn()))
         state.showOverlay()
         return true
@@ -463,6 +486,34 @@ private class PlayerTouches(
     private fun seek(action: () -> Unit) {
         action()
         state.showOverlay(withSeekBar = false)
+    }
+
+    private fun videoInput() =
+        ZoomInput(controls.fileItem, screenSize(context), controls.videoSize.width, controls.videoSize.height)
+
+    // GesturePanelScaleGestureListener.onScaleEnd and scalePlayer
+    private inner class PinchListener : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleEnd(detector: ScaleGestureDetector) {
+            val now = state.now()
+            if (controls.url.isNotEmpty()) {
+                ZoomRules.pinch(zoom.zoom, videoInput(), detector.scaleFactor, zoom.shownResizeMode)?.let { change ->
+                    if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
+                    zoom.change(change)
+                }
+            }
+            pinchEndedAt = now
+        }
+    }
+
+    // GesturePanelRotateGestureListener.onRotateEnd and rotatePlayer: the record turned or back, then lockRotatedVideo,
+    // which tests the rotation the view shows
+    private inner class TwistListener : RotateGestureDetector.SimpleOnRotateGestureListener() {
+        override fun onRotateEnd(detector: RotateGestureDetector) {
+            if (!ZoomRules.isTwist(detector.rotation) || controls.url.isEmpty()) return
+            controls.toggleRotated()
+            ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), videoInput())?.let { zoom.change(ZoomChange(it, save = false)) }
+            state.updateControls(controls)
+        }
     }
 
     // a volume key acts on each press and repeat; its release is taken too, so it never reaches the system's volume keys

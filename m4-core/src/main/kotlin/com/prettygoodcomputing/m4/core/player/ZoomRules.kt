@@ -195,15 +195,19 @@ object ZoomRules {
     /**
      * scalePlayer, at a pinch's end: below 0.5× Fill goes to the zoomed fit and either fit to exact fit (a turned
      * video to its own fit); past 1.8× exact fit goes to the zoomed fit and the zoomed fit to Fill (a turned video
-     * back to its turned zoom). Null when K4 leaves the view alone, else the zoom K4 animates to, which may be the one
-     * it has.
+     * back to its turned zoom). Its tests read the resize mode the view shows, [shownResizeMode], which during the
+     * last change's animation may still be the one before it, as scalePlayer, fitPlayer and fitOrZoomPlayer read the
+     * view's. Null when K4 leaves the view alone, else the zoom K4 animates to, which may be the one it has.
      */
-    fun pinch(zoom: VideoZoom, input: ZoomInput, scaleFactor: Float): ZoomChange? = when {
-        scaleFactor < ON_SCALE_FACTOR_LOW && input.file.rotated -> setFitLevel(zoom, input, exactFit = false)
-        scaleFactor < ON_SCALE_FACTOR_LOW -> fitPlayer(zoom, input, forceExactFit = zoom.resizeMode != ResizeMode.ZOOM)
-        scaleFactor > ON_SCALE_FACTOR_HIGH && zoom.fitExactly -> fitPlayer(zoom, input, forceExactFit = false)
-        scaleFactor > ON_SCALE_FACTOR_HIGH && zoom.resizeMode != ResizeMode.ZOOM -> fitOrZoom(zoom, input)
-        else -> null
+    fun pinch(zoom: VideoZoom, input: ZoomInput, scaleFactor: Float, shownResizeMode: Int = zoom.resizeMode): ZoomChange? {
+        val shown = zoom.copy(resizeMode = shownResizeMode)
+        return when {
+            scaleFactor < ON_SCALE_FACTOR_LOW && input.file.rotated -> setFitLevel(shown, input, exactFit = false)
+            scaleFactor < ON_SCALE_FACTOR_LOW -> fitPlayer(shown, input, forceExactFit = shownResizeMode != ResizeMode.ZOOM)
+            scaleFactor > ON_SCALE_FACTOR_HIGH && zoom.fitExactly -> fitPlayer(shown, input, forceExactFit = false)
+            scaleFactor > ON_SCALE_FACTOR_HIGH && shownResizeMode != ResizeMode.ZOOM -> fitOrZoom(shown, input)
+            else -> null
+        }
     }
 
     private fun fitPlayer(zoom: VideoZoom, input: ZoomInput, forceExactFit: Boolean): ZoomChange =

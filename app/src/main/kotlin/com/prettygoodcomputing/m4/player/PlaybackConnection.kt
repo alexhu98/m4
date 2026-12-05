@@ -122,6 +122,10 @@ class PlaybackConnection(
         url.takeIf { it.isNotEmpty() }?.let { fileItems.update(it) { item -> item.copy(resizeMode = resizeMode, scaleFactor = scaleFactor) } }
     }
 
+    override fun toggleRotated() {
+        url.takeIf { it.isNotEmpty() }?.let { fileItems.update(it) { item -> item.copy(rotated = !item.rotated) } }
+    }
+
     override val seekRepeat: SeekRepeatState
         get() {
             extrasChanges

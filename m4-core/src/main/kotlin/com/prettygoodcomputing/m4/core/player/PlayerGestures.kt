@@ -187,6 +187,10 @@ class PlayerGestures(densityDpi: Int) {
     // MainActivity.ActionBarGestureListener.onFling: more than 48 dp sideways, at any speed GestureDetector calls a fling
     fun isToolbarSwipe(startX: Float, endX: Float): Boolean = isSwipe(startX, endX)
 
+    // onFling: a swipe within 1.5 s of a pinch's end is skipped, as the pinch's last lift often reads as one
+    fun isAfterPinch(now: Long, pinchEndedAt: Long?): Boolean =
+        pinchEndedAt != null && now - pinchEndedAt < ON_SCALE_ON_FLING_DETECT_TIME
+
     private fun isSwipe(a: Float, b: Float, swipeDistance: Int = 0): Boolean = abs(a - b) > max(swipeDistance, swipeMinDistance)
 
     companion object {
@@ -194,6 +198,9 @@ class PlayerGestures(densityDpi: Int) {
         const val SWIPE_MIN_DISTANCE_DP = 48
         const val SWIPE_PLAY_NEXT_DISTANCE_DP = 64
         const val SWIPE_THRESHOLD_VELOCITY = 1000
+
+        // PlayerFragment.ON_SCALE_ON_FLING_DETECT_TIME
+        const val ON_SCALE_ON_FLING_DETECT_TIME = 1500L
 
         // PlayerFragment.EDGE_ACTION_WIDTH_DP, SEEK_BUTTON_WIDTH_DP and BIG_BUTTON_WIDTH_DP
         const val EDGE_ACTION_WIDTH_DP = 30

@@ -54,6 +54,20 @@ class PlayerOverlayTest {
     }
 
     @Test
+    fun anUpdateAfterATwistSetsTheSeekBarAsAShowWouldAndKeepsThe30S() {
+        var now = 0L
+        val overlay = OverlayTimer { now }
+        overlay.show(withSeekBar = false)
+        now += 10_000
+        overlay.update(held = false)
+        assertTrue(overlay.isSeekBarShown(held = false, repeat = false))
+        now += OverlayTimer.SHOW_TIME - 10_000 + 1
+        assertFalse("the 30 s still run from the show", overlay.isShown)
+        overlay.update(held = false)
+        assertFalse(overlay.isSeekBarShown(held = true, repeat = false))
+    }
+
+    @Test
     fun theOverlayIsHeldNearTheStartAndEndAndDuringARepeatOrSpeedUp() {
         val long = 30 * 60_000L
         val short = 10 * 60_000L
