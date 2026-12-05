@@ -32,7 +32,10 @@ data class VideoZoom(
     val fitExactly: Boolean = false,
 )
 
-/** What a zoom rule reads: the file's record, the player's video size (0 until its first frame) and the screen. */
+/**
+ * What a zoom rule reads: the file's record, the player's video size and the screen. The video size is 0 at an open,
+ * as K4's playItem, adoptItem and onPlaylistChange reset it, and until the first frame; a pinch or twist reads it.
+ */
 data class ZoomInput(
     val file: FileItem,
     val screen: ScreenSize,
@@ -95,7 +98,8 @@ object ZoomRules {
     /**
      * lockRotatedVideo: when the record's turned flag no longer matches the view's rotation, or [force], the view
      * turns −90° at [rotatedZoom] in Fit, or back to 0° in Fill at 1.0 (Fit at 1.8 for a portrait video); in
-     * picture-in-picture a turned video shows upright. Null when nothing changes. Never saved.
+     * picture-in-picture a turned video shows upright. Null when K4 leaves the view alone, else the zoom K4 animates
+     * to, which may be the one it has. Never saved.
      */
     fun lockRotated(zoom: VideoZoom, input: ZoomInput, force: Boolean = false): VideoZoom? {
         val rotated = input.file.rotated
@@ -127,9 +131,10 @@ object ZoomRules {
     /**
      * autoFitVideo, for a video that isn't turned: the record's remembered zoom first, then exact fit for a video
      * narrower than 14:9 or a name ending in a digit and "C.m4", the zoomed fit for a digit and "C.mkv(.m4)", a "t"
-     * folder or a portrait video, else Fill. Null when nothing changes.
+     * folder or a portrait video, else Fill, which K4 tests against the mode the view showed before lockRotated set
+     * its own. Null when K4 leaves the view alone, else the zoom K4 animates to, which may be the one it has.
      */
-    fun autoFit(zoom: VideoZoom, input: ZoomInput): ZoomChange? {
+    fun autoFit(zoom: VideoZoom, input: ZoomInput, resizeModeBeforeLock: Int = zoom.resizeMode): ZoomChange? {
         if (input.file.rotated) return null
         val file = input.file
         return when {
@@ -147,14 +152,15 @@ object ZoomRules {
             shouldExtraZoomFit(file.url) -> setFitLevel(zoom, input, exactFit = false)
             shouldFit(file.url) -> setFitLevel(zoom, input, exactFit = false)
             isPortrait(input) -> setFitLevel(zoom, input, exactFit = false)
-            else -> zoomPlayer(zoom, input)
+            else -> zoomPlayer(zoom.copy(resizeMode = resizeModeBeforeLock), input)
         }
     }
 
     /**
-     * scalePlayer, at a pinch's end: below 0.5× Fill goes to the zoomed fit and a fit to the other fit level (a turned
+     * scalePlayer, at a pinch's end: below 0.5× Fill goes to the zoomed fit and either fit to exact fit (a turned
      * video to its own fit); past 1.8× exact fit goes to the zoomed fit and the zoomed fit to Fill (a turned video
-     * back to its turned zoom). Null when nothing changes.
+     * back to its turned zoom). Null when K4 leaves the view alone, else the zoom K4 animates to, which may be the one
+     * it has.
      */
     fun pinch(zoom: VideoZoom, input: ZoomInput, scaleFactor: Float): ZoomChange? = when {
         scaleFactor < ON_SCALE_FACTOR_LOW && input.file.rotated -> setFitLevel(zoom, input, exactFit = false)

@@ -125,6 +125,29 @@ class ZoomRulesTest {
     }
 
     @Test
+    @Covers(210)
+    fun aPlainFileOpenedOverAFitSavesFillByTheModeBeforeTheLock() {
+        val turned = VideoZoom(ResizeMode.FIT, 2.2f, rotation = -90.0f)
+        val afterTurned = ZoomRules.lockRotated(turned, input())!!
+        assertEquals(fill, afterTurned)
+        assertEquals(
+            ZoomChange(fill, save = true),
+            ZoomRules.autoFit(afterTurned, input(), resizeModeBeforeLock = turned.resizeMode),
+        )
+        val inPip = input(inPictureInPicture = true)
+        val afterFitInPip = ZoomRules.lockRotated(extraFit, inPip, force = true)!!
+        assertEquals(
+            ZoomChange(fill, save = true),
+            ZoomRules.autoFit(afterFitInPip, inPip, resizeModeBeforeLock = extraFit.resizeMode),
+        )
+        assertNull(ZoomRules.autoFit(fill, input(), resizeModeBeforeLock = ResizeMode.ZOOM))
+        assertEquals(
+            fit(1.0f, exact = true),
+            ZoomRules.autoFit(fill, input(name = "Clip 7C.m4"), resizeModeBeforeLock = ResizeMode.FIT),
+        )
+    }
+
+    @Test
     @Covers(211)
     fun aTurnedVideoTurnsMinus90AtItsZoomByScreenWidthAndIsNotSaved() {
         val turned = VideoZoom(ResizeMode.FIT, 2.2f, rotation = -90.0f)
