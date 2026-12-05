@@ -141,6 +141,27 @@ class PanelSamplerTest {
     }
 
     @Test
+    fun aStopAndStartFromOnSwitchLeavesOneTimerWhichTheNextStopEnds() {
+        frame = grey(0.2f, listOf(box(0f, 0f, 12f, 6f, "panel")))
+        lateinit var restarting: PanelSampler
+        var restarted = false
+        restarting = PanelSampler(timers, { timers.now }, takeFrame = { sampleTimes += timers.now; frame }, onSwitch = {
+            if (!restarted) {
+                restarted = true
+                restarting.stop()
+                restarting.start()
+            }
+        })
+        restarting.start()
+        timers.advanceTo(1_000)
+        assertEquals(listOf(0L, 0L, 500L, 1_000L), sampleTimes)
+
+        restarting.stop()
+        timers.advanceTo(10_000)
+        assertEquals(4, sampleTimes.size)
+    }
+
+    @Test
     fun clearForgetsEveryShade() {
         frame = grey(0.8f, listOf(box(0f, 0f, 12f, 6f, "panel")))
         sampler.start()

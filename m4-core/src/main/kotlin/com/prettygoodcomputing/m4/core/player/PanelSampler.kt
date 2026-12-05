@@ -28,6 +28,7 @@ class PanelSampler(
     private val shades = HashMap<String, PanelShade>()
     private var pending: Cancelable? = null
     private var stopTime = 0L
+    private var generation = 0
 
     var isSampling = false
         private set
@@ -39,23 +40,28 @@ class PanelSampler(
         if (isSampling) return
         if (now() - stopTime > RESUME_TIME) shades.clear()
         isSampling = true
-        pending = timers.post(0) { sampleAndRepeat() }
+        val started = generation
+        pending = timers.post(0) { sampleAndRepeat(started) }
     }
 
     fun stop() {
         if (!isSampling) return
         isSampling = false
+        generation++
         stopTime = now()
         pending?.cancel()
         pending = null
     }
 
-    /** Forgets every shade, as K4 does when the view leaves the window or its text style changes. */
+    /**
+     * Forgets every shade, as K4 does when the view leaves the window, each time the window becomes visible again (its
+     * text style set to Per-run pick, even when it already was) and when its text style changes.
+     */
     fun clear() = shades.clear()
 
-    private fun sampleAndRepeat() {
+    private fun sampleAndRepeat(started: Int) {
         sample()
-        if (isSampling) pending = timers.post(INTERVAL) { sampleAndRepeat() }
+        if (generation == started) pending = timers.post(INTERVAL) { sampleAndRepeat(started) }
     }
 
     private fun sample() {
