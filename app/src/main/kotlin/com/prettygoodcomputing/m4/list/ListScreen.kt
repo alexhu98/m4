@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
@@ -110,6 +109,7 @@ internal val TEXT_COLOR = Color(0xFFFFFFFF)
 internal val TEXT_SELECTION_COLOR = Color(0xFFFCE205)
 internal val TEXT_ERROR_COLOR = Color(0xFFFF0000)
 internal val SELECTION_BACKGROUND = Color(0xFF181818)
+private val MULTI_SELECTION_BACKGROUND = Color(0xFF343434)
 private val LIST_DIVIDER = Color(0xFF181818)
 
 // a TextView's font padding above and below its lines, which sets K4's row height
@@ -134,9 +134,11 @@ private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
  * navigation drawer over them all. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch,
  * and so do the media keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to
  * MainActivity's list branch.
- * Back closes the drawer, or else calls onBack (MainActivity's onBackPressedCallback). onExit is the list's own exits,
- * which keep deleted records; onExitApp is the drawer's Exit. While active is false, as the player opens over it
- * (MainActivity.hideMainLayout), the drawer shuts at once and the list leaves the focus to the player.
+ * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
+ * Back closes the drawer, or else ends selection mode, or else calls onBack (MainActivity's onBackPressedCallback).
+ * onExit is the list's own exits, which keep deleted records; onExitApp is the drawer's Exit. While active is false, as
+ * the player opens over it (MainActivity.hideMainLayout), the drawer shuts at once, selection mode ends as
+ * MainActivity.showPlayer finishes it, long presses are ignored and the list leaves the focus to the player.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,14 +164,18 @@ fun ListScreen(
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     BackHandler {
-        when (drawer.targetValue) {
-            DrawerValue.Open -> scope.launch { drawer.close() }
-            DrawerValue.Closed -> onBack()
+        when {
+            drawer.targetValue == DrawerValue.Open -> scope.launch { drawer.close() }
+            model.selecting -> model.endSelection()
+            else -> onBack()
         }
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(active) {
-        if (!active) drawer.snapTo(DrawerValue.Closed)
+        if (!active) {
+            model.endSelection()
+            drawer.snapTo(DrawerValue.Closed)
+        }
     }
     // the drawer takes the focus as it opens; the list takes it back once it closes, unless the player is over it
     LaunchedEffect(drawer.isOpen, active) {
@@ -191,19 +197,23 @@ fun ListScreen(
             ) {
                 val folder = model.currentFolder
                 Column(Modifier.fillMaxSize()) {
-                    ListToolbar(
-                        title = if (folder.isEmpty()) stringResource(R.string.app_name) else folderName(folder),
-                        subtitle = subtitle(model, totals, folder),
-                        sortBy = model::sortBy,
-                        onSort = model::sortBy,
-                        portraitFirst = model::portraitFirst,
-                        onPortraitFirst = model::togglePortraitFirst,
-                        onMenu = { scope.launch { drawer.open() } },
-                        onRefresh = model::refresh,
-                        onExit = onExit,
-                        onBrightness = brightness::step,
-                    )
-                    FolderPages(model)
+                    if (model.selecting) {
+                        ListSelectionToolbar(model)
+                    } else {
+                        ListToolbar(
+                            title = if (folder.isEmpty()) stringResource(R.string.app_name) else folderName(folder),
+                            subtitle = subtitle(model, totals, folder),
+                            sortBy = model::sortBy,
+                            onSort = model::sortBy,
+                            portraitFirst = model::portraitFirst,
+                            onPortraitFirst = model::togglePortraitFirst,
+                            onMenu = { scope.launch { drawer.open() } },
+                            onRefresh = model::refresh,
+                            onExit = onExit,
+                            onBrightness = brightness::step,
+                        )
+                    }
+                    FolderPages(model, active)
                 }
                 if (model.fileList(folder).isNotEmpty()) {
                     PlayButton(
@@ -274,7 +284,7 @@ private val MEDIA_KEYS = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FolderPages(model: FolderListModel) {
+private fun FolderPages(model: FolderListModel, active: Boolean) {
     val folders = model.folders
     if (folders.isEmpty()) {
         return
@@ -302,7 +312,7 @@ private fun FolderPages(model: FolderListModel) {
                 ),
         ) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                FolderPage(model, folders[FolderPager.toFolderIndex(page, count)])
+                FolderPage(model, folders[FolderPager.toFolderIndex(page, count)], active)
             }
             PullToRefreshDefaults.Indicator(
                 state = pullState,
@@ -355,7 +365,7 @@ private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: M
 }
 
 @Composable
-private fun FolderPage(model: FolderListModel, folder: String) {
+private fun FolderPage(model: FolderListModel, folder: String, active: Boolean) {
     val files = model.fileList(folder)
     val highlight = model.highlight(folder)
     val listState = rememberLazyListState()
@@ -375,7 +385,18 @@ private fun FolderPage(model: FolderListModel, folder: String) {
     ) {
         items(files, key = { it }) { url ->
             Column {
-                FileRow(model.record(url), selected = url == highlight) { model.tap(folder, url) }
+                val background = when {
+                    model.selecting -> if (url in model.selection) MULTI_SELECTION_BACKGROUND else APP_BACKGROUND
+                    url == highlight -> SELECTION_BACKGROUND
+                    else -> APP_BACKGROUND
+                }
+                FileRow(
+                    model.record(url),
+                    highlighted = url == highlight,
+                    background = background,
+                    onClick = { model.tap(folder, url) },
+                    onLongClick = { if (active) model.longPress(folder, url) },
+                )
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -406,20 +427,21 @@ private suspend fun scrollToSelection(listState: LazyListState, index: Int, size
 }
 
 // FileItemRecyclerViewAdapter's row (fragment_fileitem.xml): the name, then size over position and duration, then the
-// progress icon; error rows in red, the selected row in yellow on a lighter background
+// progress icon; error rows in red, the highlighted row in yellow; the background is the highlighted row's lighter one
+// outside selection mode, and the selected rows' lighter still in it
 @Composable
-private fun FileRow(item: FileItem, selected: Boolean, onClick: () -> Unit) {
+private fun FileRow(item: FileItem, highlighted: Boolean, background: Color, onClick: () -> Unit, onLongClick: () -> Unit) {
     val textColor = when {
         item.error -> TEXT_ERROR_COLOR
-        selected -> TEXT_SELECTION_COLOR
+        highlighted -> TEXT_SELECTION_COLOR
         else -> TEXT_COLOR
     }
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .background(if (selected) SELECTION_BACKGROUND else APP_BACKGROUND)
-            .clickable(onClick = onClick)
+            .background(background)
+            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
             .testTag(item.url),
         horizontalArrangement = Arrangement.Start,
     ) {

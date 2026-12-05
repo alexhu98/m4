@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -67,8 +65,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.ScreenToolbar
+import com.prettygoodcomputing.m4.SelectionToolbar
 import com.prettygoodcomputing.m4.ToolbarIconButton
-import com.prettygoodcomputing.m4.actionBarHeight
 import com.prettygoodcomputing.m4.core.store.FolderUrls
 import com.prettygoodcomputing.m4.floatingButtonBorder
 import com.prettygoodcomputing.m4.list.APP_BACKGROUND
@@ -83,11 +81,7 @@ const val FOLDER_ROW_TAG = "folder-row"
 const val FOLDER_HANDLE_TAG = "folder-handle"
 const val DISCOVER_BUTTON_TAG = "discover-button"
 const val DELETE_BUTTON_TAG = "delete-button"
-const val END_SELECTION_TAG = "end-selection"
 const val ADD_FOLDER_TAG = "add-folder"
-
-// the dark theme's colorBackground, which AppCompat's action mode bar takes
-private val SELECTION_BAR_BACKGROUND = Color(0xFF303030)
 
 // Theme.Material's list_divider_material: colorForeground at list_divider_opacity_material, 1 px
 private val FOLDER_DIVIDER = Color(0x1FFFFFFF)
@@ -118,7 +112,11 @@ fun FoldersScreen(model: FoldersModel, folderName: (String) -> String, onAdd: ()
     ) {
         Column(Modifier.fillMaxSize()) {
             if (model.selecting) {
-                SelectionBar(onDone = onClose, onDelete = { if (model.delete()) onClose() })
+                SelectionToolbar("", onDone = onClose) {
+                    ToolbarIconButton(painterResource(R.drawable.ic_menu_delete), stringResource(R.string.action_delete), DELETE_BUTTON_TAG) {
+                        if (model.delete()) onClose()
+                    }
+                }
             } else {
                 ScreenToolbar(stringResource(R.string.title_activity_folders), onUp = onClose) {
                     if (model.streamingFolders.isNotEmpty()) {
@@ -134,36 +132,6 @@ fun FoldersScreen(model: FoldersModel, folderName: (String) -> String, onAdd: ()
             FolderRows(model, folderName, onClose)
         }
         AddButton(onAdd, Modifier.align(Alignment.BottomEnd))
-    }
-}
-
-// AppCompat's action mode bar over the toolbar: Done (its back arrow) at the start, Delete at the end
-@Composable
-private fun SelectionBar(onDone: () -> Unit, onDelete: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(actionBarHeight())
-            .background(SELECTION_BAR_BACKGROUND),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .width(56.dp)
-                .fillMaxHeight()
-                .clickable(onClick = onDone)
-                .padding(start = 12.dp)
-                .testTag(END_SELECTION_TAG),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painterResource(R.drawable.ic_navigate_up),
-                contentDescription = stringResource(R.string.action_mode_done),
-                modifier = Modifier.size(24.dp),
-            )
-        }
-        Box(Modifier.weight(1f))
-        ToolbarIconButton(painterResource(R.drawable.ic_menu_delete), stringResource(R.string.action_delete), DELETE_BUTTON_TAG, onDelete)
     }
 }
 

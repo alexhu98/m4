@@ -62,6 +62,34 @@ class ListRulesTest {
     }
 
     @Test
+    @Covers(61)
+    fun theSelectionTitleCountsTheSelectedAndTotalsTheirSizeInGigabytes() {
+        val gib = 1024L * 1024L * 1024L
+        assertEquals("1 / 12, 0.5G", ListRules.selectionTitle(listOf(gib / 2), 12))
+        assertEquals("3 / 3, 2.3G", ListRules.selectionTitle(listOf(gib, gib, gib / 4), 3))
+        assertEquals("1 / 4, 0.0G", ListRules.selectionTitle(listOf(0L), 4))
+        assertEquals(null, ListRules.selectionTitle(emptyList(), 4))
+    }
+
+    @Test
+    @Covers(60, 62)
+    fun aTapInSelectionModeTogglesTheFileAndUnselectingTheLastLeavesNone() {
+        val one = ListRules.toggleSelected(listOf("u/a.mp4"), "u/c.mp4")
+        assertEquals(listOf("u/a.mp4", "u/c.mp4"), one)
+        assertEquals(listOf("u/c.mp4"), ListRules.toggleSelected(one, "u/a.mp4"))
+        assertEquals(emptyList<String>(), ListRules.toggleSelected(listOf("u/c.mp4"), "u/c.mp4"))
+    }
+
+    @Test
+    @Covers(63)
+    fun selectAllSelectsEveryFileUnlessAsManyAreSelectedAlready() {
+        val listed = listOf("u/a.mp4", "u/b.mp4", "u/c.mp4")
+        assertEquals(listed, ListRules.selectAll(listOf("u/b.mp4"), listed))
+        assertEquals(emptyList<String>(), ListRules.selectAll(listOf("u/c.mp4", "u/a.mp4", "u/b.mp4"), listed))
+        assertEquals(emptyList<String>(), ListRules.selectAll(emptyList(), emptyList()))
+    }
+
+    @Test
     fun aSelectionOffScreenScrollsAsK4sRecyclerViewDoes() {
         // rows 10 to 16 wholly on screen in a list of 40: 7 on screen
         assertEquals(null, ListRules.scrollToSelection(12, 10, 16, 40))

@@ -46,8 +46,6 @@ fun actionBarHeight(): Dp =
  */
 @Composable
 fun ScreenToolbar(title: String, onUp: () -> Unit, background: Color = SCREEN_TOOLBAR_BACKGROUND, actions: @Composable RowScope.() -> Unit = {}) {
-    val density = LocalDensity.current
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Row(
         Modifier
             .fillMaxWidth()
@@ -69,21 +67,29 @@ fun ScreenToolbar(title: String, onUp: () -> Unit, background: Color = SCREEN_TO
                 modifier = Modifier.size(24.dp),
             )
         }
-        Text(
-            title,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 16.dp),
-            style = TextStyle(
-                color = Color.White,
-                fontSize = with(density) { (if (landscape) 14.dp else 20.dp).toSp() },
-                fontWeight = FontWeight.Medium,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        ToolbarTitle(title)
         actions()
     }
+}
+
+/** The toolbar's title after its 56 dp navigation button, at 72 dp: 14 dp in landscape, 20 dp upright, medium. */
+@Composable
+fun RowScope.ToolbarTitle(title: String, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    Text(
+        title,
+        modifier = modifier
+            .weight(1f)
+            .padding(start = 16.dp),
+        style = TextStyle(
+            color = Color.White,
+            fontSize = with(density) { (if (landscape) 14.dp else 20.dp).toSp() },
+            fontWeight = FontWeight.Medium,
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** A 48 dp action button with its 24 dp icon and a borderless ripple. */

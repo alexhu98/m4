@@ -61,6 +61,20 @@ object ListRules {
         }
     }
 
+    // MainActivity.updateActionModeTitle: "selected / total, size" over the selected files' sizes; null with none selected
+    fun selectionTitle(selectedSizes: List<Long>, total: Int): String? = when {
+        selectedSizes.isEmpty() -> null
+        else -> "${selectedSizes.size} / $total, ${LibraryText.formatFolderSize(selectedSizes.sum())}"
+    }
+
+    // FileItemRecyclerViewAdapter's tap in selection mode: the file joins the selection, or leaves it when it's in it
+    fun toggleSelected(selection: List<String>, url: String): List<String> =
+        if (url in selection) selection - url else selection + url
+
+    // MainActivity.selectAll: every row selected, or none when all already are (by count, as K4), which ends the mode
+    fun selectAll(selection: List<String>, files: List<String>): List<String> =
+        if (selection.size == files.size) emptyList() else files
+
     private fun shouldResetPosition(position: Long, duration: Long): Boolean =
         position > 0 && duration > 0 && position + PLAYLIST_ITEM_NEAR_ENDING > duration
 

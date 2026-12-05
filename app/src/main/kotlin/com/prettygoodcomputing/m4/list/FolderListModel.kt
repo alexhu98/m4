@@ -24,9 +24,9 @@ import kotlinx.coroutines.withContext
 /**
  * The list screen's state, as K4's MainActivity and its FileItemsFragment pages hold it: the folders, the one on
  * screen, each folder's shown list and highlighted file, the selected file per folder (K4's mSelectedItemMap, saved
- * with the folder on every change), the refresh spinner and the folders already refreshed this session. A folder's
- * list loads from FileLists' cache, or by a refresh when there is none; each load runs the media scan after it.
- * Call it on the main thread; refreshes and scans run on io.
+ * with the folder on every change), selection mode's selected files (K4's action mode), the refresh spinner and the
+ * folders already refreshed this session. A folder's list loads from FileLists' cache, or by a refresh when there is
+ * none; each load runs the media scan after it. Call it on the main thread; refreshes and scans run on io.
  */
 class FolderListModel(
     private val settings: FolderSettings,
@@ -51,6 +51,14 @@ class FolderListModel(
     // bumped when records may have changed (a load, a scan, the player closing), so the rows read them again
     var recordChanges by mutableIntStateOf(0)
         private set
+
+    // the adapter's mSelectedItems in selection mode, in the order they were picked, on the page on screen; empty outside
+    // the mode, which ends whenever it empties, as MainActivity finishes its action mode
+    var selection by mutableStateOf(emptyList<String>())
+        private set
+
+    val selecting: Boolean
+        get() = selection.isNotEmpty()
 
     var onPlay: (url: String, files: List<String>) -> Unit = { _, _ -> }
 
@@ -98,8 +106,9 @@ class FolderListModel(
     // MainActivity.getSelectedItem
     fun selectedItem(): String = selectedItems[currentFolder].orEmpty()
 
-    // MainActivity.onPageSelected
+    // MainActivity.onPageSelected, which also ends selection mode
     fun selectFolder(index: Int) {
+        endSelection()
         folderIndex = index
         saveLastSelected()
         refreshCurrentFolder()
@@ -122,6 +131,7 @@ class FolderListModel(
     // selected, else the first
     fun setSelectedFolders(selected: List<String>) {
         val folder = currentFolder
+        endSelection()
         settings.setSelectedFolders(selected)
         folders = selected
         folderIndex = maxOf(0, selected.indexOf(folder))
@@ -185,8 +195,9 @@ class FolderListModel(
         if (url in list) onPlay(url, list)
     }
 
-    // MainActivity.onRefresh, the pull down: the selection cleared and the folder rescanned
+    // MainActivity.onRefresh, the pull down: the selection cleared, selection mode's too, and the folder rescanned
     fun pullRefresh() {
+        endSelection()
         refreshing = true
         setSelectedItem("")
         notifyDataSetChanged()
@@ -194,12 +205,54 @@ class FolderListModel(
     }
 
     // the adapter's click and MainActivity.onListFragmentClick: the file highlighted, selected and played in the
-    // page's list
+    // page's list; in selection mode it is highlighted and toggled instead, and selected only while the mode lasts
     fun tap(folder: String, url: String) {
         folders.indexOf(folder).takeIf { it >= 0 && it != folderIndex }?.let(::selectFolder)
         highlights[folder] = url
+        if (selecting) {
+            selection = ListRules.toggleSelected(selection, url)
+            if (selecting) setSelectedItem(url)
+            return
+        }
         setSelectedItem(url)
         onPlay(selectedItem(), fileList(folder))
+    }
+
+    // the adapter's long click and MainActivity.onListFragmentLongClick: the file highlighted and selected, and selection
+    // mode started on it alone; in the mode, a long press on another file starts the selection again from it, as the
+    // adapter's rows show
+    fun longPress(folder: String, url: String) {
+        folders.indexOf(folder).takeIf { it >= 0 && it != folderIndex }?.let(::selectFolder)
+        if (!selecting || highlight(folder) != url) {
+            selection = listOf(url)
+        }
+        highlights[folder] = url
+        setSelectedItem(url)
+    }
+
+    // MainActivity.updateActionModeTitle: "selected / total, size" over the page on screen's list
+    fun selectionTitle(): String =
+        ListRules.selectionTitle(selection.map { record(it).fileSize }, fileList(currentFolder).size).orEmpty()
+
+    // MainActivity.selectAll: every file of the page on screen selected, or the mode ended when as many already are
+    fun selectAll() {
+        selection = ListRules.selectAll(selection, fileList(currentFolder))
+    }
+
+    // MainActivity.onDestroyActionMode: the adapter's selection back to the highlighted file alone
+    fun endSelection() {
+        selection = emptyList()
+    }
+
+    // MainActivity.markFilesAsFinished: the mode ends, then after 100 ms the selected files are marked finished, or
+    // unmarked when all already are (ListRules.toggleFinished), and the page redraws
+    fun markSelectionFinished() {
+        val selected = selection
+        endSelection()
+        timers.post(COROUTINE_INTERACTIVE_DELAY) {
+            files.updateAll(ListRules.toggleFinished(selected.map(files::get)))
+            notifyDataSetChanged()
+        }
     }
 
     // MainActivity.onPlayerFragmentFinish closing to the list: the file that played is selected and scrolled to
@@ -244,8 +297,12 @@ class FolderListModel(
         }
     }
 
-    // FileItemsFragment.setFileList: a new adapter on the page's selection, then the media scan
+    // FileItemsFragment.setFileList: a new adapter on the page's selection, which ends selection mode on the page on
+    // screen, then the media scan
     private fun setFileList(folder: String, list: List<String>, touchSelection: Boolean) {
+        if (folder == currentFolder) {
+            endSelection()
+        }
         shown[folder] = list
         highlights[folder] = pageSelections[folder] ?: selectedItems[folder].orEmpty()
         if (touchSelection) {
@@ -315,5 +372,6 @@ class FolderListModel(
 
     companion object {
         const val DISMISS_REFRESH_DELAY = 750L
+        const val COROUTINE_INTERACTIVE_DELAY = 100L
     }
 }

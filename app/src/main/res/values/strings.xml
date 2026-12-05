@@ -3,8 +3,13 @@
     <string name="action_add_folder">Add folder</string>
     <string name="action_delete">Delete</string>
     <string name="action_discover">Discover Streaming Folders</string>
+    <string name="action_flag">Flag</string>
+    <string name="action_mark_as_finished">Mark as Finished</string>
     <string name="action_mode_done">Done</string>
+    <string name="action_move">Move</string>
     <string name="action_refresh">Refresh</string>
+    <string name="action_rotate">Rotate</string>
+    <string name="action_select_all">Select All</string>
     <string name="action_sort">Sort</string>
     <string name="action_show_portrait_videos_first">Show Portrait Videos First</string>
     <string name="action_sort_by_name">Sort by Name</string>
