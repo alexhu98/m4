@@ -58,6 +58,7 @@ class PlaybackService : MediaSessionService() {
         engine.player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = updateTapIntent()
         })
+        engine.seekRepeatListener = { session?.setSessionExtras(it.toBundle()) }
     }
 
     private fun newSession(): MediaSession = MediaSession.Builder(this, player)
@@ -71,6 +72,7 @@ class PlaybackService : MediaSessionService() {
             ),
         )
         .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
+        .setSessionExtras(engine.seekRepeatState.toBundle())
         .build()
 
     // PlayerService.buildNotification sets the content intent to the playing file each time
@@ -151,6 +153,7 @@ class PlaybackSessionCallback(
         val sessionCommands = ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
             .add(PlaybackCommands.NEXT_FILE)
             .add(PlaybackCommands.STOP)
+            .add(PlaybackCommands.SEEK_REPEAT)
         val result = ConnectionResult.AcceptedResultBuilder(session)
         if (session.isMediaNotificationController(controller)) {
             result
@@ -165,6 +168,10 @@ class PlaybackSessionCallback(
                 .add(PlaybackCommands.PLAY_ITEM)
                 .add(PlaybackCommands.PREVIOUS_FILE)
                 .add(PlaybackCommands.JUMP)
+                .add(PlaybackCommands.SEEK_FORWARD_REPEAT)
+                .add(PlaybackCommands.SEEK_BACKWARD_REPEAT)
+                .add(PlaybackCommands.CANCEL_SEEK_REPEAT)
+                .add(PlaybackCommands.STEP_SPEED)
         }
         return result.setAvailableSessionCommands(sessionCommands.build()).build()
     }
@@ -190,9 +197,31 @@ class PlaybackSessionCallback(
                 engine.playPrevious()
             }
             PlaybackCommands.ACTION_JUMP -> return jump(args)
+            // PlayerFragment's seekForwardRepeat, seekBackwardRepeat, cancelSeekRepeat and pressTopCorner
+            PlaybackCommands.ACTION_SEEK_FORWARD_REPEAT -> seekForwardRepeat()
+            PlaybackCommands.ACTION_SEEK_BACKWARD_REPEAT -> {
+                engine.cancelSpeed()
+                engine.seekBackwardRepeat()
+            }
+            PlaybackCommands.ACTION_CANCEL_SEEK_REPEAT -> engine.cancelSeekRepeat()
+            PlaybackCommands.ACTION_STEP_SPEED -> engine.stepSpeed()
+            // PlayerService.onCustomAction's onSeekForwardRepeat, which MainActivity turns into a stop or a start
+            PlaybackCommands.ACTION_SEEK_REPEAT -> when (engine.isSeekRepeat) {
+                true -> engine.cancelSeekRepeat()
+                false -> seekForwardRepeat()
+            }
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    // PlayerFragment.seekForwardRepeat: a forward repeat, or fast toggled while forward seeks are counted
+    private fun seekForwardRepeat() {
+        engine.cancelSpeed()
+        when (engine.isSeekForwardRepeat) {
+            true -> engine.toggleSeekRepeatFast()
+            false -> engine.seekForwardRepeat()
+        }
     }
 
     // the mark and the move happen together here, so no position tick between them can clear the mark
@@ -273,9 +302,11 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
         !session.isMediaNotificationController(controller)
 
 /**
- * The session's own commands: M4 alone opens a playlist at a file, plays another file in it, plays the previous file
- * and jumps; Next file and Stop are also the notification's buttons on Android 13 and later. Only M4 may mark the file
- * finished on the way. Playlist ended goes the other way, from the session to M4's controller.
+ * The session's own commands: M4 alone opens a playlist at a file, plays another file in it, plays the previous file,
+ * jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the notification's buttons on
+ * Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's onSeekForwardRepeat for
+ * any controller Next file reaches. Only M4 may mark the file finished on the way. Playlist ended goes the other way,
+ * from the session to M4's controller.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"
@@ -285,6 +316,11 @@ object PlaybackCommands {
     const val ACTION_PREVIOUS_FILE = "com.prettygoodcomputing.m4.player.PREVIOUS_FILE"
     const val ACTION_JUMP = "com.prettygoodcomputing.m4.player.JUMP"
     const val ACTION_STOP = "com.prettygoodcomputing.m4.player.STOP"
+    const val ACTION_SEEK_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_REPEAT"
+    const val ACTION_SEEK_FORWARD_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_FORWARD_REPEAT"
+    const val ACTION_SEEK_BACKWARD_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_BACKWARD_REPEAT"
+    const val ACTION_CANCEL_SEEK_REPEAT = "com.prettygoodcomputing.m4.player.CANCEL_SEEK_REPEAT"
+    const val ACTION_STEP_SPEED = "com.prettygoodcomputing.m4.player.STEP_SPEED"
     const val KEY_URL = "url"
     const val KEY_FILES = "files"
     const val KEY_MARK_FINISHED = "markFinished"
@@ -298,6 +334,11 @@ object PlaybackCommands {
     val PREVIOUS_FILE = SessionCommand(ACTION_PREVIOUS_FILE, Bundle.EMPTY)
     val JUMP = SessionCommand(ACTION_JUMP, Bundle.EMPTY)
     val STOP = SessionCommand(ACTION_STOP, Bundle.EMPTY)
+    val SEEK_REPEAT = SessionCommand(ACTION_SEEK_REPEAT, Bundle.EMPTY)
+    val SEEK_FORWARD_REPEAT = SessionCommand(ACTION_SEEK_FORWARD_REPEAT, Bundle.EMPTY)
+    val SEEK_BACKWARD_REPEAT = SessionCommand(ACTION_SEEK_BACKWARD_REPEAT, Bundle.EMPTY)
+    val CANCEL_SEEK_REPEAT = SessionCommand(ACTION_CANCEL_SEEK_REPEAT, Bundle.EMPTY)
+    val STEP_SPEED = SessionCommand(ACTION_STEP_SPEED, Bundle.EMPTY)
 
     fun moveArgs(markFinished: Boolean): Bundle = Bundle().apply { putBoolean(KEY_MARK_FINISHED, markFinished) }
 

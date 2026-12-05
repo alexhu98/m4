@@ -175,4 +175,10 @@ class PlaybackRulesTest {
         assertTrue(cadence.onPositionUpdate())
         assertFalse(cadence.onPositionUpdate())
     }
+
+    @Test
+    fun speedStepsFromOneToThreeToSixAndBackToOne() {
+        val steps = generateSequence(PlaybackRules.PLAYBACK_SPEED_NORMAL, PlaybackRules::stepSpeed).take(4).toList()
+        assertEquals(listOf(1f, 3f, 6f, 1f), steps)
+    }
 }

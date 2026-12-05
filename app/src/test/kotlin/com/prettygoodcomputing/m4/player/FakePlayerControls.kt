@@ -11,6 +11,7 @@ class FakePlayerControls : PlayerControls {
     override var savedPosition = 0L
     override var savedDuration = 600_000L
     override var isRotated = false
+    override var seekRepeat = SeekRepeatState()
 
     override fun pauseOrResume() {
         calls += "pauseOrResume"
@@ -34,5 +35,21 @@ class FakePlayerControls : PlayerControls {
 
     override fun playNext(markFinished: Boolean) {
         calls += "playNext markFinished=$markFinished"
+    }
+
+    override fun seekForwardRepeat() {
+        calls += "seekForwardRepeat"
+    }
+
+    override fun seekBackwardRepeat() {
+        calls += "seekBackwardRepeat"
+    }
+
+    override fun cancelSeekRepeat() {
+        calls += "cancelSeekRepeat"
+    }
+
+    override fun stepSpeed() {
+        calls += "stepSpeed"
     }
 }

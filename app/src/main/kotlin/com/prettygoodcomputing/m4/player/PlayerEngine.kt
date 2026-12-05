@@ -61,6 +61,18 @@ interface PlayerHolder {
     val isSeekRepeat: Boolean
     val isSeekRepeatFast: Boolean
 
+    // PlayerController.isSeekForwardRepeat: forward seeks are counted, by a repeat or by taps while a seek loads
+    val isSeekForwardRepeat: Boolean
+
+    // PlayerController's playback speed, which a resume applies to the player again
+    val playbackSpeed: Float
+
+    // PlayerController.stepFastForward: stops a repeat and steps the speed 1x, 3x, 6x, back to 1x
+    fun stepSpeed()
+
+    // PlayerController.cancelFastForward: back to 1x
+    fun cancelSpeed()
+
     // PlayerController.jump: a horizontal swipe on the video, in px and px/s
     fun jump(swipeDistance: Float, swipeVelocity: Float)
 
@@ -76,7 +88,8 @@ interface PlayerHolder {
  * seeks to the next sync frame and no audio focus or "becoming noisy" handling (P2-D08). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
  * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next.
- * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded.
+ * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, fast and speed
+ * go to seekRepeatListener whenever they change.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
  * Call it on the looper the player was built on.
  */
@@ -104,13 +117,24 @@ class PlayerEngine(
 
     var playlistChangeListener: ((String) -> Unit)? = null
 
+    var seekRepeatListener: ((SeekRepeatState) -> Unit)? = null
+
+    var seekRepeatState = SeekRepeatState()
+        private set
+
     private var playlist = Playlist(emptyList())
     private var currentIndex = 0
     private var prepared = false
     private var released = false
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
-    private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward)
+    private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
+
+    override var playbackSpeed = PlaybackRules.PLAYBACK_SPEED_NORMAL
+        private set(value) {
+            field = value
+            seekRepeatChanged()
+        }
 
     override var url = ""
         private set
@@ -219,6 +243,7 @@ class PlayerEngine(
     private fun resumeInternal() {
         if (prepared && !released) {
             player.playWhenReady = true
+            player.setPlaybackSpeed(playbackSpeed)
             setPlaybackState()
         }
         files.save()
@@ -229,7 +254,9 @@ class PlayerEngine(
         setPlaybackState()
     }
 
+    // PlayerFragment.stopPlayer also stops a repeat and the speed
     override fun stop() {
+        cancelSpeed()
         pauseInternal()
         setPlaybackState()
     }
@@ -277,6 +304,34 @@ class PlayerEngine(
     override val isSeekRepeat get() = seeks.repeat
 
     override val isSeekRepeatFast get() = seeks.fast
+
+    override val isSeekForwardRepeat get() = seeks.isForward
+
+    override fun stepSpeed() {
+        if (released) return
+        seeks.cancelRepeat()
+        setSpeed(PlaybackRules.stepSpeed(playbackSpeed))
+    }
+
+    override fun cancelSpeed() {
+        if (released) return
+        setSpeed(PlaybackRules.PLAYBACK_SPEED_NORMAL)
+    }
+
+    // a paused player takes the speed when it resumes
+    private fun setSpeed(speed: Float) {
+        playbackSpeed = speed
+        if (prepared && player.playWhenReady) {
+            player.setPlaybackSpeed(speed)
+        }
+    }
+
+    private fun seekRepeatChanged() {
+        val state = SeekRepeatState(seeks.repeat, seeks.isForward, seeks.fast, playbackSpeed)
+        if (state == seekRepeatState) return
+        seekRepeatState = state
+        seekRepeatListener?.invoke(state)
+    }
 
     override fun seek(action: SeekAction) {
         if (released) return

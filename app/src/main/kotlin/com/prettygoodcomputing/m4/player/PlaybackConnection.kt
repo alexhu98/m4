@@ -45,6 +45,9 @@ class PlaybackConnection(
     // read by url and isPlaying, so the screen redraws when the file or play state changes
     private var playerChanges by mutableIntStateOf(0)
 
+    // read by seekRepeat, so the screen redraws when the session's extras change
+    private var extrasChanges by mutableIntStateOf(0)
+
     private var openingUrl = ""
 
     var onClose: (exitApp: Boolean) -> Unit = {}
@@ -92,6 +95,12 @@ class PlaybackConnection(
     override val isRotated: Boolean
         get() = url.ifEmpty { openingUrl }.takeIf { it.isNotEmpty() }?.let { fileItems[it].rotated } ?: false
 
+    override val seekRepeat: SeekRepeatState
+        get() {
+            extrasChanges
+            return SeekRepeatState.of(connected?.sessionExtras ?: Bundle.EMPTY)
+        }
+
     // decided now, so a press while connecting pauses the player it opens
     override fun pauseOrResume() {
         val play = !isPlaying
@@ -120,6 +129,14 @@ class PlaybackConnection(
     override fun playPrevious(markFinished: Boolean) = send(PlaybackCommands.PREVIOUS_FILE, PlaybackCommands.moveArgs(markFinished))
 
     override fun playNext(markFinished: Boolean) = send(PlaybackCommands.NEXT_FILE, PlaybackCommands.moveArgs(markFinished))
+
+    override fun seekForwardRepeat() = send(PlaybackCommands.SEEK_FORWARD_REPEAT, Bundle.EMPTY)
+
+    override fun seekBackwardRepeat() = send(PlaybackCommands.SEEK_BACKWARD_REPEAT, Bundle.EMPTY)
+
+    override fun cancelSeekRepeat() = send(PlaybackCommands.CANCEL_SEEK_REPEAT, Bundle.EMPTY)
+
+    override fun stepSpeed() = send(PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
 
     private fun send(command: SessionCommand, args: Bundle) = act { it.sendCustomCommand(command, args) }
 
@@ -209,6 +226,10 @@ class PlaybackConnection(
                     if (this@PlaybackConnection.controller !== controller) return
                     release()
                     onClose(true)
+                }
+
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+                    extrasChanges++
                 }
 
                 override fun onCustomCommand(

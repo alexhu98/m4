@@ -8,24 +8,38 @@ import com.prettygoodcomputing.m4.core.remote.Timers
  * reports a position discontinuity, changed tracks or its second position update while playing. Taps while it loads
  * are counted, up to 5 forward or 2 back, and run one at a time each time the player is ready again. A repeat keeps
  * its count at 1, so every ready runs it again, 300 ms after the last seek started; fast doubles its forward step.
- * seekForward and seekBackward are the player's own, which start with forward() and backward().
+ * seekForward and seekBackward are the player's own, which start with forward() and backward(). onChange runs on every
+ * change to the forward count, the repeat or fast.
  */
 class SeekQueue(
     private val timers: Timers,
     private val elapsedRealtime: () -> Long,
     private val seekForward: () -> Unit,
     private val seekBackward: () -> Unit,
+    private val onChange: () -> Unit = {},
 ) {
     var ready = true
         private set
     var forwardCount = 0
-        private set
+        private set(value) {
+            field = value
+            onChange()
+        }
     var backwardCount = 0
         private set
     var repeat = false
-        private set
+        private set(value) {
+            field = value
+            onChange()
+        }
     var fast = false
-        private set
+        private set(value) {
+            field = value
+            onChange()
+        }
+
+    // PlayerController.isSeekForwardRepeat: forward seeks are counted, by a repeat or by taps while a seek loads
+    val isForward: Boolean get() = forwardCount > 0
 
     // a seek the queue runs itself, which a tap's cancel leaves alone
     private var repeating = false

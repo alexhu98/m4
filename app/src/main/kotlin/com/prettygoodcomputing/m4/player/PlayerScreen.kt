@@ -75,12 +75,23 @@ interface PlayerControls {
     // the playing file is marked rotated (a turned video)
     val isRotated: Boolean
 
+    // the engine's seek repeat, fast and speed, as its session last sent them
+    val seekRepeat: SeekRepeatState
+
     fun pauseOrResume()
     fun stop()
     fun seekTo(position: Long)
     fun jump(distance: Float, velocity: Float)
     fun playPrevious(markFinished: Boolean)
     fun playNext(markFinished: Boolean)
+
+    // PlayerFragment.seekForwardRepeat: starts a forward repeat, or toggles fast while forward seeks are counted
+    fun seekForwardRepeat()
+    fun seekBackwardRepeat()
+    fun cancelSeekRepeat()
+
+    // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
+    fun stepSpeed()
 }
 
 /**

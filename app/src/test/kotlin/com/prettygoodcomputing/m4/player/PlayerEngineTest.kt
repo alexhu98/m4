@@ -457,6 +457,7 @@ class PlayerEngineTest {
     }
 
     @Test
+    @Covers(129)
     fun aRepeatSeeksOnAboutEveryThreeHundredMillisecondsFastDoublesItAndPausingStopsIt() {
         val a = long("a.mp4")
         engine.open(a, listOf(a))

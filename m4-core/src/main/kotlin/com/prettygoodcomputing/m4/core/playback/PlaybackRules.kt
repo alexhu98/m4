@@ -35,6 +35,9 @@ object PlaybackRules {
     const val IS_ENDING = 3 * 1000
     const val PLAYER_ERROR_POSITION_ADJUSTMENT = 5 * 60 * 1000
     const val MAX_SAVE_DATABASE_COUNT = 14
+    const val PLAYBACK_SPEED_NORMAL = 1.0f
+    const val PLAYBACK_SPEED_MULTIPLIER = 3.0f
+    const val PLAYBACK_SPEED_MAX = 6.0f
 
     fun isShort(playingDuration: Long): Boolean = playingDuration in 1..SHORT_DURATION
 
@@ -134,6 +137,12 @@ object PlaybackRules {
             true -> item.copy(finished = true, error = true)
             false -> item.copy(position = newPosition, error = true)
         }
+    }
+
+    // PlayerController.stepFastForward: 1x, 3x, 6x, then back to 1x
+    fun stepSpeed(speed: Float): Float = when (speed < PLAYBACK_SPEED_MAX) {
+        true -> minOf(PLAYBACK_SPEED_MAX, speed * PLAYBACK_SPEED_MULTIPLIER)
+        false -> PLAYBACK_SPEED_NORMAL
     }
 
     // the player buffers at most a quarter of the heap, so a high bitrate file can't run a small phone out of memory

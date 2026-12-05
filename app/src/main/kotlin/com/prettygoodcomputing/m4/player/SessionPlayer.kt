@@ -65,11 +65,18 @@ class SessionPlayer(
     }
 
     // PlayerService.onSkipToNext, onSkipToPrevious, onRewind and onFastForward, and the player screen's seek bar
-    // (PlayerController.seekTo, which saves the new position while playing)
+    // (PlayerController.seekTo, which saves the new position while playing). K4 sends them on to PlayerFragment while
+    // the player is open, as M4's always is, and its seekForward and seekBackward first set the speed back to 1x
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> holder.seekForward()
-            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_BACK -> holder.seekBackward()
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
+                holder.cancelSpeed()
+                holder.seekForward()
+            }
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, Player.COMMAND_SEEK_BACK -> {
+                holder.cancelSpeed()
+                holder.seekBackward()
+            }
             Player.COMMAND_SEEK_FORWARD -> holder.playNext()
             Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> holder.seek(SeekAction.SeekTo(positionMs))
             else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
@@ -87,6 +94,7 @@ class SessionPlayer(
             Player.COMMAND_SET_REPEAT_MODE,
             Player.COMMAND_SET_SHUFFLE_MODE,
             Player.COMMAND_CHANGE_MEDIA_ITEMS,
+            Player.COMMAND_SET_SPEED_AND_PITCH,
         )
     }
 }
