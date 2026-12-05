@@ -24,6 +24,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.SeekAction
+import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -80,7 +81,7 @@ class SeekRepeatCommandsTest {
         .setSessionExtras(engine.seekRepeatState.toBundle())
         .build()
     private val controllers = mutableListOf<ListenableFuture<MediaController>>()
-    private val seekTargets = mutableListOf<Long>()
+    private lateinit var seekLog: SeekLog
     private lateinit var urls: List<String>
 
     @Before
@@ -95,11 +96,7 @@ class SeekRepeatCommandsTest {
         run(engine.player).untilState(Player.STATE_READY)
         engine.pause()
         settle()
-        engine.player.addListener(object : Player.Listener {
-            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) seekTargets += newPosition.positionMs
-            }
-        })
+        seekLog = SeekLog(engine.player, clock)
     }
 
     @After
@@ -128,23 +125,30 @@ class SeekRepeatCommandsTest {
     private fun send(controller: MediaController, command: SessionCommand): Int {
         val result = controller.sendCustomCommand(command, Bundle.EMPTY)
         settle()
+        RobolectricUtil.runMainLooperUntil { result.isDone }
         return result.get().resultCode
     }
 
     private fun readBack(controller: MediaController) = SeekRepeatState.of(controller.sessionExtras)
 
-    private fun seeksUntil(count: Int) = RobolectricUtil.runMainLooperUntil { seekTargets.size >= count }
+    private fun seeksUntil(count: Int) = RobolectricUtil.runMainLooperUntil { seekLog.size >= count }
 
-    // a stopped repeat leaves its count of 1, so the next ready runs one more seek, as K4 (P3-D42); none follow it
+    // a stopped repeat leaves its count of 1, so the next ready runs one more seek, as K4 (P3-D42); none follow it.
+    // Each load is waited for, as it ends when the real loader thread gets to it
     private fun assertTheRepeatStopped() {
-        val seeks = seekTargets.size
-        clock.advanceTime(2_000L)
-        settle()
-        val later = seekTargets.size
-        clock.advanceTime(2_000L)
-        settle()
+        val seeks = seekLog.size
+        do {
+            val before = seekLog.size
+            run(engine.player).untilState(Player.STATE_READY)
+            clock.advanceTime(SeekQueue.SEEK_REPEAT_DELAY_LONG + 1)
+            settle()
+        } while (seekLog.size > before && seekLog.size - seeks <= 1)
+        val later = seekLog.size
         assertTrue("${later - seeks} seeks after the repeat stopped", later - seeks <= 1)
-        assertEquals("no seek 2 s after the repeat stopped", later, seekTargets.size)
+        clock.advanceTime(2_000L)
+        settle()
+        run(engine.player).untilState(Player.STATE_READY)
+        assertEquals("no seek 2 s after the repeat stopped", later, seekLog.size)
     }
 
     private val speed get() = engine.player.playbackParameters.speed
@@ -153,23 +157,21 @@ class SeekRepeatCommandsTest {
     @Covers(129)
     fun forwardAndBackwardRepeatsSeekAboutEveryThreeHundredMillisecondsUntilCancelled() {
         val m4 = connect()
-        val start = clock.elapsedRealtime()
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.SEEK_FORWARD_REPEAT))
         seeksUntil(4)
 
-        val steps = seekTargets.take(4).zipWithNext { from, to -> to - from }
-        assertTrue("$seekTargets", seekTargets.first() in 30_000L..31_000L && steps.all { it in 30_000L..31_000L })
-        assertTrue("took ${clock.elapsedRealtime() - start} ms", clock.elapsedRealtime() - start in 900L..1_500L)
+        assertEquals(List(4) { 30_000L }, seekLog.steps().take(4))
+        seekLog.assertRepeatPace(0)
         assertTrue("the repeat resumed the player", engine.player.playWhenReady)
         assertEquals(SeekRepeatState(repeat = true, forward = true), readBack(m4))
 
         // a second long press while forward seeks are counted makes the repeat fast, which seeks twice as far
         send(m4, PlaybackCommands.SEEK_FORWARD_REPEAT)
         assertEquals(SeekRepeatState(repeat = true, forward = true, fast = true), readBack(m4))
-        val fastFrom = seekTargets.size
+        val fastFrom = seekLog.size
         seeksUntil(fastFrom + 3)
-        val fastSteps = seekTargets.drop(fastFrom).zipWithNext { from, to -> to - from }
-        assertTrue("$fastSteps", fastSteps.all { it in 60_000L..61_000L })
+        assertEquals(List(3) { 60_000L }, seekLog.steps(fastFrom).take(3))
+        seekLog.assertRepeatPace(fastFrom)
 
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.CANCEL_SEEK_REPEAT))
         assertFalse(readBack(m4).repeat)
@@ -178,11 +180,11 @@ class SeekRepeatCommandsTest {
 
         engine.seek(SeekAction.SeekTo(600_000L))
         settle()
-        val backFrom = seekTargets.size
+        val backFrom = seekLog.size
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.SEEK_BACKWARD_REPEAT))
         seeksUntil(backFrom + 4)
-        val backSteps = seekTargets.drop(backFrom).zipWithNext { from, to -> to - from }
-        assertTrue("$backSteps", backSteps.all { it in -15_000L..-14_000L })
+        assertEquals(List(4) { -15_000L }, seekLog.steps(backFrom).take(4))
+        seekLog.assertRepeatPace(backFrom)
         assertEquals(SeekRepeatState(repeat = true, forward = false), readBack(m4))
 
         send(m4, PlaybackCommands.CANCEL_SEEK_REPEAT)

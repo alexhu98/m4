@@ -18,6 +18,7 @@ import androidx.media3.session.SessionResult
 import androidx.media3.test.utils.FakeAudioRenderer
 import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.FakeVideoRenderer
+import androidx.media3.test.utils.robolectric.RobolectricUtil
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.run
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.ListenableFuture
@@ -117,6 +118,7 @@ class GestureCommandsTest {
     private fun send(controller: MediaController, command: SessionCommand, args: Bundle): Int {
         val result = controller.sendCustomCommand(command, args)
         settle()
+        RobolectricUtil.runMainLooperUntil { result.isDone }
         return result.get().resultCode
     }
 

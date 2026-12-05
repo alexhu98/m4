@@ -156,6 +156,7 @@ class PlayingNotificationTest {
         val long = clip("long-16min.mp4", "long.mp4")
         play(long, listOf(long))
         engine.player.seekTo(65_000L)
+        run(engine.player).untilState(Player.STATE_READY)
         settle()
 
         val playing = notification()

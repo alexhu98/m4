@@ -42,7 +42,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 
 /**
  * The Media3 engine on Robolectric, with Media3's fake renderers and a fake clock that also drives the position tick.
@@ -400,8 +399,8 @@ class PlayerEngineTest {
         run(player).untilPlayerError()
 
         engine.resume()
-        clock.advanceTime(3_000L)
-        shadowOf(Looper.getMainLooper()).idle()
+        val resumedAt = clock.elapsedRealtime()
+        runMainLooperUntil { clock.elapsedRealtime() >= resumedAt + 3_000L }
 
         assertEquals(360_000L, files[bad].position)
         assertTrue(files[bad].error)
@@ -433,16 +432,6 @@ class PlayerEngineTest {
         assertTrue(player.currentPosition in 105_000L..106_000L)
     }
 
-    private fun seekTargets(): MutableList<Long> {
-        val targets = mutableListOf<Long>()
-        player.addListener(object : Player.Listener {
-            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) targets += newPosition.positionMs
-            }
-        })
-        return targets
-    }
-
     @Test
     fun aTapDuringASeekThatIsStillBufferingSeeksAtOnceAsInK4() {
         val a = long("a.mp4")
@@ -462,31 +451,30 @@ class PlayerEngineTest {
         val a = long("a.mp4")
         engine.open(a, listOf(a))
         ready()
-        val targets = seekTargets()
-        val start = clock.elapsedRealtime()
+        val seeks = SeekLog(player, clock)
 
         engine.seekForwardRepeat()
-        runMainLooperUntil { targets.size >= 4 }
+        runMainLooperUntil { seeks.size >= 4 }
 
-        val steps = targets.zipWithNext { from, to -> to - from }
-        assertTrue("$steps", steps.all { it in 30_000L..31_000L })
-        assertTrue("took ${clock.elapsedRealtime() - start} ms", clock.elapsedRealtime() - start in 900L..1_500L)
+        assertEquals(List(4) { 30_000L }, seeks.steps().take(4))
+        seeks.assertRepeatPace(0)
         assertTrue(engine.isSeekRepeat)
 
         engine.toggleSeekRepeatFast()
-        val fastFrom = targets.size
-        runMainLooperUntil { targets.size >= fastFrom + 3 }
-        assertTrue("${targets.drop(fastFrom)}", targets.drop(fastFrom).zipWithNext { from, to -> to - from }.all { it in 60_000L..61_000L })
+        val fastFrom = seeks.size
+        runMainLooperUntil { seeks.size >= fastFrom + 3 }
+        assertEquals(List(3) { 60_000L }, seeks.steps(fastFrom).take(3))
+        seeks.assertRepeatPace(fastFrom)
 
         engine.pause()
-        val stoppedAt = targets.size
+        val stoppedAt = seeks.size
         engine.resume()
-        clock.advanceTime(2_000L)
-        shadowOf(Looper.getMainLooper()).idle()
+        val resumedAt = clock.elapsedRealtime()
+        runMainLooperUntil { clock.elapsedRealtime() >= resumedAt + 2_000L }
 
         assertFalse(engine.isSeekRepeat)
         assertFalse(engine.isSeekRepeatFast)
-        assertEquals(stoppedAt, targets.size)
+        assertEquals(stoppedAt, seeks.size)
     }
 
     @Test
