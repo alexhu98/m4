@@ -19,6 +19,7 @@ import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,7 +53,7 @@ class OverlayTextTest {
     @Test
     @Covers(196)
     fun eachPanelIsWhiteOverADarkVideoAndBlackOverALightOne() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeShaderRuns()
         playAndRead(infoBarWhite = true, timePanelWhite = false)
     }
 
@@ -75,7 +76,7 @@ class OverlayTextTest {
     // a 4:3 video fitted to the wider screen still shows, white over black
     @Test
     fun theTextOverAFittedVideosBarsShows() {
-        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeShaderRuns()
         val fitted: (String) -> FileItem = { FileItem(it, resizeMode = ResizeMode.FIT, scaleFactor = 1.0f) }
         play("grey-4x3-90s.mp4", fitted, Panels(infoBarWhite = true, timePanelWhite = true)) { shot ->
             regions(shot) { left, right, bottom -> whitePixels(shot, left, right, bottom) >= MIN_EDGES }
@@ -87,6 +88,7 @@ class OverlayTextTest {
     @Test
     fun lookCheck() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("lookCheck") == "true")
+        assumeFalse(SWIFT_SHADER, device.rendersWithSwiftShader())
         playAndRead(infoBarWhite = true, timePanelWhite = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             device.shell("screencap -p /data/local/tmp/look-check.png")
         }
@@ -101,6 +103,11 @@ class OverlayTextTest {
         val sample = "38:15 1920  x 960 984M"
         assertEquals(width(Typeface.create("sans-serif-medium", Typeface.NORMAL), sample), width(resolved, sample), 0.01f)
         assertNotEquals(width(Typeface.DEFAULT, sample), width(resolved, sample), 0.01f)
+    }
+
+    private fun assumeShaderRuns() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        assumeFalse(SWIFT_SHADER, device.rendersWithSwiftShader())
     }
 
     private fun width(typeface: Typeface, text: String): Float =
@@ -190,5 +197,6 @@ class OverlayTextTest {
 
     private companion object {
         const val MIN_EDGES = 20
+        const val SWIFT_SHADER = "the text shader takes an emulator drawing with SwiftShader offline (P3-D93)"
     }
 }
