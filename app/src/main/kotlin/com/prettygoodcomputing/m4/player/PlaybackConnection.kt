@@ -22,11 +22,12 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 
 /**
- * M4's MediaController on PlaybackService. It connects when a playlist opens, which starts the service, and lets the
- * service go when the service shuts down (Stop) or the screen releases it. While it connects, the player counts as
- * playing, as K4's plays at once, and the screen's controls wait for the connection; Stop drops a connection still
- * under way, so its playlist never opens, and any action still waiting for it. A stopped connection is set aside until
- * its session lets it go, and a playlist opened meanwhile connects only then, so it never lands on the stopping session.
+ * M4's MediaController on PlaybackService. It connects when a playlist opens or is preloaded, which starts the service,
+ * and lets the service go when the service shuts down (Stop) or the screen releases it. While it connects, and after an
+ * open until the session shows a file, the player counts as playing, as K4's plays at once, and the screen's controls
+ * wait for the connection; Stop drops a connection still under way, so its playlist never opens, and any action still
+ * waiting for it. A stopped connection is set aside until its session lets it go, and a playlist opened meanwhile
+ * connects only then, so it never lands on the stopping session.
  * onClose tells the screen to close the player: to the list when the playlist ended or couldn't open, out of M4 when
  * the session stopped on its own (the notification's Stop, a headset). Call it on the main thread.
  */
@@ -68,6 +69,11 @@ class PlaybackConnection(
         }
     }
 
+    // PlayerFragment.prepareItem: the session keeps it out of sight until a playlist opens
+    fun prepare(url: String, files: List<String>) = withController {
+        it.sendCustomCommand(PlaybackCommands.PREPARE, PlaybackCommands.openArgs(url, files))
+    }
+
     // PlayerController.playItem: url in the open playlist
     fun playItem(url: String) = act {
         checkResult("playItem", it.sendCustomCommand(PlaybackCommands.PLAY_ITEM, PlaybackCommands.playItemArgs(url)))
@@ -79,7 +85,8 @@ class PlaybackConnection(
     override val isPlaying: Boolean
         get() {
             playerChanges
-            return connected?.playWhenReady ?: isConnecting
+            val controller = connected ?: return isConnecting
+            return controller.playWhenReady || (openingUrl.isNotEmpty() && controller.currentMediaItem == null)
         }
 
     override val url: String

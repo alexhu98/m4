@@ -146,6 +146,10 @@ object PlaybackRules {
     }
 
     // the player buffers at most a quarter of the heap, so a high bitrate file can't run a small phone out of memory
+    // PlayerFragment.fileListEquals: as many files, each prepared one among them, in any order
+    fun sameFiles(prepared: List<String>, files: List<String>): Boolean =
+        prepared.size == files.size && prepared.all { it in files }
+
     fun targetBufferBytes(maxMemory: Long): Int = (maxMemory / BUFFER_HEAP_DIVISOR).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
 

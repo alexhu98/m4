@@ -54,6 +54,9 @@ class FolderListModel(
 
     var onPlay: (url: String, files: List<String>) -> Unit = { _, _ -> }
 
+    // MainActivity.onListFragmentFileListUpdated's prepareItem: the last played file, with the first folder's list
+    var onPrepare: (url: String, files: List<String>) -> Unit = { _, _ -> }
+
     private val selectedItems = settings.lastSelectedItems().toMutableMap()
 
     // each page's own list and selection (FileItemsFragment.mFileList and mSelectedItem) and its adapter's highlight
@@ -248,7 +251,7 @@ class FolderListModel(
         if (touchSelection) {
             selectInPage(folder, pageSelections[folder] ?: selectedItems[folder].orEmpty())
         }
-        fileListUpdated()
+        fileListUpdated(folder, list)
         scope.launch {
             if (withContext(io) { scan(folder) }) {
                 recordChanges++
@@ -256,14 +259,19 @@ class FolderListModel(
         }
     }
 
-    // MainActivity.onListFragmentFileListUpdated: the spinner goes 750 ms on, the first one posted winning as in K4
-    private fun fileListUpdated() {
+    // MainActivity.onListFragmentFileListUpdated: the spinner goes 750 ms on, the first one posted winning as in K4,
+    // and the first folder's list, when it holds the last played file, is prepared with it
+    private fun fileListUpdated(folder: String, list: List<String>) {
         notifyDataSetChanged()
         if (dismissRefresh == null) {
             dismissRefresh = timers.post(DISMISS_REFRESH_DELAY) {
                 dismissRefresh = null
                 refreshing = false
             }
+        }
+        if (folder == folders.firstOrNull()) {
+            val url = settings.lastPlayItem()
+            if (url in list) onPrepare(url, list)
         }
     }
 

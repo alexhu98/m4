@@ -16,7 +16,8 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * The player the media session shows (PlayerService.MediaSessionCallback): Play, Pause and Stop go through the holder,
  * so its saves run as they do for M4's own buttons; Next and Previous seek forward and back, fast forward plays the next
  * file and rewind seeks back; Stop also shuts the service. Its metadata is K4's now-playing info, blank until a playlist
- * opens and after Stop.
+ * opens and after Stop. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
+ * service: no file, so no notification, and no command but the screen's surface and release until it opens.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(
@@ -28,6 +29,7 @@ class SessionPlayer(
     private var stopped = false
 
     override fun getState(): State {
+        if (holder.isPreloaded) return PRELOADED
         val state = super.getState()
         val commands = state.availableCommands.buildUpon()
             .removeAll(*ENGINE_ONLY_COMMANDS)
@@ -52,8 +54,15 @@ class SessionPlayer(
         return Futures.immediateVoidFuture()
     }
 
-    fun playlistOpened() {
+    fun open(url: String, files: List<String>) {
         stopped = false
+        holder.open(url, files)
+        invalidateState()
+    }
+
+    fun prepare(url: String, files: List<String>) {
+        holder.prepare(url, files)
+        invalidateState()
     }
 
     // PlayerService.onStop: stop the player and shut the service
@@ -90,6 +99,10 @@ class SessionPlayer(
     }
 
     private companion object {
+        val PRELOADED: State = State.Builder()
+            .setAvailableCommands(Player.Commands.Builder().addAll(Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_RELEASE).build())
+            .build()
+
         val ENGINE_ONLY_COMMANDS = intArrayOf(
             Player.COMMAND_SET_REPEAT_MODE,
             Player.COMMAND_SET_SHUFFLE_MODE,

@@ -30,7 +30,8 @@ import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 
 /**
  * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 binds it
- * only while the player is open, so there is no background playback (P2-D07). Only M4 itself may open a playlist.
+ * while the player is open, and from the list to preload the last played file, which nothing plays until the player
+ * opens, so there is no background playback (P2-D07, P3-D04). Only M4 itself may open or preload a playlist.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -165,6 +166,7 @@ class PlaybackSessionCallback(
                 .setMediaButtonPreferences(notificationButtons)
         } else if (isM4(session, controller)) {
             sessionCommands.add(PlaybackCommands.OPEN)
+                .add(PlaybackCommands.PREPARE)
                 .add(PlaybackCommands.PLAY_ITEM)
                 .add(PlaybackCommands.PREVIOUS_FILE)
                 .add(PlaybackCommands.JUMP)
@@ -184,7 +186,11 @@ class PlaybackSessionCallback(
         customCommand: SessionCommand,
         args: Bundle,
     ): ListenableFuture<SessionResult> {
-        when (customCommand.customAction) {
+        val action = customCommand.customAction
+        if (engine.isPreloaded && action != PlaybackCommands.ACTION_OPEN && action != PlaybackCommands.ACTION_PREPARE) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+        }
+        when (action) {
             // PlayerService.onFastForward and onStop
             PlaybackCommands.ACTION_NEXT_FILE -> {
                 markFinishedIfAsked(session, controller, args)
@@ -192,6 +198,7 @@ class PlaybackSessionCallback(
             }
             PlaybackCommands.ACTION_STOP -> session.player.stop()
             PlaybackCommands.ACTION_OPEN -> return open(session, args)
+            PlaybackCommands.ACTION_PREPARE -> return prepare(session, args)
             PlaybackCommands.ACTION_PLAY_ITEM -> return playItem(args)
             // PlayerFragment's swipes on the video
             PlaybackCommands.ACTION_PREVIOUS_FILE -> {
@@ -245,8 +252,23 @@ class PlaybackSessionCallback(
     private fun open(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
         val url = args.getString(PlaybackCommands.KEY_URL)
             ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
-        (session.player as? SessionPlayer)?.playlistOpened()
-        engine.open(url, args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty())
+        val files = args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty()
+        when (val player = session.player) {
+            is SessionPlayer -> player.open(url, files)
+            else -> engine.open(url, files)
+        }
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    // MainActivity.onListFragmentFileListUpdated's prepareItem
+    private fun prepare(session: MediaSession, args: Bundle): ListenableFuture<SessionResult> {
+        val url = args.getString(PlaybackCommands.KEY_URL)
+            ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        val files = args.getStringArrayList(PlaybackCommands.KEY_FILES).orEmpty()
+        when (val player = session.player) {
+            is SessionPlayer -> player.prepare(url, files)
+            else -> engine.prepare(url, files)
+        }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
@@ -313,14 +335,16 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
         !session.isMediaNotificationController(controller)
 
 /**
- * The session's own commands: M4 alone opens a playlist at a file, plays another file in it, plays the previous file,
- * jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the notification's buttons on
- * Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's onSeekForwardRepeat for
- * any controller Next file reaches. Only M4 may mark the file finished on the way. Playlist ended goes the other way,
- * from the session to M4's controller.
+ * The session's own commands: M4 alone opens or preloads a playlist at a file, plays another file in it, plays the
+ * previous file, jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the
+ * notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's
+ * onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on the way. While a
+ * playlist is only preloaded, every command but open and preload is refused. Playlist ended goes the other way, from
+ * the session to M4's controller.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"
+    const val ACTION_PREPARE = "com.prettygoodcomputing.m4.player.PREPARE"
     const val ACTION_PLAY_ITEM = "com.prettygoodcomputing.m4.player.PLAY_ITEM"
     const val ACTION_PLAYLIST_ENDED = "com.prettygoodcomputing.m4.player.PLAYLIST_ENDED"
     const val ACTION_NEXT_FILE = "com.prettygoodcomputing.m4.player.NEXT_FILE"
@@ -341,6 +365,7 @@ object PlaybackCommands {
     const val KEY_VELOCITY = "velocity"
 
     val OPEN = SessionCommand(ACTION_OPEN, Bundle.EMPTY)
+    val PREPARE = SessionCommand(ACTION_PREPARE, Bundle.EMPTY)
     val PLAY_ITEM = SessionCommand(ACTION_PLAY_ITEM, Bundle.EMPTY)
     val PLAYLIST_ENDED = SessionCommand(ACTION_PLAYLIST_ENDED, Bundle.EMPTY)
     val NEXT_FILE = SessionCommand(ACTION_NEXT_FILE, Bundle.EMPTY)

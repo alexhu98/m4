@@ -68,7 +68,7 @@ class PlaybackServiceTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }
-            assertFalse("the service starts only with the player", serviceRunning())
+            assertFalse("no folder, so no preload: the service starts only with the player", serviceRunning())
 
             onMain { activity.playback.open(long, listOf(short, long)) }
             waitFor("the controller to connect") { activity.playback.controller != null }
@@ -116,6 +116,34 @@ class PlaybackServiceTest {
             assertNull(onMain { activity.playback.controller })
             assertFalse("the playlist never opened", serviceRunning())
             assertNull(platformToken())
+        }
+    }
+
+    @Test
+    fun aPreloadedPlaylistPostsNoNotificationAndPlaysWhenItOpens() {
+        val long = clip("silence-1min.mp4", "long.mp4")
+        val short = clip("short-5s.mp4", "short.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+
+            onMain { activity.playback.prepare(long, listOf(long, short)) }
+            waitFor("the controller to connect") { activity.playback.controller != null }
+            val controller = onMain { activity.playback.controller!! }
+            SystemClock.sleep(3_000)
+            assertTrue(serviceRunning())
+            assertNull("no notification", playingNotification())
+            assertNull(platformToken())
+            assertNull("the session shows no file", onMain { controller.currentMediaItem })
+
+            onMain { activity.playback.open(long, listOf(short, long)) }
+            waitFor("playing", { "state ${controller.playbackState}, error ${controller.playerError}" }) { controller.isPlaying }
+            assertEquals(long, onMain { controller.currentMediaItem!!.mediaId })
+            waitFor("the notification") { playingNotification() != null }
+
+            onMain { controller.stop() }
+            waitFor("the connection to drop") { activity.playback.controller == null }
+            waitFor("the service to shut") { !serviceRunning() }
         }
     }
 

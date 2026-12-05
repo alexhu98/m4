@@ -181,4 +181,12 @@ class PlaybackRulesTest {
         val steps = generateSequence(PlaybackRules.PLAYBACK_SPEED_NORMAL, PlaybackRules::stepSpeed).take(4).toList()
         assertEquals(listOf(1f, 3f, 6f, 1f), steps)
     }
+
+    @Test
+    fun aPreparedPlaylistIsTheSameFilesInAnyOrder() {
+        assertTrue(PlaybackRules.sameFiles(listOf("a", "b", "c"), listOf("c", "a", "b")))
+        assertFalse("a file more", PlaybackRules.sameFiles(listOf("a", "b"), listOf("a", "b", "c")))
+        assertFalse("a file less", PlaybackRules.sameFiles(listOf("a", "b", "c"), listOf("a", "b")))
+        assertFalse("another file", PlaybackRules.sameFiles(listOf("a", "b"), listOf("a", "c")))
+    }
 }

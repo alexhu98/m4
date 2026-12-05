@@ -61,7 +61,10 @@ class MainActivity : ComponentActivity() {
             Dispatchers.IO,
             ClockTimers(),
             System::currentTimeMillis,
-        ).also { list -> list.onPlay = ::playFromList }
+        ).also { list ->
+            list.onPlay = ::playFromList
+            list.onPrepare = ::prepareLastPlayed
+        }
     }
 
     // the toolbar's and the player's brightness swipes
@@ -183,6 +186,11 @@ class MainActivity : ComponentActivity() {
         playback.open(url, files)
     }
 
+    // onListFragmentFileListUpdated: only with the player closed; the auto-play cancel waits for row 277
+    private fun prepareLastPlayed(url: String, files: List<String>) {
+        if (player == null) playback.prepare(url, files)
+    }
+
     // a play from the list acts only while it shows, so a volume key's repeat before the player covers it does nothing
     private fun playFromList(url: String, files: List<String>) {
         if (player == null) play(url, files)
@@ -199,8 +207,8 @@ class MainActivity : ComponentActivity() {
         if (player == null) exitApp(removeDeleted = false)
     }
 
-    // the drawer's Exit: MainActivity.exitApp(true), so deleted records go; the service runs only with the player, so
-    // there is none to stop here
+    // the drawer's Exit: MainActivity.exitApp(true), so deleted records go; nothing plays with the list, so there is
+    // nothing to stop here, and a preloaded service goes with the activity
     private fun exitFromDrawer() {
         if (player == null) exitApp(removeDeleted = true)
     }

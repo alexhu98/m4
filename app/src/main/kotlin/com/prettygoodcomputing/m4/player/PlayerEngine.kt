@@ -35,8 +35,15 @@ interface PlayerHolder {
     // PlayerController.getDuration: the player's duration, else the playing file's saved one
     val playingDuration: Long
 
-    // plays url from its start point, with files rotated so url is first
+    // plays url from its start point, with files rotated so url is first; a playlist prepare left with the same files
+    // plays url in it instead, as PlayerFragment.playItem with mPreparedItem
     fun open(url: String, files: List<String>)
+
+    // PlayerFragment.prepareItem: url's playlist loaded, paused at url's start point, for an open to start at once
+    fun prepare(url: String, files: List<String>)
+
+    // prepared by prepare and not opened since
+    val isPreloaded: Boolean
 
     // plays url in the open playlist; false when it moved to another file
     fun playItem(url: String): Boolean
@@ -87,7 +94,8 @@ interface PlayerHolder {
  * K4's PlayerController on Media3: one ExoPlayer with a quarter of the heap as its buffer, the playlist repeating,
  * seeks to the next sync frame and no audio focus or "becoming noisy" handling (P2-D08). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
- * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next.
+ * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next,
+ * or only loads it while the playlist is preloaded.
  * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
  * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
@@ -126,6 +134,10 @@ class PlayerEngine(
     private var currentIndex = 0
     private var prepared = false
     private var released = false
+    private var preparedFiles = emptyList<String>()
+
+    override var isPreloaded = false
+        private set
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
@@ -149,17 +161,34 @@ class PlayerEngine(
     override fun open(url: String, files: List<String>) {
         log.v(TAG, "open() url = $url, files = ${files.size}")
         if (released) return
-        if (prepared) {
+        val preloaded = isPreloaded
+        isPreloaded = false
+        if (preloaded && PlaybackRules.sameFiles(preparedFiles, files)) {
+            playItem(url)
+            return
+        }
+        if (prepared && !preloaded) {
             setPlaybackState()
             this.files.save()
         }
-        prepare(url, files)
+        load(url, files)
         resumePlayer()
+    }
+
+    // nothing once a playlist was opened, as K4 prepares only with the player closed; the same file and files again
+    // keep the prepared player
+    override fun prepare(url: String, files: List<String>) {
+        log.v(TAG, "prepare() url = $url, files = ${files.size}")
+        if (released || (prepared && !isPreloaded)) return
+        if (isPreloaded && url == this.url && PlaybackRules.sameFiles(preparedFiles, files)) return
+        preparedFiles = files.toList()
+        isPreloaded = true
+        load(url, files)
     }
 
     // PlayerController.setUrl and preparePlayer on a new player, which starts paused: the playlist from url, then
     // url's start point
-    private fun prepare(url: String, files: List<String>) {
+    private fun load(url: String, files: List<String>) {
         player.playWhenReady = false
         playlist = Playlist.startingAt(url, files)
         currentIndex = 0
@@ -199,8 +228,8 @@ class PlayerEngine(
         }
         val next = playlist.urls[index]
         if (recreate) {
-            prepare(next, playlist.urls)
-            resumeInternal()
+            load(next, playlist.urls)
+            if (!isPreloaded) resumeInternal()
             playlistChangeListener?.invoke(next)
         } else {
             val start = applyStartPoint(next)
