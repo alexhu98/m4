@@ -132,9 +132,8 @@ class DeviceSupport {
             it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
         }
 
-    // the emulator draws through its GLES translator on SwiftShader (-gpu swiftshader_indirect, the nightly's), not ANGLE:
-    // the text shader's RenderEffect over the video takes such an emulator offline (P3-D93)
-    fun rendersWithSwiftShader(): Boolean = shell("dumpsys SurfaceFlinger").contains("OpenGL ES Translator (Google SwiftShader)")
+    fun drawsWithGlesTranslatorOnSwiftShader(): Boolean =
+        shell("dumpsys SurfaceFlinger").contains("OpenGL ES Translator (Google SwiftShader)")
 
     fun playingNotification(): Notification? =
         context.getSystemService(NotificationManager::class.java).activeNotifications

@@ -88,7 +88,7 @@ class OverlayTextTest {
     @Test
     fun lookCheck() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("lookCheck") == "true")
-        assumeFalse(SWIFT_SHADER, device.rendersWithSwiftShader())
+        assumeFalse(SWIFT_SHADER, Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && device.drawsWithGlesTranslatorOnSwiftShader())
         playAndRead(infoBarWhite = true, timePanelWhite = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             device.shell("screencap -p /data/local/tmp/look-check.png")
         }
@@ -107,7 +107,7 @@ class OverlayTextTest {
 
     private fun assumeShaderRuns() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        assumeFalse(SWIFT_SHADER, device.rendersWithSwiftShader())
+        assumeFalse(SWIFT_SHADER, device.drawsWithGlesTranslatorOnSwiftShader())
     }
 
     private fun width(typeface: Typeface, text: String): Float =
@@ -197,6 +197,6 @@ class OverlayTextTest {
 
     private companion object {
         const val MIN_EDGES = 20
-        const val SWIFT_SHADER = "the text shader takes an emulator drawing with SwiftShader offline (P3-D93)"
+        const val SWIFT_SHADER = "the text shader takes an emulator whose GLES translator draws on SwiftShader offline (P3-D93)"
     }
 }
