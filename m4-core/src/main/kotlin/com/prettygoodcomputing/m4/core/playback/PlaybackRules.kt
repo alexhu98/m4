@@ -40,6 +40,13 @@ object PlaybackRules {
 
     fun isReallyShort(playingDuration: Long): Boolean = playingDuration in 1..REALLY_SHORT_DURATION
 
+    // at its end a file of 3 min or less is left to the player's own repeat, which flows into a next file that is
+    // ready, with no seek; nextReady is asked only for such a file
+    fun flowsIntoNext(playingDuration: Long, nextReady: () -> Boolean): Boolean = isReallyShort(playingDuration) && nextReady()
+
+    // Next turns a fast repeat off for a file under 3 min, or one never played, by its saved duration
+    fun endsFastRepeat(nextDuration: Long): Boolean = nextDuration < REALLY_SHORT_DURATION
+
     fun nearEndingOffset(playingDuration: Long): Int = if (isShort(playingDuration)) NEAR_ENDING_SHORT else NEAR_ENDING
 
     fun nearEnding(position: Long, duration: Long, playingDuration: Long): Boolean =

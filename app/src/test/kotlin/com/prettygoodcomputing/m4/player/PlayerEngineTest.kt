@@ -75,6 +75,7 @@ class PlayerEngineTest {
         log = log,
         endCloser = PlaylistEndCloser(endTimers) { closed = true },
         timers = ClockTimers(clock, Looper.getMainLooper()),
+        elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
     )
     private val player get() = engine.player
@@ -278,7 +279,7 @@ class PlayerEngineTest {
     }
 
     @Test
-    @Covers(124)
+    @Covers(120, 124)
     fun afterAReallyShortFileThePlayersOwnRepeatCarriesOnIntoANextFileThatStartsAtZero() {
         val a = short("a.mp4")
         val b = short("b.mp4")
@@ -430,5 +431,77 @@ class PlayerEngineTest {
 
         assertEquals(SeekParameters.NEXT_SYNC, player.seekParameters)
         assertTrue(player.currentPosition in 105_000L..106_000L)
+    }
+
+    private fun seekTargets(): MutableList<Long> {
+        val targets = mutableListOf<Long>()
+        player.addListener(object : Player.Listener {
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) targets += newPosition.positionMs
+            }
+        })
+        return targets
+    }
+
+    @Test
+    fun aTapDuringASeekThatIsStillBufferingSeeksAtOnceAsInK4() {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+
+        engine.seekForward()
+        assertEquals(Player.STATE_BUFFERING, player.playbackState)
+        engine.seekForward()
+
+        assertEquals("the seek's own discontinuity marks it loaded", 60_000L, player.currentPosition)
+    }
+
+    @Test
+    fun aRepeatSeeksOnAboutEveryThreeHundredMillisecondsFastDoublesItAndPausingStopsIt() {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+        val targets = seekTargets()
+        val start = clock.elapsedRealtime()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { targets.size >= 4 }
+
+        val steps = targets.zipWithNext { from, to -> to - from }
+        assertTrue("$steps", steps.all { it in 30_000L..31_000L })
+        assertTrue("took ${clock.elapsedRealtime() - start} ms", clock.elapsedRealtime() - start in 900L..1_500L)
+        assertTrue(engine.isSeekRepeat)
+
+        engine.toggleSeekRepeatFast()
+        val fastFrom = targets.size
+        runMainLooperUntil { targets.size >= fastFrom + 3 }
+        assertTrue("${targets.drop(fastFrom)}", targets.drop(fastFrom).zipWithNext { from, to -> to - from }.all { it in 60_000L..61_000L })
+
+        engine.pause()
+        val stoppedAt = targets.size
+        engine.resume()
+        clock.advanceTime(2_000L)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(engine.isSeekRepeat)
+        assertFalse(engine.isSeekRepeatFast)
+        assertEquals(stoppedAt, targets.size)
+    }
+
+    @Test
+    fun aRepeatGoingOnToAFileUnderThreeMinutesIsNoLongerFast() {
+        val a = long("a.mp4")
+        val b = short("b.mp4")
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.seek(SeekAction.SeekTo(900_000L))
+        ready()
+
+        engine.seekForwardRepeat()
+        engine.toggleSeekRepeatFast()
+        runMainLooperUntil { engine.url == b }
+
+        assertTrue(engine.isSeekRepeat)
+        assertFalse(engine.isSeekRepeatFast)
     }
 }

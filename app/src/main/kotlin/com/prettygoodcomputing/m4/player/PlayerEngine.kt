@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -19,6 +20,7 @@ import com.prettygoodcomputing.m4.core.playback.Playlist
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.SaveCadence
 import com.prettygoodcomputing.m4.core.playback.SeekAction
+import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.remote.Timers
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -48,6 +50,17 @@ interface PlayerHolder {
     fun seekBackward()
     fun seek(action: SeekAction)
 
+    // PlayerController's seek repeat: seeks on about every 300 ms until a tap, a pause or a cancel stops it
+    fun seekForwardRepeat()
+    fun seekBackwardRepeat()
+    fun cancelSeekRepeat()
+
+    // a fast repeat seeks forward twice as far
+    fun toggleSeekRepeatFast()
+
+    val isSeekRepeat: Boolean
+    val isSeekRepeatFast: Boolean
+
     // PlayerController.jump: a horizontal swipe on the video, in px and px/s
     fun jump(swipeDistance: Float, swipeVelocity: Float)
 
@@ -63,6 +76,7 @@ interface PlayerHolder {
  * seeks to the next sync frame and no audio focus or "becoming noisy" handling (P2-D08). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
  * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next.
+ * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
  * Call it on the looper the player was built on.
  */
@@ -75,6 +89,7 @@ class PlayerEngine(
     private val log: M4Log,
     private val endCloser: PlaylistEndCloser,
     private val timers: Timers = ClockTimers(),
+    elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     maxMemory: Long = Runtime.getRuntime().maxMemory(),
     builder: ExoPlayer.Builder = ExoPlayer.Builder(context),
 ) : PlayerHolder {
@@ -95,6 +110,7 @@ class PlayerEngine(
     private var released = false
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
+    private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward)
 
     override var url = ""
         private set
@@ -167,6 +183,9 @@ class PlayerEngine(
             url = next
             seekTo(index, start)
         }
+        if (PlaybackRules.endsFastRepeat(files[next].duration)) {
+            seeks.cancelFast()
+        }
     }
 
     override fun playPrevious() {
@@ -216,6 +235,7 @@ class PlayerEngine(
     }
 
     private fun pauseInternal() {
+        seeks.cancel()
         if (prepared && player.playWhenReady) {
             player.playWhenReady = false
             files.save()
@@ -226,15 +246,37 @@ class PlayerEngine(
         if (released) return
         resumePlayer()
         resumeInternal()
-        seek(PlaybackRules.seekForward(player.currentPosition, player.duration))
+        if (seeks.forward()) {
+            seek(PlaybackRules.seekForward(player.currentPosition, player.duration, seeks.fast))
+        }
     }
 
     override fun seekBackward() {
         if (released) return
         resumePlayer()
         resumeInternal()
-        seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration))
+        if (seeks.backward()) {
+            seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration))
+        }
     }
+
+    override fun seekForwardRepeat() {
+        if (released) return
+        seeks.startForwardRepeat()
+    }
+
+    override fun seekBackwardRepeat() {
+        if (released) return
+        seeks.startBackwardRepeat()
+    }
+
+    override fun cancelSeekRepeat() = seeks.cancelRepeat()
+
+    override fun toggleSeekRepeatFast() = seeks.toggleFast()
+
+    override val isSeekRepeat get() = seeks.repeat
+
+    override val isSeekRepeatFast get() = seeks.fast
 
     override fun seek(action: SeekAction) {
         if (released) return
@@ -258,7 +300,11 @@ class PlayerEngine(
     override fun jump(swipeDistance: Float, swipeVelocity: Float) {
         if (released) return
         val item = files[url]
-        seek(PlaybackRules.jump(item.position, item.duration, swipeDistance, swipeVelocity, playingDuration))
+        val action = PlaybackRules.jump(item.position, item.duration, swipeDistance, swipeVelocity, playingDuration)
+        if (action is SeekAction.SeekTo) {
+            seeks.cancelPending()
+        }
+        seek(action)
     }
 
     override fun markFinished() {
@@ -275,6 +321,7 @@ class PlayerEngine(
         prepared = false
         tick?.cancel()
         tick = null
+        seeks.release()
         endCloser.cancel()
         files.save()
     }
@@ -293,11 +340,13 @@ class PlayerEngine(
     }
 
     private fun seekTo(position: Long) {
+        seeks.seekStarted()
         player.seekTo(position)
         updatePosition()
     }
 
     private fun seekTo(index: Int, position: Long) {
+        seeks.fileSeekStarted()
         player.seekTo(index, position)
         updatePosition()
     }
@@ -322,6 +371,7 @@ class PlayerEngine(
     // buffering included
     private fun updatePosition() {
         if (prepared && player.playWhenReady && player.playerError == null) {
+            seeks.onPositionUpdate()
             val position = player.currentPosition
             val duration = player.duration
             val item = files.update(url) {
@@ -336,7 +386,7 @@ class PlayerEngine(
             if (PlaybackRules.isEnding(item.position, item.duration)) {
                 files.update(url) { it.copy(finished = true) }
                 files.save()
-                if (!PlaybackRules.isReallyShort(playingDuration) || !isNextVideoReady()) {
+                if (!PlaybackRules.flowsIntoNext(playingDuration, ::isNextVideoReady)) {
                     playNext()
                 }
             }
@@ -388,10 +438,21 @@ class PlayerEngine(
     private inner class Events : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = updatePosition()
 
-        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) =
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             checkPlaylistChange()
+            seeks.onPositionDiscontinuity()
+        }
 
-        override fun onTracksChanged(tracks: Tracks) = checkPlaylistChange()
+        override fun onTracksChanged(tracks: Tracks) {
+            seeks.onTracksChanged()
+            checkPlaylistChange()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY && prepared && !released) {
+                seeks.onReady()
+            }
+        }
 
         override fun onPlayerError(error: PlaybackException) {
             if (prepared && !released) {

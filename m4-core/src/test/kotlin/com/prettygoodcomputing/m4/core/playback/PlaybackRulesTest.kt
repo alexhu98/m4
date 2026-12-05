@@ -145,6 +145,27 @@ class PlaybackRulesTest {
     }
 
     @Test
+    @Covers(120)
+    fun aFileOfThreeMinutesOrLessFlowsIntoAReadyNextFileWithoutASkip() {
+        var asked = 0
+        val ready = { asked++; true }
+        assertTrue(PlaybackRules.flowsIntoNext(180_000L, ready))
+        assertTrue(PlaybackRules.flowsIntoNext(1L, ready))
+        assertFalse(PlaybackRules.flowsIntoNext(180_000L) { false })
+        assertEquals(2, asked)
+        assertFalse(PlaybackRules.flowsIntoNext(180_001L, ready))
+        assertFalse(PlaybackRules.flowsIntoNext(0L, ready))
+        assertEquals("the next file is asked only after a file of 3 min or less", 2, asked)
+    }
+
+    @Test
+    fun nextEndsAFastRepeatForAFileUnderThreeMinutesOrNeverPlayed() {
+        assertTrue(PlaybackRules.endsFastRepeat(179_999L))
+        assertTrue(PlaybackRules.endsFastRepeat(0L))
+        assertFalse(PlaybackRules.endsFastRepeat(180_000L))
+    }
+
+    @Test
     fun savesComeOneUpdateFurtherApartEachTimeUpToFifteen() {
         val cadence = SaveCadence()
         val saves = (1..200).filter { cadence.onPositionUpdate() }
