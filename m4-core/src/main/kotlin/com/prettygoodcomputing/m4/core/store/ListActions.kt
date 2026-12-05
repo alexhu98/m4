@@ -2,8 +2,12 @@ package com.prettygoodcomputing.m4.core.store
 
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -20,6 +24,7 @@ class ListActions(
     private val server: StreamingFileActions,
     private val freeSpace: FreeSpace,
     private val log: M4Log,
+    private val io: CoroutineContext = Dispatchers.IO,
 ) {
     suspend fun move(urls: List<String>) = act(urls) { moveFiles(it) }
 
@@ -29,9 +34,11 @@ class ListActions(
 
     private suspend fun act(urls: List<String>, action: suspend (List<String>) -> Unit) {
         lists.hide(urls)
-        delay(INTERACTIVE_DELAY)
-        if (urls.isNotEmpty()) {
-            action(urls)
+        withContext(NonCancellable) {
+            delay(INTERACTIVE_DELAY)
+            if (urls.isNotEmpty()) {
+                withContext(io) { action(urls) }
+            }
         }
     }
 

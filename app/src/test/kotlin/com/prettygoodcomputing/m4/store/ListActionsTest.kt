@@ -311,6 +311,21 @@ class ListActionsTest {
     @Covers(92)
     fun onceTheWindowIsOverAGoneFileLeavesTheListAndAFileStillThereComesBack() = runTest {
         write("a.mp4")
+        val b = write("b.mp4")
+        write("c.mp4")
+        lists.refresh(folderT)
+
+        actions.move(listOf(urlT("a.mp4"), urlT("b.mp4")))
+        b.delete()
+
+        now += JustRemoved.JUST_REMOVED_TIME + 1
+        assertEquals(listOf(urlT("a.mp4"), urlT("c.mp4")), lists.cached(folderT))
+    }
+
+    @Test
+    @Covers(92)
+    fun aCachedListReadInTheWindowKeepsItsRemovedFilesOffUntilTheNextRefresh() = runTest {
+        write("a.mp4")
         write("b.mp4")
         write("c.mp4")
         lists.refresh(folderT)
@@ -320,7 +335,24 @@ class ListActionsTest {
         assertEquals(listOf(urlT("c.mp4")), lists.cached(folderT))
 
         now += JustRemoved.JUST_REMOVED_TIME + 1
-        assertEquals(listOf(urlT("b.mp4"), urlT("c.mp4")), lists.cached(folderT))
+        assertEquals(listOf(urlT("c.mp4")), lists.cached(folderT))
+        assertEquals(listOf(urlT("b.mp4"), urlT("c.mp4")), lists.refresh(folderT))
+    }
+
+    @Test
+    @Covers(68)
+    fun anActionRunsToItsEndWhenItsCallerIsCancelled() = runTest {
+        write("a.mp3")
+        write("b.mp3")
+        lists.refresh(folderT)
+
+        val job = launch { actions.delete(listOf(urlT("a.mp3"), urlT("b.mp3"))) }
+        runCurrent()
+        job.cancel()
+        job.join()
+
+        assertEquals(listOf("a.mp3_deleted.txt", "b.mp3_deleted.txt"), names())
+        assertTrue(files[urlT("b.mp3")].deleted)
     }
 
     @Test

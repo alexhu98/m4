@@ -81,7 +81,11 @@ class SafFolders(context: Context, private val log: M4Log) : LocalFolderSource {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         try {
             resolver.query(children, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null)?.use { cursor ->
-                generateSequence { if (cursor.moveToNext()) cursor.getString(0) else null }.any { it == name }
+                var found = false
+                while (!found && cursor.moveToNext()) {
+                    found = cursor.getString(0) == name
+                }
+                found
             } ?: false
         } catch (e: CancellationException) {
             throw e

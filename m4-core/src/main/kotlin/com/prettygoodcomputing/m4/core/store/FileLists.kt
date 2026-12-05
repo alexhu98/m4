@@ -11,8 +11,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * K4's folder lists (DataStore.refreshFileList and its list cache): a refresh prunes removed records, lists the
  * folder, updates its records, marks missing files removed, sorts by the folder's options and keeps the sorted URLs
  * until the next refresh or an options change, which also drop the folder's volume's free space. Files a list action
- * took off the list stay out of both for 3 minutes after the last such action ([JustRemoved], on [elapsed]). The app
- * keeps one instance, with the one FileSorter and FreeSpace.
+ * took off the list stay out of both for 3 minutes after the last such action ([JustRemoved], on [elapsed]), and out
+ * of a cached list read in that time until the next refresh. The app keeps one instance, with the one FileSorter and
+ * FreeSpace.
  */
 class FileLists(
     private val files: FileItemStore,
@@ -28,14 +29,16 @@ class FileLists(
     private val justRemoved = JustRemoved(elapsed)
     private val needUpdate = mutableSetOf<String>()
 
-    // getFileListFromCache: a folder a delete changed drops its removed records first
+    // getFileListFromCache: a folder a delete changed drops its removed records first, and the just-removed files a
+    // read leaves out stay out of the cached list until the next refresh
     fun cached(folder: String): List<String> {
         expireJustRemoved()
         synchronized(this) {
             if (needUpdate.remove(folder)) {
                 cache[folder]?.let { list -> cache[folder] = list.filter { !files[it].deleted } }
             }
-            return justRemoved.filter(cache[folder].orEmpty())
+            val list = cache[folder] ?: return emptyList()
+            return justRemoved.filter(list).also { if (it.size != list.size) cache[folder] = it }
         }
     }
 
@@ -100,6 +103,7 @@ class FileLists(
     }
 
     // expireJustRemovedList: once the window is over, a file that is gone leaves its folder's list and the rest come back
+    // where no read in the window dropped them
     private fun expireJustRemoved() {
         val expired = justRemoved.expire()
         if (expired.isEmpty()) {
