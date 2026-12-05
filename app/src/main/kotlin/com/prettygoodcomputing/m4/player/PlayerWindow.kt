@@ -20,9 +20,10 @@ import com.prettygoodcomputing.m4.core.player.PlayerOrientation
  * focus (App.enterImmersiveMode from MainActivity.showPlayer and onWindowFocusChanged); the screen kept on as the
  * 1 s tick says (PlayerFragment.updateKeepScreenOn); and landscape, one side only for a turned video
  * (PlayerFragment.lockRotatedVideo), locked again for each file and on entering or leaving picture-in-picture, as
- * lockRotatedVideo runs then, which takes back a side MainActivity picked when lying back. When the player goes, the screen may time out and the window keeps sensor
- * landscape, as K4's PlayerFragment.finish and showMainLayout leave it; the bars stay hidden, transient by swipe, as
- * App.exitImmersiveMode shows only the cutout under K4's windowFullscreen theme.
+ * lockRotatedVideo runs then, which takes back a side MainActivity picked when lying back. When the player goes, the
+ * screen may time out and the window keeps sensor landscape, as K4's PlayerFragment.finish and showMainLayout leave
+ * it; the bars stay hidden, transient by swipe, as App.exitImmersiveMode shows only the cutout under K4's
+ * windowFullscreen theme.
  */
 @Composable
 internal fun PlayerWindow(keepScreenOn: Boolean, orientation: PlayerOrientation, url: String, inPictureInPicture: Boolean) {

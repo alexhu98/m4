@@ -277,7 +277,7 @@ class MainActivity : ComponentActivity() {
     private fun setExcludeFromRecents(exclude: Boolean) {
         getSystemService(ActivityManager::class.java).appTasks
             .filter { task -> runCatching { task.taskInfo?.baseActivity?.packageName }.getOrNull() == packageName }
-            .forEach { it.setExcludeFromRecents(exclude) }
+            .forEach { task -> runCatching { task.setExcludeFromRecents(exclude) } }
     }
 
     // MainActivity.exitApp; an activity already finishing (a notification tap clears the task) leaves the task

@@ -14,7 +14,6 @@ import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -76,10 +75,14 @@ class LandscapeSideTest {
             device.waitFor("sensor landscape") { activity.requestedOrientation == SENSOR_LANDSCAPE }
             val degrees = otherSideDegrees()
             val (orientation, rotation) = sideFor(degrees)
+            val start = SystemClock.elapsedRealtime()
             holdAt(activity, degrees)
             SystemClock.sleep(LandscapeSideListener.LANDSCAPE_SIDE_DELAY / 2)
             holdAt(activity, degrees + 5)
-            assertTrue("not before 500 ms", device.onMain { activity.requestedOrientation == SENSOR_LANDSCAPE })
+            val early = device.onMain { activity.requestedOrientation }
+            if (SystemClock.elapsedRealtime() - start < LandscapeSideListener.LANDSCAPE_SIDE_DELAY) {
+                assertEquals("not before 500 ms", SENSOR_LANDSCAPE, early)
+            }
             device.waitFor("the side asked for", { "${activity.requestedOrientation}" }) { activity.requestedOrientation == orientation }
             device.waitFor("the side shown", { "rotation ${displayRotation()}" }) { displayRotation() == rotation }
 
@@ -96,6 +99,7 @@ class LandscapeSideTest {
         val turned = device.clip("silence-1min.mp4", "turned.mp4") { FileItem(it, rotated = true) }
         play(listOf(turned)) { activity ->
             device.waitFor("one side") { activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            device.waitFor("the side shown", { "rotation ${displayRotation()}" }) { displayRotation() == Surface.ROTATION_90 }
             holdAt(activity, otherSideDegrees())
             SystemClock.sleep(LandscapeSideListener.LANDSCAPE_SIDE_DELAY * 3)
             assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, device.onMain { activity.requestedOrientation })

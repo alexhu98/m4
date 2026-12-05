@@ -61,6 +61,7 @@ class LandscapeSideListener(private val timers: Timers, private val apply: (Land
     fun cancel() {
         pending?.cancel()
         pending = null
+        side = null
     }
 
     companion object {

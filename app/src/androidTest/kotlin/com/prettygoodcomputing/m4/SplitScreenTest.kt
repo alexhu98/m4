@@ -36,7 +36,7 @@ class SplitScreenTest {
 
     @After
     fun putBack() {
-        activity?.let { activity ->
+        (activity ?: device.onMain { shown() })?.let { activity ->
             if (device.onMain { !activity.isFinishing && activity.isInMultiWindowMode }) leaveSplitScreen(activity)
             device.onMain {
                 if (!activity.isFinishing) {

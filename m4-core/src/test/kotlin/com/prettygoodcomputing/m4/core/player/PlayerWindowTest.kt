@@ -119,6 +119,10 @@ class PlayerWindowTest {
         listener.cancel()
         timers.advanceTo(timers.now + 1_000)
         assertEquals(2, applied.size)
+
+        listener.onOrientation(70)
+        timers.advanceTo(timers.now + LandscapeSideListener.LANDSCAPE_SIDE_DELAY)
+        assertEquals("the side read again after a cancel", LandscapeSide.REVERSE_LANDSCAPE, applied.last())
     }
 
     @Test

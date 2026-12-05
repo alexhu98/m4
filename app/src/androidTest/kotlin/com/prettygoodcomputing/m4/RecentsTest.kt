@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.prettygoodcomputing.m4.player.DeviceSupport
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
@@ -58,26 +59,26 @@ class RecentsTest {
     }
 
     // ActivityManager.AppTask.setExcludeFromRecents sets the flag on the task's base intent
-    private fun excludedFromRecents(activity: MainActivity): Boolean =
+    private fun excludedFromRecents(activity: MainActivity): Boolean? =
         activity.getSystemService(ActivityManager::class.java).appTasks.mapNotNull { runCatching { it.taskInfo }.getOrNull() }
-            .filter { (if (Build.VERSION.SDK_INT >= 29) it.taskId else @Suppress("DEPRECATION") it.persistentId) == activity.taskId }
-            .any { it.baseIntent.flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS != 0 }
+            .firstOrNull { (if (Build.VERSION.SDK_INT >= 29) it.taskId else @Suppress("DEPRECATION") it.persistentId) == activity.taskId }
+            ?.let { it.baseIntent.flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS != 0 }
 
     @Test
     @Covers(32)
     fun playingFromALaterFolderHidesM4FromRecentsUntilThePlayerCloses() = playFromFolder(1) { activity ->
-        device.waitFor("out of Recents") { excludedFromRecents(activity) }
+        device.waitFor("out of Recents") { excludedFromRecents(activity) == true }
 
         device.onMain { activity.playback.seekTo(58_000L) }
         device.waitFor("the player to close to the list") { !activity.playerShown }
-        device.waitFor("back in Recents") { !excludedFromRecents(activity) }
+        device.waitFor("back in Recents") { excludedFromRecents(activity) == false }
         assertFalse("M4 stays open", device.onMain { activity.isFinishing })
     }
 
     @Test
     @Covers(32)
     fun playingFromTheFirstFolderKeepsM4InRecents() = playFromFolder(0) { activity ->
-        assertFalse(device.onMain { excludedFromRecents(activity) })
+        assertEquals(false, device.onMain { excludedFromRecents(activity) })
     }
 
     private companion object {
