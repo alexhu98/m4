@@ -33,6 +33,28 @@ enum class PlayerOrientation {
     }
 }
 
+/** A picture-in-picture window's shape, width to height. */
+data class PictureInPictureAspect(val width: Int, val height: Int)
+
+/**
+ * PlayerFragment.enterPictureInPicture: only outside quiet mode (TimeProfile.supportPictureInPicture), the window
+ * taking the video's shape within 9:16 to 16:9, 9:16 for a turned video and 16:9 while the video's size is unknown.
+ */
+object PictureInPicture {
+    val MIN_ASPECT = PictureInPictureAspect(9, 16)
+    val MAX_ASPECT = PictureInPictureAspect(16, 9)
+
+    fun isSupported(quietMode: Boolean): Boolean = !quietMode
+
+    fun aspect(rotated: Boolean, videoWidth: Int, videoHeight: Int): PictureInPictureAspect = when {
+        rotated -> MIN_ASPECT
+        videoWidth == 0 || videoHeight == 0 -> MAX_ASPECT
+        videoWidth.toLong() * MIN_ASPECT.height < videoHeight.toLong() * MIN_ASPECT.width -> MIN_ASPECT
+        videoWidth.toLong() * MAX_ASPECT.height > videoHeight.toLong() * MAX_ASPECT.width -> MAX_ASPECT
+        else -> PictureInPictureAspect(videoWidth, videoHeight)
+    }
+}
+
 /**
  * PlayerFragment.adjustForWideScreen: the player view's cutout padding (XorPlayerView.displayCutoutPadding, which moves
  * the overlay's text and seek bar in from both sides) and the player's padding in px on the left and right

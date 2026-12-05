@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
 import com.prettygoodcomputing.m4.core.player.PlayerOrientation
 
 /**
@@ -54,4 +55,23 @@ private fun Window.keepScreenOn(on: Boolean) {
 private fun PlayerOrientation.activityInfo(): Int = when (this) {
     PlayerOrientation.SENSOR_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     PlayerOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+}
+
+/**
+ * The activity's picture-in-picture window, as PlayerFragment.enterPictureInPicture uses it: [enter] goes into
+ * picture-in-picture with the window's shape, or, already in it, changes the shape.
+ */
+interface PictureInPictureWindow {
+    // as the activity's last onPictureInPictureModeChanged said
+    val isInPictureInPicture: Boolean
+
+    fun enter(aspect: PictureInPictureAspect)
+
+    companion object {
+        val NONE = object : PictureInPictureWindow {
+            override val isInPictureInPicture = false
+
+            override fun enter(aspect: PictureInPictureAspect) = Unit
+        }
+    }
 }

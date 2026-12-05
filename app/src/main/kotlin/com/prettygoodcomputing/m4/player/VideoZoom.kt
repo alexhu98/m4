@@ -73,7 +73,7 @@ class VideoZoomState {
     internal var pending by mutableStateOf<Pending?>(null)
         private set
 
-    internal class Pending(val zoom: VideoZoom, val resizesAtEnd: Boolean)
+    internal class Pending(val zoom: VideoZoom, val resizesAtEnd: Boolean, val snapsRotation: Boolean)
 
     // adjustForWideScreen in split screen: the view set to Fit at once and not saved, the rest of the zoom as it is
     fun fit() {
@@ -81,16 +81,18 @@ class VideoZoomState {
         shownResizeMode = ResizeMode.FIT
     }
 
-    fun change(change: ZoomChange) {
+    // snapRotation: lockRotatedVideo in picture-in-picture sets a turned video's rotation at once, animating the rest
+    fun change(change: ZoomChange, snapRotation: Boolean = false) {
         zoom = change.zoom
         if (change.resizesFirst) shownResizeMode = change.zoom.resizeMode
         animating = true
-        pending = Pending(change.zoom, resizesAtEnd = !change.resizesFirst)
+        pending = Pending(change.zoom, resizesAtEnd = !change.resizesFirst, snapsRotation = snapRotation)
     }
 
     // a change the screen's leaving cut short ends where it would have, as K4's animation runs on behind the list
     internal suspend fun animate(next: Pending) {
         try {
+            if (next.snapsRotation) rotation.snapTo(next.zoom.rotation)
             coroutineScope {
                 launch { scale.animateTo(next.zoom.scale, ANIMATION) }
                 launch { rotation.animateTo(next.zoom.rotation, ANIMATION) }

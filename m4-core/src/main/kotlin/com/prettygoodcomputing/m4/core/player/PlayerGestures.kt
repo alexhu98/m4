@@ -27,6 +27,9 @@ sealed interface GestureAction {
     data object SeekBackwardRepeat : GestureAction
     data object CancelSeekRepeat : GestureAction
 
+    // PlayerFragment.enterPictureInPicture, which quiet mode turns off
+    data object PictureInPicture : GestureAction
+
     // stops the player and closes it to the file list
     data object CloseToList : GestureAction
 
@@ -109,6 +112,7 @@ class PlayerGestures(densityDpi: Int) {
     fun longPress(zone: PanelZone): GestureAction = when (zone) {
         PanelZone.SEEK_TOP -> GestureAction.SeekForwardRepeat
         PanelZone.SEEK_BOTTOM -> GestureAction.SeekBackwardRepeat
+        PanelZone.TOP_EDGE -> GestureAction.PictureInPicture
         PanelZone.BIG_BUTTON, PanelZone.CENTER -> GestureAction.CloseToList
         else -> GestureAction.None
     }

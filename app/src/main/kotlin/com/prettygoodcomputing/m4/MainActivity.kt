@@ -1,9 +1,12 @@
 package com.prettygoodcomputing.m4
 
+import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Rational
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,11 +20,14 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
+import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
+import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.folders.FoldersActivity
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
 import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.player.InfoClock
+import com.prettygoodcomputing.m4.player.PictureInPictureWindow
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
@@ -59,14 +65,30 @@ class MainActivity : ComponentActivity() {
 
     // the video's zoom and the wide screen's padding, kept from one player show to the next as K4's player fragment
     // keeps its view
-    private val videoZoom = VideoZoomState()
-    private val wideScreen = WideScreenAdjustment()
+    internal val videoZoom = VideoZoomState()
+    internal val wideScreen = WideScreenAdjustment()
 
     // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
     private var player by mutableStateOf<PlayerScreenState?>(null)
 
     internal val playerShown: Boolean
         get() = player != null
+
+    // TimeProfile.quietMode, which turns picture-in-picture off
+    internal var quietMode: () -> Boolean = QuietMode::isOn
+
+    private var inPictureInPicture by mutableStateOf(false)
+
+    // PlayerFragment.enterPictureInPicture's window: entered with the shape, or, already in it, given the new shape
+    private val pictureInPicture = object : PictureInPictureWindow {
+        override val isInPictureInPicture: Boolean
+            get() = inPictureInPicture
+
+        override fun enter(aspect: PictureInPictureAspect) {
+            val params = PictureInPictureParams.Builder().setAspectRatio(Rational(aspect.width, aspect.height)).build()
+            if (!isInPictureInPictureMode) enterPictureInPictureMode(params) else setPictureInPictureParams(params)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +121,8 @@ class MainActivity : ComponentActivity() {
                             brightness = brightness,
                             zoom = videoZoom,
                             wideScreen = wideScreen,
+                            pictureInPicture = pictureInPicture,
+                            quietMode = { quietMode() },
                         )
                     }
                 }
@@ -168,6 +192,11 @@ class MainActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         M4Application.fileItems.save()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPictureInPicture = isInPictureInPictureMode
     }
 
     // PlayerFragment.onStop: leaving the player stops it and closes M4

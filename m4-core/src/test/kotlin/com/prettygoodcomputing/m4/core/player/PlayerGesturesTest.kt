@@ -205,7 +205,7 @@ class PlayerGesturesTest {
         assertEquals(GestureAction.SeekForwardRepeat, gestures.longPress(PanelZone.SEEK_TOP))
         assertEquals(GestureAction.SeekBackwardRepeat, gestures.longPress(PanelZone.SEEK_BOTTOM))
         assertEquals(GestureAction.None, gestures.longPress(PanelZone.ANY))
-        assertEquals(GestureAction.None, gestures.longPress(PanelZone.TOP_EDGE))
+        assertEquals(GestureAction.PictureInPicture, gestures.longPress(PanelZone.TOP_EDGE))
     }
 
     @Test

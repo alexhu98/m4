@@ -54,6 +54,7 @@ import com.prettygoodcomputing.m4.core.player.OverlayHold
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
+import com.prettygoodcomputing.m4.core.player.PictureInPicture
 import com.prettygoodcomputing.m4.core.player.PlayerOrientation
 import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.core.player.ScreenOnTimer
@@ -151,6 +152,9 @@ class PlayerScreenState(
 
     internal var tickRestarter: () -> Unit = {}
 
+    // the activity's window is in picture-in-picture
+    private var pictureInPicture = false
+
     // the overlay's 30 s from its last show, which a tap's toggle goes by
     val overlayShown: Boolean
         get() {
@@ -162,7 +166,7 @@ class PlayerScreenState(
     fun showOverlay(withSeekBar: Boolean = true) {
         overlay.show(withSeekBar)
         restartTick()
-        updateClock(visible = true)
+        updateClock(visible = !pictureInPicture)
         changes++
     }
 
@@ -170,7 +174,7 @@ class PlayerScreenState(
         val held = isHeld(controls)
         overlay.toggle(held)
         if (overlay.isShown) restartTick()
-        updateClock(overlay.isVisible(held))
+        updateClock(isVisible(held))
         changes++
     }
 
@@ -178,9 +182,19 @@ class PlayerScreenState(
     fun updateControls(controls: PlayerControls) {
         val held = isHeld(controls)
         overlay.update(held)
-        updateClock(overlay.isVisible(held))
+        updateClock(isVisible(held))
         changes++
     }
+
+    // PlayerFragment.onPictureInPictureModeChanged's updateControls: picture-in-picture hides the overlay whatever
+    // holds it, and leaving it shows the overlay again if its 30 s haven't run out
+    fun setPictureInPicture(controls: PlayerControls, on: Boolean) {
+        pictureInPicture = on
+        updateControls(controls)
+    }
+
+    // updateControls: picture-in-picture comes first
+    private fun isVisible(held: Boolean): Boolean = !pictureInPicture && overlay.isVisible(held)
 
     private fun restartTick() {
         volumeBar.tick()
@@ -219,7 +233,7 @@ class PlayerScreenState(
         volumeBar.show(volume.volume, volume.maxVolume)
         overlay.show(withSeekBar = false)
         restartTick()
-        updateClock(visible = true)
+        updateClock(visible = !pictureInPicture)
         changes++
     }
 
@@ -236,7 +250,7 @@ class PlayerScreenState(
         overlay.tick(held)
         volumeBar.tick()
         screenKeptOn = screenOn.keepOn(controls.isPlaying)
-        updateClock(controls.url.isNotEmpty() && overlay.isVisible(held))
+        updateClock(controls.url.isNotEmpty() && isVisible(held))
         changes++
     }
 
@@ -244,7 +258,7 @@ class PlayerScreenState(
     fun seek(controls: PlayerControls, progress: Int) {
         overlay.show()
         restartTick()
-        updateClock(visible = true)
+        updateClock(visible = !pictureInPicture)
         val position = progress * 1000L
         controls.seekTo(position)
         seekPosition = position.takeIf { controls.isPlaying }
@@ -264,10 +278,10 @@ class PlayerScreenState(
             val videoSize = controls.videoSize
             val hasVideo = videoSize.width > 0 && videoSize.height > 0
             OverlayContent(
-                shown = overlay.isVisible(held),
+                shown = isVisible(held),
                 timeLines = OverlayText.timeLines(position, duration, seekRepeat.speed, seekRepeat.forward && seekRepeat.fast),
                 fileName = OverlayText.fileName(url),
-                seekBarShown = overlay.isSeekBarShown(held, seekRepeat.repeat),
+                seekBarShown = !pictureInPicture && overlay.isSeekBarShown(held, seekRepeat.repeat),
                 seekBarMax = OverlayText.seconds(duration),
                 seekBarProgress = OverlayText.seconds(position),
                 infoLines = OverlayText.infoLines(
@@ -309,12 +323,21 @@ fun PlayerScreen(
     wideScreen: WideScreenAdjustment = remember { WideScreenAdjustment() },
     display: PlayerDisplay = currentPlayerDisplay(),
     textShader: TextShaderState = remember { TextShaderState() },
+    pictureInPicture: PictureInPictureWindow = PictureInPictureWindow.NONE,
+    quietMode: () -> Boolean = QuietMode::isOn,
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
     val currentDisplay = rememberUpdatedState(display)
+    val currentWindow = rememberUpdatedState(pictureInPicture)
+    val currentQuietMode = rememberUpdatedState(quietMode)
+    // the long press: the video's shape as the player reports it
+    val pictureInPictureByLongPress = rememberUpdatedState {
+        val size = controls.videoSize
+        enterPictureInPicture(currentWindow.value, currentQuietMode.value(), controls.isRotated, size.width, size.height)
+    }
     val touches = remember(context, controls, state, volume, brightness, zoom) {
-        PlayerTouches(context, controls, state, volume, brightness, zoom, currentDisplay, finish)
+        PlayerTouches(context, controls, state, volume, brightness, zoom, currentDisplay, finish, pictureInPictureByLongPress)
     }
     DisposableEffect(touches) { onDispose(touches::cancel) }
     val focus = remember { FocusRequester() }
@@ -347,21 +370,53 @@ fun PlayerScreen(
         if (insets.fitsVideo) zoom.fit()
     }
     // playItem, adoptItem and onPlaylistChange: the show's first file, as playItem and adoptItem, runs
-    // adjustForWideScreen first; K4 resets the video size, so the rules read the record's
+    // adjustForWideScreen first; K4 resets the video size, so the rules read the record's. onPlaylistChange in
+    // picture-in-picture runs enterPictureInPicture, which sets the window's shape for the next file, 16:9 or 9:16 for
+    // a turned one as the video's size was just reset, and forces the lock
     val url = controls.url
     val opened = remember(state) { mutableStateOf(false) }
     LaunchedEffect(state, url) {
         if (url.isEmpty() || controls.url != url) return@LaunchedEffect
-        if (!opened.value && currentInsets.value.fitsVideo) zoom.fit()
+        val firstFile = !opened.value
+        if (firstFile && currentInsets.value.fitsVideo) zoom.fit()
         opened.value = true
+        val inPictureInPicture = currentWindow.value.isInPictureInPicture
+        val forceLock = inPictureInPicture && !firstFile &&
+            enterPictureInPicture(currentWindow.value, currentQuietMode.value(), controls.isRotated, 0, 0)
         val change = ZoomRules.open(
             zoom.zoom,
-            ZoomInput(controls.fileItem, currentDisplay.value.screen),
+            ZoomInput(controls.fileItem, currentDisplay.value.screen, inPictureInPicture = inPictureInPicture),
+            forceLock = forceLock,
             shownRotation = zoom.rotation.value,
             shownResizeMode = zoom.shownResizeMode,
         ) ?: return@LaunchedEffect
         if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
-        zoom.change(change)
+        zoom.change(change, snapRotation = inPictureInPicture && controls.isRotated)
+    }
+    // onPictureInPictureModeChanged: entering, the lock enterPictureInPicture forces, a turned video shown upright;
+    // both ways updateControls; leaving, the lock and auto-fit by the player's video size, adjustForWideScreen following
+    // the display
+    val inPictureInPicture = pictureInPicture.isInPictureInPicture
+    val lastPictureInPicture = remember(state) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(state, inPictureInPicture) {
+        val last = lastPictureInPicture.value
+        lastPictureInPicture.value = inPictureInPicture
+        if (last == inPictureInPicture || (last == null && !inPictureInPicture)) return@LaunchedEffect
+        val playing = currentControls.value
+        state.setPictureInPicture(playing, inPictureInPicture)
+        if (last == null || playing.url.isEmpty()) return@LaunchedEffect
+        val size = playing.videoSize
+        val input = ZoomInput(playing.fileItem, currentDisplay.value.screen, size.width, size.height, inPictureInPicture)
+        if (inPictureInPicture) {
+            ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), input, force = true)?.let {
+                zoom.change(ZoomChange(it, save = false), snapRotation = playing.isRotated)
+            }
+        } else {
+            val change = ZoomRules.open(zoom.zoom, input, shownRotation = zoom.rotation.value, shownResizeMode = zoom.shownResizeMode)
+                ?: return@LaunchedEffect
+            if (change.save) playing.saveZoom(change.zoom.resizeMode, change.zoom.scale)
+            zoom.change(change)
+        }
     }
     VideoZoomAnimation(zoom)
     val content = state.content(controls, stringResource(R.string.media_paused))
@@ -414,6 +469,14 @@ fun PlayerScreen(
     }
 }
 
+// PlayerFragment.enterPictureInPicture without its lock, which runs once the window is in picture-in-picture or with
+// the open's rules: outside quiet mode, the window's shape by the video's; false in quiet mode, where it does nothing
+private fun enterPictureInPicture(window: PictureInPictureWindow, quietMode: Boolean, rotated: Boolean, width: Int, height: Int): Boolean {
+    if (!PictureInPicture.isSupported(quietMode)) return false
+    window.enter(PictureInPicture.aspect(rotated, width, height))
+    return true
+}
+
 const val GESTURE_PANEL_TAG = "gesturePanel"
 const val VIDEO_TAG = "video"
 
@@ -435,6 +498,7 @@ private class PlayerTouches(
     private val zoom: VideoZoomState,
     private val display: State<PlayerDisplay>,
     private val onFinish: State<(Boolean) -> Unit>,
+    private val enterPictureInPicture: State<() -> Boolean>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
     private val detector = GestureDetector(context, this)
@@ -507,6 +571,7 @@ private class PlayerTouches(
                 controls.cancelSeekRepeat()
                 state.showOverlay()
             }
+            GestureAction.PictureInPicture -> enterPictureInPicture.value()
             GestureAction.CloseToList -> finish(exitApp = false)
             GestureAction.Exit -> finish(exitApp = true)
             is GestureAction.Jump -> controls.jump(action.distance, action.velocity)

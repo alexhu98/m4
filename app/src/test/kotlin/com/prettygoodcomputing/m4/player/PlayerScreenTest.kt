@@ -386,14 +386,15 @@ class PlayerScreenTest {
     private val rightStrip = Offset(790f * PX_PER_DP, 200f * PX_PER_DP)
     private val topStrip = Offset(400f * PX_PER_DP, 10f * PX_PER_DP)
 
+    // the top strip's long press opens picture-in-picture (PictureInPictureScreenTest)
     @Test
-    fun theStripsTakeNoTapOrPressYetAndTheLeftOneNoSwipe() {
+    fun theStripsTakeNoTapNorTheSideOnesAPressAndTheLeftOneNoSwipe() {
         controls.isPlaying = false
         for (at in listOf(leftStrip, rightStrip, topStrip)) {
             tap(at)
             compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(at) }
             idle(TAP_CONFIRM_MILLIS)
-            longPress(at)
+            if (at != topStrip) longPress(at)
         }
         swipe(leftStrip, leftStrip + Offset(0f, 150f * PX_PER_DP))
         swipe(leftStrip, leftStrip + Offset(0f, -150f * PX_PER_DP))

@@ -65,6 +65,25 @@ class PlayerWindowTest {
         assertEquals(PlayerInsets(), PlayerInsets.of(ScreenSize(1600, 800), false, ROTATION_90))
     }
 
+    @Test
+    fun pictureInPictureTakesTheVideosShapeWithin9To16And16To9() {
+        assertEquals(PictureInPictureAspect(4, 3), PictureInPicture.aspect(rotated = false, 4, 3))
+        assertEquals(PictureInPictureAspect(1920, 1080), PictureInPicture.aspect(rotated = false, 1920, 1080))
+        assertEquals(PictureInPictureAspect(1080, 1920), PictureInPicture.aspect(rotated = false, 1080, 1920))
+        assertEquals("wider than 16:9", PictureInPictureAspect(16, 9), PictureInPicture.aspect(rotated = false, 640, 288))
+        assertEquals("narrower than 9:16", PictureInPictureAspect(9, 16), PictureInPicture.aspect(rotated = false, 144, 320))
+        assertEquals("size unknown", PictureInPictureAspect(16, 9), PictureInPicture.aspect(rotated = false, 0, 0))
+        assertEquals("no height", PictureInPictureAspect(16, 9), PictureInPicture.aspect(rotated = false, 640, 0))
+        assertEquals("a turned video", PictureInPictureAspect(9, 16), PictureInPicture.aspect(rotated = true, 1920, 1080))
+        assertEquals("a turned video, size unknown", PictureInPictureAspect(9, 16), PictureInPicture.aspect(rotated = true, 0, 0))
+    }
+
+    @Test
+    fun pictureInPictureOnlyOutsideQuietMode() {
+        assertTrue(PictureInPicture.isSupported(quietMode = false))
+        assertFalse(PictureInPicture.isSupported(quietMode = true))
+    }
+
     private companion object {
         const val ROTATION_90 = 1
     }
