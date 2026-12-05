@@ -15,10 +15,26 @@ data class StreamingFile(
     val height: Int,
 )
 
-/** Local folders (step 6): null or empty when the folder holds nothing; an error is thrown. */
+/**
+ * Local folders (step 6): null or empty when the folder holds nothing; an error is thrown. The file actions work as
+ * K4's DocumentFile calls do, in the picked folder that holds the file (`fromTreeUri` of a file's URL is its tree's
+ * root in documentfile 1.0.0, K4's).
+ */
 interface LocalFolderSource {
     suspend fun list(folder: String): List<LocalFile>?
     suspend fun readText(url: String): String?
+
+    // DocumentFile.fromSingleUri(url).exists(): false for a link that isn't a document's
+    fun exists(url: String): Boolean
+
+    // DocumentFile.fromTreeUri(url).findFile(name) found a file
+    suspend fun hasFile(url: String, name: String): Boolean
+
+    // DocumentFile.fromTreeUri(url).createFile("text/plain", name): the provider adds ".txt"
+    suspend fun createTextFile(url: String, name: String)
+
+    // DocumentFile.delete: true when the file was deleted
+    suspend fun delete(url: String): Boolean
 }
 
 /** The streaming server: its folders as the Folders screen saves them, and a folder's files; empty when it is down or fails. */
@@ -26,6 +42,17 @@ interface StreamingFolderSource {
     fun serverPath(): String
     suspend fun folders(): List<String>
     suspend fun list(folderName: String): List<StreamingFile>
+}
+
+/** K4's StreamingMediaAction names for `POST api/media`. */
+enum class StreamingAction { MOVE, FLAG, DELETE }
+
+/** K4's StreamingMediaResult. */
+data class StreamingResult(val success: Boolean, val message: String)
+
+/** The streaming server's file actions: its result, or null when it is unset, down or fails. */
+interface StreamingFileActions {
+    suspend fun execute(action: StreamingAction, list: List<String>): StreamingResult?
 }
 
 // K4's folder and link parsing (DataStore.parseSelectedFolder, encodeStreamingFolderName and the two parsers)

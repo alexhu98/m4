@@ -16,6 +16,7 @@ import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.core.store.FreeSpace
+import com.prettygoodcomputing.m4.core.store.ListActions
 import com.prettygoodcomputing.m4.core.store.MediaScan
 import com.prettygoodcomputing.m4.core.store.VolumeNames
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -43,7 +44,11 @@ class M4Application : Application() {
         streamingMedia = StreamingMedia(streamingServer, log)
         NetworkWatch.register(this, streamingServer::refreshAsync)
         val freeSpace = FreeSpace(DeviceStorage::bytesFree)
-        fileLists = FileLists(fileItems, folderSettings, FileSorter(), SafFolders(this, log), streamingMedia, log, freeSpace)
+        val safFolders = SafFolders(this, log)
+        fileLists = FileLists(
+            fileItems, folderSettings, FileSorter(), safFolders, streamingMedia, log, freeSpace, SystemClock::elapsedRealtime,
+        )
+        listActions = ListActions(fileItems, fileLists, safFolders, streamingMedia, freeSpace, log)
         folderTotals = FolderTotals(fileItems, fileLists, freeSpace)
         mediaScan = MediaScan(fileItems, fileLists) { RetrieverMediaInfo(this, log) }
         volumeNames = VolumeNames(stores) { DeviceStorage.volumeName(this, it) }
@@ -87,6 +92,9 @@ class M4Application : Application() {
             private set
 
         lateinit var folderTotals: FolderTotals
+            private set
+
+        lateinit var listActions: ListActions
             private set
 
         lateinit var mediaScan: MediaScan

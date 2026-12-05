@@ -10,8 +10,9 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * K4's folder lists (DataStore.refreshFileList and its list cache): a refresh prunes removed records, lists the
  * folder, updates its records, marks missing files removed, sorts by the folder's options and keeps the sorted URLs
- * until the next refresh or an options change, which also drop the folder's volume's free space. The app keeps one
- * instance, with the one FileSorter and FreeSpace.
+ * until the next refresh or an options change, which also drop the folder's volume's free space. Files a list action
+ * took off the list stay out of both for 3 minutes after the last such action ([JustRemoved], on [elapsed]). The app
+ * keeps one instance, with the one FileSorter and FreeSpace.
  */
 class FileLists(
     private val files: FileItemStore,
@@ -21,11 +22,34 @@ class FileLists(
     private val streaming: StreamingFolderSource,
     private val log: M4Log,
     private val freeSpace: FreeSpace,
+    elapsed: () -> Long = { 0L },
 ) {
     private val cache = mutableMapOf<String, List<String>>()
+    private val justRemoved = JustRemoved(elapsed)
+    private val needUpdate = mutableSetOf<String>()
 
+    // getFileListFromCache: a folder a delete changed drops its removed records first
+    fun cached(folder: String): List<String> {
+        expireJustRemoved()
+        synchronized(this) {
+            if (needUpdate.remove(folder)) {
+                cache[folder]?.let { list -> cache[folder] = list.filter { !files[it].deleted } }
+            }
+            return justRemoved.filter(cache[folder].orEmpty())
+        }
+    }
+
+    // addJustRemovedList: the files a list action takes off its list
+    fun hide(urls: List<String>) {
+        expireJustRemoved()
+        justRemoved.add(urls)
+    }
+
+    // deleteFile's mFileListNeedUpdate
     @Synchronized
-    fun cached(folder: String): List<String> = cache[folder].orEmpty()
+    fun deletedFrom(folder: String) {
+        needUpdate += folder
+    }
 
     suspend fun refresh(folder: String): List<String> {
         files.save(removeDeleted = true)
@@ -42,12 +66,14 @@ class FileLists(
             log.logException(TAG, e)
             null
         }
-        synchronized(this) {
+        val sorted = synchronized(this) {
             val sorted = listed?.let { sort(folder, it) }.orEmpty()
             freeSpace.uncache(folder)
             cache[folder] = sorted
-            return sorted
+            sorted
         }
+        expireJustRemoved()
+        return justRemoved.filter(sorted)
     }
 
     // FileItemsFragment.findClosest under the lock the sort holds, as the two share the sort scores: the file to select
@@ -69,6 +95,21 @@ class FileLists(
                 cache.remove(folder)
                 freeSpace.uncache(folder)
                 sorter.clearScores()
+            }
+        }
+    }
+
+    // expireJustRemovedList: once the window is over, a file that is gone leaves its folder's list and the rest come back
+    private fun expireJustRemoved() {
+        val expired = justRemoved.expire()
+        if (expired.isEmpty()) {
+            return
+        }
+        val gone = expired.filter { !local.exists(it) }
+        synchronized(this) {
+            for (url in gone) {
+                val folder = FolderUrls.parseSelectedFolder(url)
+                cache[folder]?.let { list -> if (url in list) cache[folder] = list - url }
             }
         }
     }
@@ -148,9 +189,9 @@ class FileLists(
         }
     }
 
-    // a file that was removed and shows up again starts over: not finished, from the start
+    // a file that was removed and shows up again starts over: not finished, from the start, and back on the list
     private fun comeBack(item: FileItem): FileItem = when (item.deleted) {
-        true -> item.copy(finished = false, deleted = false, position = 0L)
+        true -> item.copy(finished = false, deleted = false, position = 0L).also { justRemoved.remove(it.url) }
         false -> item
     }
 

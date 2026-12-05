@@ -53,6 +53,25 @@ class FakeDocumentsProvider : DocumentsProvider() {
         return ParcelFileDescriptor.open(fileOf(documentId), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
+    // as Android's external storage provider names a new file: a text file gets ".txt", and a taken name " (1)" and on
+    override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        failIfFailing()
+        val folder = fileOf(parentDocumentId)
+        val extension = if (mimeType == "text/plain" && !displayName.endsWith(".txt")) ".txt" else ""
+        val name = generateSequence(0) { it + 1 }
+            .map { n -> if (n == 0) "$displayName$extension" else "$displayName ($n)$extension" }
+            .first { !File(folder, it).exists() }
+        File(folder, name).createNewFile()
+        return "$parentDocumentId/$name"
+    }
+
+    override fun deleteDocument(documentId: String) {
+        failIfFailing()
+        if (!fileOf(documentId).delete()) {
+            throw FileNotFoundException(documentId)
+        }
+    }
+
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean = documentId.startsWith("$parentDocumentId/")
 
     private fun failIfFailing() {

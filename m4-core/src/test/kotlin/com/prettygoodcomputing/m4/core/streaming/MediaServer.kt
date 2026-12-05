@@ -12,7 +12,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
-/** A streaming server on localhost: a body, status, dropped connection or cut-off body per path, a delay for `api/media`, or a closed port for "down". */
+/**
+ * A streaming server on localhost: a body, status, dropped connection or cut-off body per path, a delay for `api/media`,
+ * or a closed port for "down"; a POST's body and headers are kept in [posts].
+ */
 class MediaServer : Closeable {
     private val server = MockWebServer()
     val targets = CopyOnWriteArrayList<String>()
@@ -20,6 +23,9 @@ class MediaServer : Closeable {
     val codes = ConcurrentHashMap<String, Int>()
     val dropped = ConcurrentHashMap.newKeySet<String>()
     val cut = ConcurrentHashMap.newKeySet<String>()
+    val posts = CopyOnWriteArrayList<Post>()
+
+    data class Post(val target: String, val body: String, val contentType: String?, val accept: String?)
 
     @Volatile
     var mediaDelayMillis = 0L
@@ -29,6 +35,9 @@ class MediaServer : Closeable {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val target = request.target
                 targets += target
+                if (request.method == "POST") {
+                    posts += Post(target, request.body?.utf8().orEmpty(), request.headers["Content-Type"], request.headers["Accept"])
+                }
                 val response = MockResponse.Builder()
                     .code(codes[target] ?: 200)
                     .body(bodies[target] ?: "[]")

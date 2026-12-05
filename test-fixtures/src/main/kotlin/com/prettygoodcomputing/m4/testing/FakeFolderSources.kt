@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.testing
 
+import com.prettygoodcomputing.m4.core.store.FolderUrls
 import com.prettygoodcomputing.m4.core.store.LocalFile
 import com.prettygoodcomputing.m4.core.store.LocalFolderSource
 import com.prettygoodcomputing.m4.core.store.StreamingFile
@@ -21,6 +22,23 @@ class FakeLocalFolders : LocalFolderSource {
     override suspend fun readText(url: String): String? {
         onRead(url)
         return texts[url]
+    }
+
+    override fun exists(url: String): Boolean = listings[FolderUrls.parseSelectedFolder(url)].orEmpty().any { it.url == url }
+
+    override suspend fun hasFile(url: String, name: String): Boolean = exists(fileUrl(FolderUrls.parseSelectedFolder(url), name))
+
+    // as the provider names a text file
+    override suspend fun createTextFile(url: String, name: String) {
+        val folder = FolderUrls.parseSelectedFolder(url)
+        listings[folder] = listings[folder].orEmpty() + LocalFile(fileUrl(folder, "$name.txt"), 0L, 0L)
+    }
+
+    override suspend fun delete(url: String): Boolean {
+        val folder = FolderUrls.parseSelectedFolder(url)
+        val listing = listings[folder].orEmpty()
+        listings[folder] = listing.filter { it.url != url }
+        return listing.any { it.url == url }
     }
 
     companion object {

@@ -1,10 +1,13 @@
 package com.prettygoodcomputing.m4.core.streaming
 
+import com.prettygoodcomputing.m4.core.store.StreamingAction
 import com.prettygoodcomputing.m4.core.store.StreamingFile
+import com.prettygoodcomputing.m4.core.store.StreamingResult
 import com.prettygoodcomputing.m4.testing.Covers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -162,5 +165,58 @@ class StreamingMediaTest {
 
         assertEquals(listOf("/api/media/t"), main.targets)
         assertEquals(emptyList<String>(), backup.targets)
+    }
+
+    @Test
+    fun anActionIsPostedToApiMediaWithItsFilesAsK4SendsIt() {
+        val main = up().apply { bodies["/api/media"] = """{"success": true, "message": "moved 2", "extra": 1}""" }
+        use(main.path)
+        val list = listOf("${main.path}media/t/a.mp4", "${main.path}media/t/b%20c.mp4")
+
+        assertEquals(StreamingResult(true, "moved 2"), runBlocking { media.execute(StreamingAction.MOVE, list) })
+
+        val post = main.posts.single()
+        assertEquals("/api/media", post.target)
+        assertEquals("""{"action":"MOVE","list":["${main.path}media/t/a.mp4","${main.path}media/t/b%20c.mp4"]}""", post.body)
+        assertEquals("application/json", post.contentType)
+        assertEquals("application/json", post.accept)
+    }
+
+    @Test
+    fun eachActionSendsK4sName() {
+        val main = up().apply { bodies["/api/media"] = """{"success": false, "message": "no"}""" }
+        use(main.path)
+
+        assertEquals(StreamingResult(false, "no"), runBlocking { media.execute(StreamingAction.FLAG, listOf("x")) })
+        runBlocking { media.execute(StreamingAction.DELETE, listOf("x")) }
+
+        assertEquals(listOf("""{"action":"FLAG","list":["x"]}""", """{"action":"DELETE","list":["x"]}"""), main.posts.map { it.body })
+    }
+
+    @Test
+    fun noResultWithoutAServerWhenItIsDownOrWhenItFails() {
+        assertNull(runBlocking { media.execute(StreamingAction.DELETE, listOf("x")) })
+
+        use(MediaServer.down())
+        assertNull(runBlocking { media.execute(StreamingAction.DELETE, listOf("x")) })
+
+        val failing = up().apply { codes["/api/media"] = 500 }
+        use(failing.path)
+        assertNull(runBlocking { media.execute(StreamingAction.DELETE, listOf("x")) })
+
+        val broken = up().apply { bodies["/api/media"] = "not json" }
+        use(broken.path)
+        assertNull(runBlocking { media.execute(StreamingAction.DELETE, listOf("x")) })
+    }
+
+    @Test
+    fun aPostThatGetsNoResponseIsRetriedOnTheServerThatAnswersNow() {
+        val backup = up().apply { bodies["/api/media"] = """{"success": true, "message": ""}""" }
+        val main = MediaServer.down()
+        use(main, backup.path)
+
+        assertEquals(StreamingResult(true, ""), runBlocking { media.execute(StreamingAction.FLAG, listOf("${main}media/t/a.mp4")) })
+
+        assertEquals(listOf("""{"action":"FLAG","list":["${main}media/t/a.mp4"]}"""), backup.posts.map { it.body })
     }
 }
