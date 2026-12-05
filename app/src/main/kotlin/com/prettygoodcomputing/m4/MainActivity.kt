@@ -1,12 +1,18 @@
 package com.prettygoodcomputing.m4
 
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Rational
+import android.view.Display
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.view.ViewConfiguration
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -19,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
+import com.prettygoodcomputing.m4.core.player.LandscapeSide
+import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
 import com.prettygoodcomputing.m4.core.player.QuietMode
@@ -79,6 +87,12 @@ class MainActivity : ComponentActivity() {
 
     private var inPictureInPicture by mutableStateOf(false)
 
+    // MainActivity.mOrientationEventListener: the angle the device is held at, for the side the player picks itself
+    // when lying back
+    private val landscapeSide by lazy { LandscapeSideListener(ClockTimers(), ::applyLandscapeSide) }
+    internal lateinit var orientationListener: OrientationEventListener
+        private set
+
     // PlayerFragment.enterPictureInPicture's window: entered with the shape, or, already in it, given the new shape
     private val pictureInPicture = object : PictureInPictureWindow {
         override val isInPictureInPicture: Boolean
@@ -128,7 +142,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        orientationListener = object : OrientationEventListener(this) {
+            override fun onOrientationChanged(orientation: Int) = onOrientation(orientation)
+        }
+        if (orientationListener.canDetectOrientation()) orientationListener.enable()
         if (savedInstanceState == null) requestStartupPermissions()
+    }
+
+    internal fun onOrientation(degrees: Int) = landscapeSide.onOrientation(degrees)
+
+    // applyLandscapeSide: asked for only where Android didn't turn the screen; it stays until the player locks
+    // landscape again (PlayerWindow) or closes
+    private fun applyLandscapeSide(side: LandscapeSide) {
+        val rotated = player != null && playback.isRotated
+        val rotation = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+        val request = LandscapeSideListener.toRequest(side, player != null, isInPictureInPictureMode, rotated, rotation) ?: return
+        M4Application.log.v(TAG, "applyLandscapeSide() side = $request")
+        requestedOrientation = when (request) {
+            LandscapeSide.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            LandscapeSide.REVERSE_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+        }
     }
 
     // MainActivity.playItem and PlayerFragment.playItem: with the player showing, url plays in the open playlist;
@@ -138,6 +171,7 @@ class MainActivity : ComponentActivity() {
             playback.playItem(url)
             return
         }
+        setExcludeFromRecents(list.folderIndex != 0)
         player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
         playback.open(url, files)
     }
@@ -210,6 +244,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        orientationListener.disable()
+        landscapeSide.cancel()
         playback.release()
         super.onDestroy()
     }
@@ -233,6 +269,15 @@ class MainActivity : ComponentActivity() {
         }
         M4Application.fileItems.save()
         list.playerClosed(M4Application.folderSettings.lastPlayItem())
+        setExcludeFromRecents(false)
+    }
+
+    // MainActivity.setExcludeFromRecents: playing from any folder but the first keeps M4 out of Recents until the player
+    // closes to the list
+    private fun setExcludeFromRecents(exclude: Boolean) {
+        getSystemService(ActivityManager::class.java).appTasks
+            .filter { task -> runCatching { task.taskInfo?.baseActivity?.packageName }.getOrNull() == packageName }
+            .forEach { it.setExcludeFromRecents(exclude) }
     }
 
     // MainActivity.exitApp; an activity already finishing (a notification tap clears the task) leaves the task

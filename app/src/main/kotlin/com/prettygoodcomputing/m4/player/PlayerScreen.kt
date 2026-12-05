@@ -367,7 +367,7 @@ fun PlayerScreen(
             state.tickRestarter = {}
         }
     }
-    PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated))
+    PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated), controls.url, pictureInPicture.isInPictureInPicture)
     val insets = wideScreen.adjust(display)
     val currentInsets = rememberUpdatedState(insets)
     LaunchedEffect(display) {

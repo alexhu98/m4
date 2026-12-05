@@ -1,11 +1,16 @@
 package com.prettygoodcomputing.m4.core.player
 
+import com.prettygoodcomputing.m4.testing.FakeTimers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The player window's rules: the screen kept on while playing and 15 min after a pause, and the landscape lock. */
+/**
+ * The player window's rules: the screen kept on while playing and 15 min after a pause, the landscape lock, the side
+ * picked when lying back, the padding and picture-in-picture.
+ */
 class PlayerWindowTest {
     @Test
     fun theScreenStaysOnWhilePlayingAndFor15MinutesAfterAPause() {
@@ -84,7 +89,62 @@ class PlayerWindowTest {
         assertFalse(PictureInPicture.isSupported(quietMode = true))
     }
 
+    @Test
+    fun aLandscapeSideHeld500MsIsApplied() {
+        val timers = FakeTimers()
+        val applied = mutableListOf<LandscapeSide>()
+        val listener = LandscapeSideListener(timers) { applied += it }
+        listener.onOrientation(270)
+        timers.advanceTo(LandscapeSideListener.LANDSCAPE_SIDE_DELAY - 1)
+        assertEquals(emptyList<LandscapeSide>(), applied)
+        listener.onOrientation(250)
+        timers.advanceTo(LandscapeSideListener.LANDSCAPE_SIDE_DELAY)
+        assertEquals("the same side keeps its wait", listOf(LandscapeSide.LANDSCAPE), applied)
+
+        listener.onOrientation(90)
+        timers.advanceTo(timers.now + 300)
+        listener.onOrientation(-1)
+        timers.advanceTo(timers.now + 1_000)
+        assertEquals("flat cancels the wait", listOf(LandscapeSide.LANDSCAPE), applied)
+
+        listener.onOrientation(100)
+        timers.advanceTo(timers.now + 300)
+        listener.onOrientation(280)
+        timers.advanceTo(timers.now + 300)
+        assertEquals("a new side starts over", listOf(LandscapeSide.LANDSCAPE), applied)
+        timers.advanceTo(timers.now + 200)
+        assertEquals(listOf(LandscapeSide.LANDSCAPE, LandscapeSide.LANDSCAPE), applied)
+
+        listener.onOrientation(60)
+        listener.cancel()
+        timers.advanceTo(timers.now + 1_000)
+        assertEquals(2, applied.size)
+    }
+
+    @Test
+    fun landscapeSidesByTheAngle() {
+        assertEquals(LandscapeSide.LANDSCAPE, LandscapeSideListener.sideOf(240))
+        assertEquals(LandscapeSide.LANDSCAPE, LandscapeSideListener.sideOf(300))
+        assertEquals(LandscapeSide.REVERSE_LANDSCAPE, LandscapeSideListener.sideOf(60))
+        assertEquals(LandscapeSide.REVERSE_LANDSCAPE, LandscapeSideListener.sideOf(120))
+        listOf(-1, 0, 59, 121, 180, 239, 301, 359).forEach { assertNull("$it degrees", LandscapeSideListener.sideOf(it)) }
+    }
+
+    @Test
+    fun theSideIsAskedForOnlyWithAnUnturnedVideoShownFullScreenOnTheOtherSide() {
+        val side = LandscapeSide.REVERSE_LANDSCAPE
+        assertEquals(side, LandscapeSideListener.toRequest(side, playerShown = true, inPictureInPicture = false, rotated = false, ROTATION_90))
+        assertEquals(side, LandscapeSideListener.toRequest(side, playerShown = true, inPictureInPicture = false, rotated = false, 0))
+        assertNull("already shown", LandscapeSideListener.toRequest(side, true, false, false, ROTATION_270))
+        assertEquals(LandscapeSide.LANDSCAPE, LandscapeSideListener.toRequest(LandscapeSide.LANDSCAPE, true, false, false, ROTATION_270))
+        assertNull("already shown", LandscapeSideListener.toRequest(LandscapeSide.LANDSCAPE, true, false, false, ROTATION_90))
+        assertNull("the list", LandscapeSideListener.toRequest(side, playerShown = false, false, false, ROTATION_90))
+        assertNull("picture-in-picture", LandscapeSideListener.toRequest(side, true, inPictureInPicture = true, false, ROTATION_90))
+        assertNull("a turned video", LandscapeSideListener.toRequest(side, true, false, rotated = true, ROTATION_90))
+    }
+
     private companion object {
         const val ROTATION_90 = 1
+        const val ROTATION_270 = 3
     }
 }

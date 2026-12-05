@@ -94,7 +94,8 @@ private fun DisplayManager.rotation(): Int = getDisplay(Display.DEFAULT_DISPLAY)
  * player show to the next as K4's player view keeps it.
  */
 class WideScreenAdjustment {
-    private var display: PlayerDisplay? = null
+    var display: PlayerDisplay? = null
+        private set
 
     var insets = PlayerInsets()
         private set
