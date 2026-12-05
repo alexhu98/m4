@@ -46,17 +46,19 @@ class StreamVolume(context: Context, private val flags: Int = 0) : PlayerVolume 
 /**
  * XorPlayerView.drawPanels' volume bar in the overlay's colours: 240 dp wide, centred, its centre half a text
  * line (the 14 dp info text's descent minus ascent) below the top; the volume as a 6 dp bar from the left, the rest a
- * 2 dp track, both rounded, every outline drawn before the fills.
+ * 2 dp track, both rounded, every outline drawn before the fills. In a text shader frame it is laid out but not drawn,
+ * as the shader draws it from the mask.
  */
 @Composable
-internal fun VolumeBar(progress: Int, max: Int, colors: OverlayColors, modifier: Modifier = Modifier) {
+internal fun VolumeBar(progress: Int, max: Int, colors: OverlayColors, modifier: Modifier = Modifier, drawn: Boolean = true) {
     val density = LocalDensity.current.density
     val lineStep = remember(density) { infoLineStep(density) }
     Canvas(modifier.fillMaxSize().testTag(VOLUME_BAR_TAG)) {
-        val barWidth = BAR_WIDTH_DP * density
+        if (!drawn) return@Canvas
+        val barWidth = VolumeBarShape.BAR_WIDTH_DP * density
         val centerY = lineStep / 2f
-        val trackThickness = TRACK_THICKNESS_DP * density
-        val filledThickness = FILLED_THICKNESS_DP * density
+        val trackThickness = VolumeBarShape.TRACK_THICKNESS_DP * density
+        val filledThickness = VolumeBarShape.FILLED_THICKNESS_DP * density
         val trackLeft = (size.width - barWidth) / 2f
         val trackRight = trackLeft + barWidth
         val fillRight = trackLeft + barWidth * (progress.toFloat() / max)
@@ -90,8 +92,11 @@ private fun infoLineStep(density: Float): Float {
 
 const val VOLUME_BAR_TAG = "volumeBar"
 
-private const val BAR_WIDTH_DP = 240f
-private const val TRACK_THICKNESS_DP = 2f
-private const val FILLED_THICKNESS_DP = 6f
+internal object VolumeBarShape {
+    const val BAR_WIDTH_DP = 240f
+    const val TRACK_THICKNESS_DP = 2f
+    const val FILLED_THICKNESS_DP = 6f
+}
+
 private const val TEXT_SIZE_DP = 14f
 private const val INFO_TEXT_WEIGHT = 600

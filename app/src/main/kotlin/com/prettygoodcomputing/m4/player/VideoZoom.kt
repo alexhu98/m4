@@ -1,5 +1,8 @@
 package com.prettygoodcomputing.m4.player
 
+import android.content.Context
+import android.view.TextureView
+import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
@@ -18,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
@@ -27,8 +31,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
-import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import com.prettygoodcomputing.m4.core.player.ResizeMode
@@ -144,7 +146,7 @@ internal fun VideoZoomAnimation(zoom: VideoZoomState) {
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-internal fun PlayerVideo(player: Player, zoom: VideoZoomState) {
+internal fun PlayerVideo(player: Player, zoom: VideoZoomState, textShader: TextShaderState) {
     val presentation = rememberPresentationState(player)
     val layer = VideoLayer(zoom.scale.value, zoom.rotation.value, zoom.translationX.value, zoom.shownResizeMode)
     var viewHeight by remember { mutableIntStateOf(0) }
@@ -166,9 +168,48 @@ internal fun PlayerVideo(player: Player, zoom: VideoZoomState) {
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.resizeWithContentScale(contentScale, presentation.videoSizeDp).onSizeChanged { frameHeight = it.height }) {
-            PlayerSurface(player, Modifier.fillMaxSize().testTag(VIDEO_TAG), SURFACE_TYPE_TEXTURE_VIEW)
+            VideoTexture(player, textShader, Modifier.fillMaxSize().testTag(VIDEO_TAG))
             Subtitles(player, ZoomRules.subtitleRatio(layer.resizeMode, frameHeight, viewHeight), Modifier.fillMaxSize())
         }
+    }
+}
+
+/**
+ * PlayerSurface's TextureView, hosted here so the text shader can copy its frames (P3-D09): the player shows its video
+ * on the view while both last, and the view tells the shader when its window shows or hides and when it leaves it, as
+ * XorPlayerView's onWindowVisibilityChanged and onDetachedFromWindow.
+ */
+@Composable
+private fun VideoTexture(player: Player, textShader: TextShaderState, modifier: Modifier) {
+    var view by remember { mutableStateOf<VideoTextureView?>(null) }
+    AndroidView(
+        factory = { context -> VideoTextureView(context, textShader).also { view = it } },
+        modifier = modifier.onGloballyPositioned { textShader.surface = it },
+    )
+    val textureView = view ?: return
+    DisposableEffect(player, textureView) {
+        if (player.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) player.setVideoTextureView(textureView)
+        onDispose {
+            if (player.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE)) player.clearVideoTextureView(textureView)
+        }
+    }
+}
+
+private class VideoTextureView(context: Context, private val textShader: TextShaderState) : TextureView(context) {
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        textShader.textureView = this
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        textShader.onWindowVisibility(visibility == View.VISIBLE)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        if (textShader.textureView === this) textShader.textureView = null
+        textShader.onDetached()
     }
 }
 

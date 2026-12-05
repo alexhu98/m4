@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -287,7 +289,8 @@ class PlayerScreenState(
  * K4's player screen (fragment_player.xml): the video under the overlay, and the gesture panel over both down to 50 dp
  * above the bottom, the strip left for the seek bar's drag, all of it padded and the video fitted as adjustForWideScreen
  * sets them for the display (PlayerInsets). Each file that opens turns and fits the video by ZoomRules.open, the
- * overlay hidden while it animates. The screen holds the focus, so the volume keys reach it, and
+ * overlay hidden while it animates. From Android 13 the overlay over a video is drawn by the text shader on the video's
+ * layer (TextShaderState), white or black by the video behind each panel. The screen holds the focus, so the volume keys reach it, and
  * runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the player after a gesture
  * or a volume key stopped it: to the file list, or, with exitApp, out of M4.
  */
@@ -305,6 +308,7 @@ fun PlayerScreen(
     zoom: VideoZoomState = remember { VideoZoomState() },
     wideScreen: WideScreenAdjustment = remember { WideScreenAdjustment() },
     display: PlayerDisplay = currentPlayerDisplay(),
+    textShader: TextShaderState = remember { TextShaderState() },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
@@ -362,6 +366,12 @@ fun PlayerScreen(
     VideoZoomAnimation(zoom)
     val content = state.content(controls, stringResource(R.string.media_paused))
     val drawn = rememberUpdatedState(content)
+    val player = controls.player
+    var layerSize by remember { mutableStateOf(IntSize.Zero) }
+    val shaderFrame = player != null && !zoom.animating && content.blends && textShader.usesShader(hasVideo = !content.audioOnly)
+    val maskFrame = if (shaderFrame) MaskFrame(content, layerSize.width, layerSize.height, insets.cutoutPadding) else null
+    val density = LocalDensity.current.density
+    SideEffect { textShader.update(maskFrame, density) }
     val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }
     val padding = with(LocalDensity.current) { insets.paddingLeft.toDp() to insets.paddingRight.toDp() }
     Box(
@@ -373,7 +383,9 @@ fun PlayerScreen(
             .focusable()
             .absolutePadding(left = padding.first, right = padding.second),
     ) {
-        controls.player?.let { PlayerVideo(it, zoom) }
+        Box(Modifier.fillMaxSize().onSizeChanged { layerSize = it }.textShader(textShader)) {
+            player?.let { PlayerVideo(it, zoom, textShader) }
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -385,8 +397,8 @@ fun PlayerScreen(
                 ),
         )
         if (!zoom.animating) {
-            if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, content.colors)
-            PlayerOverlay(content, insets.cutoutPadding)
+            if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, content.colors, drawn = !shaderFrame)
+            PlayerOverlay(content, insets.cutoutPadding, drawn = !shaderFrame)
         }
         Box(
             Modifier

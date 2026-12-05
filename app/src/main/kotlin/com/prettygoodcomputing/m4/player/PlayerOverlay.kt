@@ -18,6 +18,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,11 @@ data class OverlayContent(
 
     val volumeBarDrawn: Boolean get() = volumeBarShown && volumeBarMax > 0
 
+    // XorPlayerView.hasBlendedPanels: some text or bar shows
+    val blends: Boolean
+        get() = shown && (infoLines.isNotEmpty() || fileName.isNotEmpty() || clock.isNotEmpty() || timeLines.isNotEmpty() || seekBarDrawn) ||
+            volumeBarDrawn
+
     val colors: OverlayColors get() = if (audioOnly) OverlayColors.AUDIO else OverlayColors.VIDEO
 
     companion object {
@@ -71,7 +77,8 @@ data class OverlayContent(
 }
 
 /**
- * The overlay's fill and outline: over a video K4's white-outline style (P2-D06), white with a black outline; with no
+ * The overlay's fill and outline when the overlay draws itself: over a video K4's White outline, white with a black
+ * outline, which is Per-run pick's fallback before Android 13 and after a rejected shader (TextShaderState); with no
  * picture (XorPlayerView.hasVideo false) its audio paints, grey #BFBFBF with an outline of black at alpha 200.
  */
 @Immutable
@@ -86,16 +93,17 @@ data class OverlayColors(val fill: Color, val outline: Color) {
  * XorPlayerView.drawPanels: 14 dp text of weight 600, filled with a 2 dp stroke of the outline colour half outside it,
  * 4 dp and the cutout padding in px in from the sides and 2 dp from the top and bottom; the info bar top left, the
  * time panel top right, the clock bottom right and the file name bottom left, cut with "…" 8 dp short of the clock;
- * the seek bar filled with a 1 dp outline. It takes no touches.
+ * the seek bar filled with a 1 dp outline. It takes no touches. In a text shader frame it is laid out but not drawn, as
+ * XorPlayerView draws nothing there and the shader draws the overlay from its mask.
  */
 @Composable
-internal fun PlayerOverlay(content: OverlayContent, cutoutPadding: Int = 0, modifier: Modifier = Modifier) {
+internal fun PlayerOverlay(content: OverlayContent, cutoutPadding: Int = 0, modifier: Modifier = Modifier, drawn: Boolean = true) {
     if (!content.shown) return
     val colors = content.colors
     val fill = rememberInfoTextStyle(Fill, colors.fill)
     val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), colors.outline)
     val sideMargin = H_MARGIN + with(LocalDensity.current) { cutoutPadding.toDp() }
-    Box(modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize().drawWithContent { if (drawn) drawContent() }) {
         if (content.infoLines.isNotEmpty()) {
             OutlinedText(
                 content.infoLines.joinToString("\n"),
@@ -151,17 +159,21 @@ private fun OutlinedText(text: String, fill: TextStyle, outline: TextStyle, modi
 private fun rememberInfoTextStyle(drawStyle: DrawStyle, color: Color): TextStyle {
     val density = LocalDensity.current
     return remember(density, drawStyle, color) {
-        val family = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) FontFamily.Default else FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL))
         TextStyle(
             color = color,
             fontSize = with(density) { TEXT_SIZE.toSp() },
-            fontFamily = family,
-            fontWeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) FontWeight(INFO_TEXT_WEIGHT) else null,
+            fontFamily = infoFontFamily(),
+            fontWeight = infoFontWeight(),
             drawStyle = drawStyle,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
         )
     }
 }
+
+internal fun infoFontFamily(): FontFamily =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) FontFamily.Default else FontFamily(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+
+internal fun infoFontWeight(): FontWeight? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) FontWeight(INFO_TEXT_WEIGHT) else null
 
 // the track's two halves leave a gap round the thumb; every shape's outline goes first, so it never darkens a fill
 private fun DrawScope.drawSeekBar(progress: Int, max: Int, colors: OverlayColors, cutoutPadding: Int) {
