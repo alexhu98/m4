@@ -66,8 +66,9 @@ private val DRAWER_EDGE = 20.dp
  * K4's navigation drawer (activity_main.xml's NavigationView, MainActivity.initializeNavigationDrawer): a black sheet
  * 280 dp wide from the left under DrawerLayout's scrim, Folders and Settings at the top and Exit at the bottom, each
  * closing the drawer once it acts. K4's list lays out beside a display cutout or bar at the start, so its sheet starts
- * after it; M4's reaches under it, so it is that much wider, its items in the same place. The toolbar's icon or a swipe from the left edge opens it; a tap on the scrim, a
- * swipe back or Back closes it. While it is closed, swipes elsewhere go to the pages.
+ * after it; M4's reaches under it, so it is that much wider, its items in the same place. The toolbar's icon or a
+ * swipe from the left edge opens it; a tap on the scrim, a swipe back or Back closes it. While it is closed, swipes
+ * elsewhere go to the pages.
  */
 @Composable
 internal fun ListDrawer(

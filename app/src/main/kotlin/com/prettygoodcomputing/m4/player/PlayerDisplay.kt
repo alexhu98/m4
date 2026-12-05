@@ -3,6 +3,8 @@ package com.prettygoodcomputing.m4.player
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.Surface
 import androidx.activity.compose.LocalActivity
@@ -11,7 +13,12 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -33,9 +40,9 @@ data class PlayerDisplay(
 )
 
 /**
- * The display as it is now, read again whenever the configuration or the insets change. K4 targets API 33, where the
- * display metrics leave out the navigation bars and the display cutout; from API 35 they don't for M4, so they are
- * taken off here, whether or not the bars show, as K4's are.
+ * The display as it is now, read again whenever the configuration, the insets or the rotation change. K4 targets
+ * API 33, where the display metrics leave out the navigation bars and the display cutout; from API 35 they don't for
+ * M4, so they are taken off here, whether or not the bars show, as K4's are.
  */
 @Composable
 internal fun currentPlayerDisplay(): PlayerDisplay {
@@ -59,12 +66,34 @@ internal fun currentPlayerDisplay(): PlayerDisplay {
     )
 }
 
-private fun displayRotation(context: Context): Int =
-    (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)?.rotation
-        ?: Surface.ROTATION_0
+@Composable
+private fun displayRotation(context: Context): Int {
+    val displays = remember(context) { context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager }
+    var rotation by remember(displays) { mutableIntStateOf(displays.rotation()) }
+    DisposableEffect(displays) {
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
 
-/** adjustForWideScreen, run again whenever the display changes; split screen keeps the cutout padding it had. */
-internal class WideScreenAdjustment {
+            override fun onDisplayRemoved(displayId: Int) = Unit
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) rotation = displays.rotation()
+            }
+        }
+        displays.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        rotation = displays.rotation()
+        onDispose { displays.unregisterDisplayListener(listener) }
+    }
+    return rotation
+}
+
+private fun DisplayManager.rotation(): Int = getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+
+/**
+ * adjustForWideScreen, run again whenever the display changes; split screen keeps the cutout padding it had, from one
+ * player show to the next as K4's player view keeps it.
+ */
+class WideScreenAdjustment {
     private var display: PlayerDisplay? = null
 
     var insets = PlayerInsets()

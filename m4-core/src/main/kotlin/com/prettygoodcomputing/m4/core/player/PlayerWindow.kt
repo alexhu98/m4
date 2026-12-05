@@ -54,7 +54,12 @@ data class PlayerInsets(
         // Surface.ROTATION_270, as App.getScreenOrientation gives the display's rotation
         const val ROTATION_270 = 3
 
-        fun of(screen: ScreenSize, inMultiWindowMode: Boolean, rotation: Int, lastCutoutPadding: Int = 0): PlayerInsets = when {
+        fun of(
+            screen: ScreenSize,
+            inMultiWindowMode: Boolean,
+            rotation: Int,
+            lastCutoutPadding: Int = 0,
+        ): PlayerInsets = when {
             screen.isSplitScreen -> PlayerInsets(cutoutPadding = lastCutoutPadding, fitsVideo = true)
             inMultiWindowMode -> PlayerInsets()
             screen.isFullWideScreen -> PlayerInsets(cutoutPadding = screen.cutoutWidth)

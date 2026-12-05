@@ -84,9 +84,9 @@ data class OverlayColors(val fill: Color, val outline: Color) {
 
 /**
  * XorPlayerView.drawPanels: 14 dp text of weight 600, filled with a 2 dp stroke of the outline colour half outside it,
- * 4 dp and the cutout padding in px in from the sides and 2 dp from the top and bottom; the info bar top left, the time panel top right, the clock
- * bottom right and the file name bottom left, cut with "…" 8 dp short of the clock; the seek bar filled with a 1 dp
- * outline. It takes no touches.
+ * 4 dp and the cutout padding in px in from the sides and 2 dp from the top and bottom; the info bar top left, the
+ * time panel top right, the clock bottom right and the file name bottom left, cut with "…" 8 dp short of the clock;
+ * the seek bar filled with a 1 dp outline. It takes no touches.
  */
 @Composable
 internal fun PlayerOverlay(content: OverlayContent, cutoutPadding: Int = 0, modifier: Modifier = Modifier) {

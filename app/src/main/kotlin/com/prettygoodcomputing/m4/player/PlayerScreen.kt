@@ -20,6 +20,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -302,6 +303,7 @@ fun PlayerScreen(
         remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
     },
     zoom: VideoZoomState = remember { VideoZoomState() },
+    wideScreen: WideScreenAdjustment = remember { WideScreenAdjustment() },
     display: PlayerDisplay = currentPlayerDisplay(),
 ) {
     val context = LocalContext.current
@@ -334,19 +336,20 @@ fun PlayerScreen(
         }
     }
     PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated))
-    val adjustment = remember { WideScreenAdjustment() }
-    val insets = adjustment.adjust(display)
+    val insets = wideScreen.adjust(display)
     val currentInsets = rememberUpdatedState(insets)
-    LaunchedEffect(insets) {
+    LaunchedEffect(display) {
         M4Application.log.v(TAG, "adjustForWideScreen() display = $display, insets = $insets")
         if (insets.fitsVideo) zoom.fit()
     }
-    // playItem, adoptItem and onPlaylistChange: adjustForWideScreen first; K4 resets the video size, so the rules read
-    // the record's
+    // playItem, adoptItem and onPlaylistChange: the show's first file, as playItem and adoptItem, runs
+    // adjustForWideScreen first; K4 resets the video size, so the rules read the record's
     val url = controls.url
+    val opened = remember(state) { mutableStateOf(false) }
     LaunchedEffect(state, url) {
         if (url.isEmpty() || controls.url != url) return@LaunchedEffect
-        if (currentInsets.value.fitsVideo) zoom.fit()
+        if (!opened.value && currentInsets.value.fitsVideo) zoom.fit()
+        opened.value = true
         val change = ZoomRules.open(
             zoom.zoom,
             ZoomInput(controls.fileItem, currentDisplay.value.screen),

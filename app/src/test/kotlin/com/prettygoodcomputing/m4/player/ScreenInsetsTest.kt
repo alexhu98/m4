@@ -18,6 +18,7 @@ import com.prettygoodcomputing.m4.core.player.ResizeMode
 import com.prettygoodcomputing.m4.core.player.ScreenSize
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,12 +42,17 @@ class ScreenInsetsTest {
 
     private val controls = FakePlayerControls().apply { player = VideoSizePlayer(1920, 1080) }
     private val zoom = VideoZoomState()
+    private val wideScreen = WideScreenAdjustment()
     private var display by mutableStateOf(S26)
+    private var shown by mutableStateOf(true)
+    private var state = PlayerScreenState()
 
     private fun show() {
         compose.setContent {
-            val state = remember { PlayerScreenState({ "85% 3:42" }) { 1_000_000L }.apply { showOverlay() } }
-            PlayerScreen(controls, onFinish = {}, state = state, zoom = zoom, display = display)
+            if (shown) {
+                state = remember { PlayerScreenState({ "85% 3:42" }) { 1_000_000L }.apply { showOverlay() } }
+                PlayerScreen(controls, onFinish = {}, state = state, zoom = zoom, wideScreen = wideScreen, display = display)
+            }
         }
         compose.waitForIdle()
     }
@@ -141,6 +147,70 @@ class ScreenInsetsTest {
     }
 
     @Test
+    @Covers(215)
+    fun splitScreenKeepsTheCutoutPaddingFromTheLastShow() {
+        show()
+        shown = false
+        compose.waitForIdle()
+        display = PlayerDisplay(SPLIT, inMultiWindowMode = true)
+        shown = true
+        compose.waitForIdle()
+        assertEquals((4 * PX_PER_DP + CUTOUT).toFloat(), bounds(INFO_BAR_TAG).left)
+    }
+
+    @Test
+    @Covers(215)
+    fun eachDisplayChangeInSplitScreenFitsTheVideoAgain() {
+        display = PlayerDisplay(SPLIT, inMultiWindowMode = true)
+        show()
+        assertEquals("the open fits first, so auto-fit saves Fill", ResizeMode.ZOOM, controls.savedResizeMode)
+        assertEquals(ResizeMode.ZOOM, layer().resizeMode)
+
+        display = PlayerDisplay(ScreenSize(1080, 900, CUTOUT), inMultiWindowMode = true)
+        compose.waitForIdle()
+        assertEquals(ResizeMode.FIT, layer().resizeMode)
+    }
+
+    @Test
+    @Covers(215)
+    fun aPlaylistMoveInSplitScreenDoesNotFitFirst() {
+        display = PlayerDisplay(SPLIT, inMultiWindowMode = true)
+        show()
+        assertEquals(ResizeMode.ZOOM, layer().resizeMode)
+        controls.savedResizeMode = -1
+        controls.savedScaleFactor = 0.0f
+
+        controls.url = NEXT_FILE
+        state.showOverlay()
+        compose.waitForIdle()
+        assertEquals("not saved", -1, controls.savedResizeMode)
+        assertEquals(ResizeMode.ZOOM, layer().resizeMode)
+    }
+
+    @Test
+    @Covers(215)
+    fun aFitDuringASavedZoomsAnimationStaysAtItsEnd() {
+        zoom.fit()
+        display = PlayerDisplay(WIDE, rotation = Surface.ROTATION_90)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val state = remember { PlayerScreenState({ "85% 3:42" }) { 1_000_000L } }
+            PlayerScreen(controls, onFinish = {}, state = state, zoom = zoom, wideScreen = wideScreen, display = display)
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        assertEquals(ResizeMode.ZOOM, controls.savedResizeMode)
+        assertTrue(zoom.animating)
+
+        display = PlayerDisplay(SPLIT, inMultiWindowMode = true)
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue(zoom.animating)
+        assertEquals(ResizeMode.FIT, layer().resizeMode)
+        compose.mainClock.advanceTimeBy(250)
+        assertFalse(zoom.animating)
+        assertEquals(ResizeMode.FIT, layer().resizeMode)
+    }
+
+    @Test
     @Covers(217)
     fun theEdgesAreTwiceTheCutoutWhenThatIsWiderThan30Dp() {
         show()
@@ -176,5 +246,6 @@ class ScreenInsetsTest {
         val S26 = PlayerDisplay(ScreenSize(2229, 1080, CUTOUT))
         val WIDE = ScreenSize(2160, 1080)
         val SPLIT = ScreenSize(1080, 1000, CUTOUT)
+        const val NEXT_FILE = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2002.mp4"
     }
 }

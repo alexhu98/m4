@@ -71,11 +71,11 @@ class VideoZoomState {
     internal var pending by mutableStateOf<Pending?>(null)
         private set
 
-    internal class Pending(val zoom: VideoZoom)
+    internal class Pending(val zoom: VideoZoom, val resizesAtEnd: Boolean)
 
     // adjustForWideScreen in split screen: the view set to Fit at once and not saved, the rest of the zoom as it is
     fun fit() {
-        zoom = zoom.copy(resizeMode = ResizeMode.FIT)
+        if (pending?.resizesAtEnd != true) zoom = zoom.copy(resizeMode = ResizeMode.FIT)
         shownResizeMode = ResizeMode.FIT
     }
 
@@ -83,7 +83,7 @@ class VideoZoomState {
         zoom = change.zoom
         if (change.resizesFirst) shownResizeMode = change.zoom.resizeMode
         animating = true
-        pending = Pending(change.zoom)
+        pending = Pending(change.zoom, resizesAtEnd = !change.resizesFirst)
     }
 
     // a change the screen's leaving cut short ends where it would have, as K4's animation runs on behind the list
@@ -101,7 +101,7 @@ class VideoZoomState {
                     rotation.snapTo(next.zoom.rotation)
                     translationX.snapTo(next.zoom.translationX)
                 }
-                shownResizeMode = next.zoom.resizeMode
+                if (next.resizesAtEnd) shownResizeMode = next.zoom.resizeMode
                 animating = false
                 pending = null
             }
