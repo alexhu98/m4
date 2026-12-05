@@ -11,7 +11,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.media3.common.VideoSize
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
 import com.prettygoodcomputing.m4.core.player.ResizeMode
+import com.prettygoodcomputing.m4.core.player.ScreenSize
 import com.prettygoodcomputing.m4.core.player.VideoZoom
+import com.prettygoodcomputing.m4.core.player.ZoomRules
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -41,6 +43,7 @@ class PictureInPictureScreenTest {
     private val zoom = VideoZoomState()
     private val window = FakePictureInPictureWindow()
     private var quietMode = false
+    private var display by mutableStateOf<PlayerDisplay?>(null)
     private val finishes = mutableListOf<Boolean>()
 
     @Before
@@ -54,6 +57,7 @@ class PictureInPictureScreenTest {
                 brightness = ScreenBrightness { controls.calls += "brightness" },
                 zoom = zoom,
                 pictureInPicture = window,
+                display = display ?: currentPlayerDisplay(),
                 quietMode = { quietMode },
             )
         }
@@ -151,6 +155,39 @@ class PictureInPictureScreenTest {
         assertEquals(1.3f, zoom.zoom.scale)
     }
 
+    @Test
+    fun aPlaylistMoveInPictureInPictureInQuietModeSetsNoShapeAndNoLock() {
+        controls.videoSize = VideoSize(1080, 1920)
+        setPictureInPicture(true)
+        assertEquals("the forced lock, a portrait video", VideoZoom(ResizeMode.FIT, 1.8f, 0.0f, 0.0f), zoom.zoom)
+
+        quietMode = true
+        controls.isRotated = true
+        controls.url = NEXT_FILE
+        compose.runOnIdle { state.showOverlay() }
+        idle(ANIMATION_END_MILLIS)
+        assertEquals("no shape", emptyList<PictureInPictureAspect>(), window.entered)
+        assertEquals("no lock, and auto-fit skips a turned file", VideoZoom(ResizeMode.FIT, 1.8f, 0.0f, 0.0f), zoom.zoom)
+    }
+
+    // the display read in the frame the window comes back may still be part way to the full screen's
+    @Test
+    fun leavingPictureInPictureReadsTheScreenAsTheLongPressFoundIt() {
+        display = PlayerDisplay(ScreenSize(2400, 1017))
+        controls.isRotated = true
+        controls.url = NEXT_FILE
+        idle(ANIMATION_END_MILLIS)
+        val turned = VideoZoom(ResizeMode.FIT, ZoomRules.PORTRAIT_VIDEO_MEDIUM_ZOOM, 0.0f, -90.0f)
+        assertEquals(turned, zoom.zoom)
+
+        longPress(topStrip)
+        display = PlayerDisplay(ScreenSize(466, 350), inMultiWindowMode = true)
+        setPictureInPicture(true)
+        display = PlayerDisplay(ScreenSize(2400, 1080))
+        setPictureInPicture(false)
+        assertEquals("not the full wide screen's zoom", turned, zoom.zoom)
+    }
+
     private class FakePictureInPictureWindow : PictureInPictureWindow {
         override var isInPictureInPicture by mutableStateOf(false)
         val entered = mutableListOf<PictureInPictureAspect>()
@@ -166,5 +203,7 @@ class PictureInPictureScreenTest {
 
         // between the columns, inside the 30 dp top strip
         val topStrip = Offset(400f * 2, 10f * 2)
+
+        const val NEXT_FILE = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2002.mp4"
     }
 }

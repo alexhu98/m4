@@ -58,6 +58,7 @@ import com.prettygoodcomputing.m4.core.player.PictureInPicture
 import com.prettygoodcomputing.m4.core.player.PlayerOrientation
 import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.core.player.ScreenOnTimer
+import com.prettygoodcomputing.m4.core.player.ScreenSize
 import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
 import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.player.VolumeKeyAction
@@ -331,9 +332,13 @@ fun PlayerScreen(
     val currentDisplay = rememberUpdatedState(display)
     val currentWindow = rememberUpdatedState(pictureInPicture)
     val currentQuietMode = rememberUpdatedState(quietMode)
+    // the full screen as the long press found it, which the rules read again on leaving picture-in-picture: the display
+    // read as the window comes back is part way between the two windows for a frame
+    val fullScreen = remember(state) { mutableStateOf<ScreenSize?>(null) }
     // the long press: the video's shape as the player reports it
     val pictureInPictureByLongPress = rememberUpdatedState {
         val size = controls.videoSize
+        fullScreen.value = currentDisplay.value.screen
         enterPictureInPicture(currentWindow.value, currentQuietMode.value(), controls.isRotated, size.width, size.height)
     }
     val touches = remember(context, controls, state, volume, brightness, zoom) {
@@ -372,7 +377,8 @@ fun PlayerScreen(
     // playItem, adoptItem and onPlaylistChange: the show's first file, as playItem and adoptItem, runs
     // adjustForWideScreen first; K4 resets the video size, so the rules read the record's. onPlaylistChange in
     // picture-in-picture runs enterPictureInPicture, which sets the window's shape for the next file, 16:9 or 9:16 for
-    // a turned one as the video's size was just reset, and forces the lock
+    // a turned one as the video's size was just reset, and forces the lock, or in quiet mode does nothing, so no lock
+    // runs
     val url = controls.url
     val opened = remember(state) { mutableStateOf(false) }
     LaunchedEffect(state, url) {
@@ -381,15 +387,20 @@ fun PlayerScreen(
         if (firstFile && currentInsets.value.fitsVideo) zoom.fit()
         opened.value = true
         val inPictureInPicture = currentWindow.value.isInPictureInPicture
-        val forceLock = inPictureInPicture && !firstFile &&
+        val movedInPictureInPicture = inPictureInPicture && !firstFile
+        val forceLock = movedInPictureInPicture &&
             enterPictureInPicture(currentWindow.value, currentQuietMode.value(), controls.isRotated, 0, 0)
-        val change = ZoomRules.open(
-            zoom.zoom,
-            ZoomInput(controls.fileItem, currentDisplay.value.screen, inPictureInPicture = inPictureInPicture),
-            forceLock = forceLock,
-            shownRotation = zoom.rotation.value,
-            shownResizeMode = zoom.shownResizeMode,
-        ) ?: return@LaunchedEffect
+        val input = ZoomInput(controls.fileItem, currentDisplay.value.screen, inPictureInPicture = inPictureInPicture)
+        val change = when {
+            movedInPictureInPicture && !forceLock -> ZoomRules.autoFit(zoom.zoom, input, resizeModeBeforeLock = zoom.shownResizeMode)
+            else -> ZoomRules.open(
+                zoom.zoom,
+                input,
+                forceLock = forceLock,
+                shownRotation = zoom.rotation.value,
+                shownResizeMode = zoom.shownResizeMode,
+            )
+        } ?: return@LaunchedEffect
         if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
         zoom.change(change, snapRotation = inPictureInPicture && controls.isRotated)
     }
@@ -406,7 +417,8 @@ fun PlayerScreen(
         state.setPictureInPicture(playing, inPictureInPicture)
         if (last == null || playing.url.isEmpty()) return@LaunchedEffect
         val size = playing.videoSize
-        val input = ZoomInput(playing.fileItem, currentDisplay.value.screen, size.width, size.height, inPictureInPicture)
+        val screen = if (inPictureInPicture) currentDisplay.value.screen else fullScreen.value ?: currentDisplay.value.screen
+        val input = ZoomInput(playing.fileItem, screen, size.width, size.height, inPictureInPicture)
         if (inPictureInPicture) {
             ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), input, force = true)?.let {
                 zoom.change(ZoomChange(it, save = false), snapRotation = playing.isRotated)

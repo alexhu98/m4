@@ -127,14 +127,17 @@ class PictureInPictureTest {
     fun aTurnedVideoShowsUprightInPictureInPicture() {
         val turned = device.clip("grey-4x3-90s.mp4", "turned.mp4") { FileItem(it, rotated = true) }
         play(listOf(turned)) { activity ->
-            assertEquals(-90.0f, device.onMain { activity.videoZoom.zoom.rotation })
+            val opened = device.onMain { activity.videoZoom.zoom }
+            assertEquals(-90.0f, opened.rotation)
             longPressTopStrip(activity)
             waitForPictureInPicture(activity, 9, 16)
             device.waitFor("upright in Fill at 1.0") { activity.videoZoom.zoom == VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f) }
             device.waitFor("the rotation shown") { activity.videoZoom.rotation.value == 0.0f && !activity.videoZoom.animating }
 
             leavePictureInPicture(activity)
-            device.waitFor("turned again") { activity.videoZoom.rotation.value == -90.0f && !activity.videoZoom.animating }
+            device.waitFor("turned again as it opened", { "${activity.videoZoom.zoom}" }) {
+                activity.videoZoom.zoom == opened && activity.videoZoom.rotation.value == -90.0f && !activity.videoZoom.animating
+            }
         }
     }
 
