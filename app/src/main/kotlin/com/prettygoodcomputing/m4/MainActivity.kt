@@ -33,6 +33,7 @@ import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.folders.FoldersActivity
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
+import com.prettygoodcomputing.m4.list.ListSlide
 import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.player.InfoClock
 import com.prettygoodcomputing.m4.player.PictureInPictureWindow
@@ -112,21 +113,26 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             M4Theme {
-                when (val state = player) {
-                    null -> ListScreen(
-                        list,
-                        M4Application::folderName,
-                        M4Application.folderTotals,
-                        onExit = ::exitFromList,
-                        onExitApp = ::exitFromDrawer,
-                        onBack = ::finish,
-                        onFolders = ::openFolders,
-                        onSettings = ::openSettings,
-                        onMediaButton = mediaButtons::press,
-                        onMediaButtonRelease = mediaButtons::release,
-                        brightness = brightness,
-                    )
-                    else -> {
+                val state = player
+                ListSlide(
+                    listShown = state == null,
+                    list = {
+                        ListScreen(
+                            list,
+                            M4Application::folderName,
+                            M4Application.folderTotals,
+                            onExit = ::exitFromList,
+                            onExitApp = ::exitFromDrawer,
+                            onBack = ::finish,
+                            onFolders = ::openFolders,
+                            onSettings = ::openSettings,
+                            onMediaButton = mediaButtons::press,
+                            onMediaButtonRelease = mediaButtons::release,
+                            brightness = brightness,
+                        )
+                    },
+                ) {
+                    if (state != null) {
                         BackHandler(onBack = ::leavePlayer)
                         PlayerScreen(
                             playback,

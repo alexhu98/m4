@@ -185,6 +185,22 @@ class ListScreenTest {
     }
 
     @Test
+    @Covers(9)
+    fun aRotatedOrPortraitFileShowsTheMarkerBeforeItsSize() {
+        val portrait = url(folderT, "clip one.mp4")
+        val unsized = url(folderT, "clip two.mp4")
+        val landscape = url(folderT, "clip three.mp4")
+        files.update(FileItem(portrait, position = 90_000L, duration = 1_101_000L, rotated = true))
+        files.update(FileItem(unsized, duration = 3_725_000L, rotated = true))
+        files.update(FileItem(landscape, duration = 60_000L))
+        local.listings[folderT] = listOf(LocalFile(portrait, 700 * MIB, NOW), LocalFile(unsized, 0L, NOW), LocalFile(landscape, 5 * MIB, NOW))
+        show(folderT)
+        compose.onNodeWithText("↱ 700M\n1:30 18:21").assertIsDisplayed()
+        compose.onNodeWithText("↱ \n1:02:05").assertIsDisplayed()
+        compose.onNodeWithText("5M\n1:00").assertIsDisplayed()
+    }
+
+    @Test
     @Covers(10)
     fun aFileWhoseDurationCantBeReadTurnsRedOnceScanned() {
         list(folderT, "clip a.mp4", "clip b.mp4")

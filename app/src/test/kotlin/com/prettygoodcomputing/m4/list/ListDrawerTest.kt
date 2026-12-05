@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.SortBy
@@ -269,6 +272,40 @@ class ListDrawerTest {
     }
 
     @Test
+    @Covers(55)
+    fun thePopupsFirstItemTurnsPortraitFirstOverForThatFolderKeepingItsOtherOptions() {
+        list(folderT, "clip a.mp4" to GIB, "clip b.mp4" to GIB, "clip c.mp4" to GIB)
+        files.update(FileItem(url(folderT, "clip c.mp4"), rotated = true))
+        list(folderU, "clip d.mp4" to GIB)
+        lists.setOptions(folderT, SelectedFolderOptions(sortBy = SortBy.DATE.prefValue), resort = false)
+        show(folderT, folderU)
+        val portraitFirst = listOf("clip c.mp4", "clip a.mp4", "clip b.mp4").map { url(folderT, it) }
+        assertEquals(portraitFirst, model.fileList(folderT))
+
+        compose.onNodeWithContentDescription("Sort").performClick()
+        val item = sortItem("Show Portrait Videos First")
+        item.assertIsOn()
+        assertTrue(
+            "first in the popup",
+            item.fetchSemanticsNode().boundsInRoot.top < sortItem("Sort by Name").fetchSemanticsNode().boundsInRoot.top,
+        )
+        sortItem("Sort by Date").assertIsSelected()
+        item.performClick()
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertDoesNotExist()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        assertEquals(listOf("clip a.mp4", "clip b.mp4", "clip c.mp4").map { url(folderT, it) }, model.fileList(folderT))
+        assertEquals(SelectedFolderOptions(sortBy = SortBy.DATE.prefValue, showPortraitVideosFirst = false), settings.options(folderT))
+        assertTrue(settings.options(folderU).showPortraitVideosFirst)
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Show Portrait Videos First").assertIsOff()
+        sortItem("Show Portrait Videos First").performClick()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals(portraitFirst, model.fileList(folderT))
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
     @Covers(50)
     fun withNoFolderAPickChangesNothing() {
         show()
@@ -277,7 +314,11 @@ class ListDrawerTest {
         sortItem("Sort by Duration").performClick()
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
         compose.onNodeWithTag(SORT_POPUP_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Show Portrait Videos First").assertIsOn().performClick()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
         assertEquals(SortBy.NAME, settings.options("").sort)
+        assertTrue(settings.options("").showPortraitVideosFirst)
         assertFalse(model.refreshing)
         assertEquals(0, reports)
     }

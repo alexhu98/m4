@@ -151,6 +151,21 @@ class FolderListModel(
         refresh()
     }
 
+    // MainActivity.checkSortOptionsMenu: whether the folder on screen shows portrait files first
+    fun portraitFirst(): Boolean = settings.options(currentFolder).showPortraitVideosFirst
+
+    // MainActivity.togglePortraitVideosFirst: the folder on screen's portrait setting turned over, its other options
+    // kept, then refresh(true); nothing with no folder
+    fun togglePortraitFirst() {
+        val folder = currentFolder
+        if (folder.isEmpty()) {
+            return
+        }
+        val options = settings.options(folder)
+        lists.setOptions(folder, options.copy(showPortraitVideosFirst = !options.showPortraitVideosFirst))
+        refresh()
+    }
+
     // MainActivity.playLastItem, the play button and volume up: the selected file, or the first if it isn't listed,
     // with the page's list as the playlist; false when the list is empty
     fun playSelected(): Boolean {

@@ -1,9 +1,11 @@
 package com.prettygoodcomputing.m4.core.library
 
+import com.prettygoodcomputing.m4.core.store.SelectedFolderOptions
 import com.prettygoodcomputing.m4.testing.Covers
 import com.prettygoodcomputing.m4.testing.K4Library
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Locale
@@ -115,10 +117,22 @@ class FileSorterTest {
     }
 
     @Test
-    fun portraitFilesSortWithTheRestWhenPortraitFirstIsOff() {
-        val files = listOf(FileItem(url("off", "charlie.mp4")), FileItem(url("off", "bravo.mp4"), rotated = true), FileItem(url("off", "alpha.mp4")))
-        assertEquals(listOf("bravo.mp4", "alpha.mp4", "charlie.mp4"), FileSorter().sort(files, SortBy.NAME).map { it.name })
-        assertEquals(listOf("alpha.mp4", "bravo.mp4", "charlie.mp4"), FileSorter().sort(files, SortBy.NAME, portraitFirst = false).map { it.name })
+    @Covers(55)
+    fun portraitFilesComeFirstByDefaultAndSortWithTheRestWhenPortraitFirstIsOff() {
+        assertTrue(SelectedFolderOptions().showPortraitVideosFirst)
+        val files = listOf(
+            FileItem(url("off", "charlie.mp4"), lastModified = 1L),
+            FileItem(url("off", "bravo.mp4"), lastModified = 3L, rotated = true),
+            FileItem(url("off", "alpha.mp4"), lastModified = 2L),
+        )
+        mapOf(
+            SortBy.NAME to listOf("alpha.mp4", "bravo.mp4", "charlie.mp4"),
+            SortBy.DATE to listOf("charlie.mp4", "alpha.mp4", "bravo.mp4"),
+        ).forEach { (sortBy, withTheRest) ->
+            val portraitFirst = listOf("bravo.mp4") + withTheRest.filter { it != "bravo.mp4" }
+            assertEquals("$sortBy", portraitFirst, FileSorter().sort(files, sortBy).map { it.name })
+            assertEquals("$sortBy", withTheRest, FileSorter().sort(files, sortBy, portraitFirst = false).map { it.name })
+        }
     }
 
     @Test

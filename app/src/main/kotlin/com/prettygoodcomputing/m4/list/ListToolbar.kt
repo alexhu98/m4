@@ -101,6 +101,8 @@ internal fun ListToolbar(
     subtitle: String,
     sortBy: () -> SortBy,
     onSort: (SortBy) -> Unit,
+    portraitFirst: () -> Boolean,
+    onPortraitFirst: () -> Unit,
     onMenu: () -> Unit,
     onRefresh: () -> Unit,
     onExit: () -> Unit,
@@ -170,7 +172,7 @@ internal fun ListToolbar(
                 sorting = true
             }
             if (sorting) {
-                SortPopup(sortBy(), onSort, onDismiss = { sorting = false })
+                SortPopup(sortBy(), portraitFirst(), onSort, onPortraitFirst, onDismiss = { sorting = false })
             }
         }
         ToolbarAction(painterResource(android.R.drawable.stat_notify_sync), stringResource(R.string.action_refresh), REFRESH_BUTTON_TAG, onRefresh)

@@ -6,6 +6,7 @@
     <string name="action_mode_done">Done</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_sort">Sort</string>
+    <string name="action_show_portrait_videos_first">Show Portrait Videos First</string>
     <string name="action_sort_by_name">Sort by Name</string>
     <string name="action_sort_by_date">Sort by Date</string>
     <string name="action_sort_by_size">Sort by Size</string>

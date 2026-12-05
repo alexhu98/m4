@@ -190,6 +190,8 @@ fun ListScreen(
                         subtitle = subtitle(model, totals, folder),
                         sortBy = model::sortBy,
                         onSort = model::sortBy,
+                        portraitFirst = model::portraitFirst,
+                        onPortraitFirst = model::togglePortraitFirst,
                         onMenu = { scope.launch { drawer.open() } },
                         onRefresh = model::refresh,
                         onExit = onExit,
@@ -448,10 +450,13 @@ private fun FileRow(item: FileItem, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-// FileItemRecyclerViewAdapter.formatInfo, without the rotated marker (row 9, Phase 3)
+// FileItemRecyclerViewAdapter.formatInfo: "↱ " first for a rotated or portrait file (DataStore.isRotatedVideo), then
+// the size over the position and duration
 internal fun formatInfo(item: FileItem): String =
-    LibraryText.formatFileSize(item.fileSize) + "\n" + LibraryText.formatTime(item.position, false, " ") +
-        LibraryText.formatTime(item.duration)
+    (if (item.rotated) ROTATED_MARKER else "") + LibraryText.formatFileSize(item.fileSize) + "\n" +
+        LibraryText.formatTime(item.position, false, " ") + LibraryText.formatTime(item.duration)
+
+private const val ROTATED_MARKER = "\u21B1 "
 
 private fun progressDrawable(icon: ProgressIcon): Int = when (icon) {
     ProgressIcon.NOT_STARTED -> R.drawable.ic_progress_0
