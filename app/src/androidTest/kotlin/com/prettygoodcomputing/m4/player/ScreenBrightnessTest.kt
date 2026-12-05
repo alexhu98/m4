@@ -30,6 +30,7 @@ class ScreenBrightnessTest {
     private val packageName = device.context.packageName
     private var brightness = ""
     private var mode = ""
+    private var access = ""
 
     @Before
     fun grantWriteSettings() {
@@ -37,16 +38,27 @@ class ScreenBrightnessTest {
         device.markFullScreenHintSeen()
         brightness = device.shell("settings get system screen_brightness").trim()
         mode = device.shell("settings get system screen_brightness_mode").trim()
+        access = writeSettingsAccess()
         device.shell("settings put system screen_brightness_mode 0")
         device.shell("appops set $packageName WRITE_SETTINGS allow")
     }
 
     @After
     fun putBack() {
-        device.stopServiceAndDeleteClips()
-        device.shell("appops set $packageName WRITE_SETTINGS default")
-        if (brightness.toIntOrNull() != null) device.shell("settings put system screen_brightness $brightness")
-        if (mode.toIntOrNull() != null) device.shell("settings put system screen_brightness_mode $mode")
+        try {
+            device.stopServiceAndDeleteClips()
+        } finally {
+            if (access.isNotEmpty()) device.shell("appops set $packageName WRITE_SETTINGS $access")
+            if (brightness.toIntOrNull() != null) device.shell("settings put system screen_brightness $brightness")
+            if (mode.toIntOrNull() != null) device.shell("settings put system screen_brightness_mode $mode")
+        }
+    }
+
+    private fun writeSettingsAccess(): String {
+        val found = device.shell("appops get $packageName WRITE_SETTINGS").lines()
+            .firstOrNull { it.trim().startsWith("WRITE_SETTINGS:") }
+            ?.substringAfter(":")?.substringBefore(";")?.trim()
+        return found.takeIf { it in APP_OP_MODES } ?: "default"
     }
 
     private fun setBrightness(level: Int) {
@@ -167,5 +179,6 @@ class ScreenBrightnessTest {
         const val SWIPE_STEPS = 10
         const val STEP_MILLIS = 10L
         const val SETTLE_MILLIS = 1_000L
+        val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
     }
 }

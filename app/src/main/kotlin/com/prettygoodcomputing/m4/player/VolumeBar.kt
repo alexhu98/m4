@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 
-/** The volume the player's volume keys change: the music stream's, without Android's volume panel. */
+/**
+ * The volume the player's volume keys and top strip swipes change: the music stream's, without Android's volume panel.
+ */
 interface PlayerVolume {
     val volume: Int
     val maxVolume: Int

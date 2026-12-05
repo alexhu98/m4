@@ -46,10 +46,11 @@ sealed interface GestureAction {
 }
 
 /**
- * K4's PlayerFragment.GesturePanelGestureListener outside quiet mode (P3-D05): touches by zone, swipes on the panel,
- * which ends 50 dp above the bottom. Positions and speeds are in px, as Android's GestureDetector reports them;
- * densityDpi turns K4's dp into px as App.convertDpToPixel does. The top strip's long press comes with row 153; a plain
- * swipe up or down from a column does nothing (the drawer rows 158, 159 are Later).
+ * K4's PlayerFragment.GesturePanelGestureListener outside quiet mode, which so far gates only the right strip's swipe
+ * (P3-D05): touches by zone, swipes on the panel, which ends 50 dp above the bottom. Positions and speeds are in px, as
+ * Android's GestureDetector reports them; densityDpi turns K4's dp into px as App.convertDpToPixel does. The top strip's
+ * long press comes with row 153; a plain swipe up or down from a column does nothing (the drawer rows 158, 159 are
+ * Later).
  */
 class PlayerGestures(densityDpi: Int) {
     private val swipeMinDistance = dpToPx(SWIPE_MIN_DISTANCE_DP, densityDpi)
