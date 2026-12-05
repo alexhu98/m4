@@ -35,8 +35,8 @@ interface PlayerHolder {
     // PlayerController.getDuration: the player's duration, else the playing file's saved one
     val playingDuration: Long
 
-    // plays url from its start point, with files rotated so url is first; a playlist prepare left with the same files
-    // plays url in it instead, as PlayerFragment.playItem with mPreparedItem
+    // plays url from its start point, with files rotated so url is first; a playlist prepare left with the same files,
+    // not in error, plays url in it instead, as PlayerFragment.playItem with mPreparedItem
     fun open(url: String, files: List<String>)
 
     // PlayerFragment.prepareItem: url's playlist loaded, paused at url's start point, for an open to start at once
@@ -163,7 +163,7 @@ class PlayerEngine(
         if (released) return
         val preloaded = isPreloaded
         isPreloaded = false
-        if (preloaded && PlaybackRules.sameFiles(preparedFiles, files)) {
+        if (preloaded && player.playerError == null && PlaybackRules.sameFiles(preparedFiles, files)) {
             playItem(url)
             return
         }
@@ -229,7 +229,7 @@ class PlayerEngine(
         val next = playlist.urls[index]
         if (recreate) {
             load(next, playlist.urls)
-            if (!isPreloaded) resumeInternal()
+            if (isPreloaded) updateLastPlayItem() else resumeInternal()
             playlistChangeListener?.invoke(next)
         } else {
             val start = applyStartPoint(next)
@@ -256,7 +256,7 @@ class PlayerEngine(
 
     private fun playlistEnded() {
         pauseInternal()
-        endCloser.playlistEnded()
+        if (!isPreloaded) endCloser.playlistEnded()
     }
 
     override fun resume() = resumePlayer()

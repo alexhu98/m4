@@ -56,6 +56,7 @@ class PreparedStartTest {
     private val stores = SharedPreferencesStores(context)
     private val files = FileItemStore(stores, { 1_000L })
     private val clock = FakeClock(true)
+    private val settings = FolderSettings(stores)
     private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
     private val renderers = RenderersFactory { handler, video, audio, _, _ ->
         val clockHandler = clock.createHandler(handler.looper, null)
@@ -64,7 +65,7 @@ class PreparedStartTest {
     private val engine = PlayerEngine(
         context,
         files,
-        FolderSettings(stores),
+        settings,
         resolve = { it },
         log = log,
         endCloser = PlaylistEndCloser(FakeTimers()) {},
@@ -186,7 +187,7 @@ class PreparedStartTest {
     @Covers(136)
     fun anotherFileOfThePreparedFilesPlaysByASeekShownOnlyOnceItOpens() {
         val a = clip("long-16min.mp4", "a.mp4")
-        val b = clip("short-5s.mp4", "b.mp4")
+        val b = clip("long-16min.mp4", "b.mp4")
         val m4 = connect()
         prepare(m4, a, listOf(a, b))
         until { player.playbackState == Player.STATE_READY }
@@ -258,8 +259,29 @@ class PreparedStartTest {
         assertFalse("the next file waits, paused, for the player to open", player.playWhenReady)
         assertTrue(engine.isPreloaded)
         assertNull(m4.currentMediaItem)
+        assertEquals("the next launch or refresh preloads the next file", good, settings.lastPlayItem())
+
+        prepare(m4, good, listOf(bad, good))
+        assertEquals(good, engine.url)
+        assertEquals("not tried again", 360_000L, files[bad].position)
 
         open(m4, good, listOf(bad, good))
         until { m4.isPlaying && m4.currentMediaItem?.mediaId == good }
+    }
+
+    @Test
+    fun aPreloadThatEndedInAnErrorLoadsAfreshWhenItOpens() {
+        val bad = junk("bad.mp4")
+        val good = clip("long-16min.mp4", "good.mp4")
+        files.update(good) { it.copy(finished = true) }
+        val m4 = connect()
+
+        prepare(m4, bad, listOf(bad, good))
+        until { player.playerError != null }
+        assertTrue(engine.isPreloaded)
+
+        open(m4, good, listOf(bad, good))
+        until { m4.isPlaying && m4.currentMediaItem?.mediaId == good }
+        assertEquals(listOf(good, bad), mediaIds())
     }
 }

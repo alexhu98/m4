@@ -150,7 +150,11 @@ class PlaybackConnection(
         when (val controller = controller) {
             null -> release()
             else -> {
-                controller.stop()
+                if (controller.isCommandAvailable(Player.COMMAND_STOP)) {
+                    controller.stop()
+                } else {
+                    controller.sendCustomCommand(PlaybackCommands.STOP, Bundle.EMPTY)
+                }
                 releaseStopping()
                 stopping = pending
                 pending = null
