@@ -146,7 +146,7 @@ class ListActionsScreenTest {
         tap(ROTATE_TAG)
         assertFalse("the mode ended", model.selecting)
         assertEquals("not yet", listOf(false, false, true), listOf(a, b, c).map { files[it].rotated })
-        idle(ListActions.INTERACTIVE_DELAY)
+        idle(FolderListModel.COROUTINE_INTERACTIVE_DELAY)
         assertEquals(listOf(true, false, false), listOf(a, b, c).map { files[it].rotated })
         compose.onNodeWithTag(a).assert(hasText(OverlayText.ROTATED_MARK, substring = true))
         compose.onNodeWithTag(c).assert(hasText(OverlayText.ROTATED_MARK, substring = true).not())
