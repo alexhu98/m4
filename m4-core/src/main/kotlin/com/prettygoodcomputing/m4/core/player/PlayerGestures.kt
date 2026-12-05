@@ -63,13 +63,13 @@ class PlayerGestures(densityDpi: Int) {
     fun edgeWidth(cutoutWidth: Int): Int = max(cutoutWidth * 2, edgeActionWidth)
 
     /**
-     * determineEventType without quiet mode's top-strip back buttons (rows 174-176, Phase 5): width is the panel's,
-     * screenHeight the screen's, whose half splits the columns, and a turned video's big button is the 200 dp beside
-     * the right edge that the right column leaves, 80 dp.
+     * determineEventType without quiet mode's top-strip back buttons (rows 174-176, Phase 5): width is the panel's, the
+     * screen's height splits the columns at its half and its width sets the middle half, and a turned video's big
+     * button is the 200 dp beside the right edge that the right column leaves, 80 dp.
      */
-    fun zone(x: Float, y: Float, width: Int, screenHeight: Int, rotated: Boolean, cutoutWidth: Int = 0): PanelZone {
-        val edge = edgeWidth(cutoutWidth)
-        val topHalf = y < screenHeight / 2
+    fun zone(x: Float, y: Float, width: Int, screen: ScreenSize, rotated: Boolean): PanelZone {
+        val edge = edgeWidth(screen.cutoutWidth)
+        val topHalf = y < screen.height / 2
         return when {
             x < edge -> PanelZone.LEFT_EDGE
             x < edge + seekButtonWidth -> if (topHalf) PanelZone.SEEK_TOP else PanelZone.SEEK_BOTTOM
@@ -77,7 +77,7 @@ class PlayerGestures(densityDpi: Int) {
             x > width - edge - seekButtonWidth -> if (topHalf) PanelZone.SEEK_TOP else PanelZone.SEEK_BOTTOM
             y < edge -> PanelZone.TOP_EDGE
             x > width - edge - bigButtonWidth && rotated -> PanelZone.BIG_BUTTON
-            x > width / 4 && x < width * 3 / 4 -> PanelZone.CENTER
+            x > screen.width / 4 && x < screen.width * 3 / 4 -> PanelZone.CENTER
             else -> PanelZone.ANY
         }
     }

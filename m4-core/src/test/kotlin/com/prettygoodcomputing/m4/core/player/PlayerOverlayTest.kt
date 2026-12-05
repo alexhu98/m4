@@ -138,4 +138,16 @@ class PlayerOverlayTest {
         assertEquals(600, track.progressAt(1500f, 600))
         assertEquals(800f, track.thumbX(300, 600))
     }
+
+    @Test
+    fun seekBarTrackMovesInByTheCutoutPaddingOnBothSides() {
+        val track = SeekBarTrack(width = 1600f, height = 800f, density = 2f, cutoutPadding = 50f)
+        assertEquals(250f, track.left)
+        assertEquals(1350f, track.right)
+        assertFalse(track.hits(249.9f, 730f))
+        assertTrue(track.hits(250f, 730f))
+        assertFalse(track.hits(1350.1f, 730f))
+        assertEquals(0, track.progressAt(200f, 550))
+        assertEquals(550, track.progressAt(1350f, 550))
+    }
 }

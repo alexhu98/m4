@@ -18,6 +18,10 @@ data class ScreenSize(val width: Int, val height: Int, val cutoutWidth: Int = 0)
     /** App.isFullWideScreen */
     val isFullWideScreen: Boolean
         get() = (width > 1550 && height == 810) || (width > 2200 && height in 1030..1080)
+
+    /** App.isSplitScreen */
+    val isSplitScreen: Boolean
+        get() = width == 1080 || (width < 1600 && height == 1080)
 }
 
 /**

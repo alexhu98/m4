@@ -34,4 +34,38 @@ class PlayerWindowTest {
         assertEquals(PlayerOrientation.SENSOR_LANDSCAPE, PlayerOrientation.of(rotated = false))
         assertEquals(PlayerOrientation.LANDSCAPE, PlayerOrientation.of(rotated = true))
     }
+
+    @Test
+    fun aFullWideScreenPadsTheTextAndSeekBarByTheCutout() {
+        assertEquals(PlayerInsets(cutoutPadding = 111), PlayerInsets.of(ScreenSize(2229, 1080, 111), false, ROTATION_90))
+        assertEquals(PlayerInsets(cutoutPadding = 111), PlayerInsets.of(ScreenSize(2229, 1080, 111), false, PlayerInsets.ROTATION_270))
+        assertEquals("in multi-window mode", PlayerInsets(), PlayerInsets.of(ScreenSize(2229, 1080, 111), true, ROTATION_90))
+    }
+
+    @Test
+    fun aWideScreenPadsThePlayer120PxAwayFromTheNavigationBar() {
+        val wide = ScreenSize(2150, 1080, 40)
+        assertEquals(PlayerInsets(paddingLeft = 120), PlayerInsets.of(wide, false, ROTATION_90))
+        assertEquals(PlayerInsets(paddingRight = 120), PlayerInsets.of(wide, false, PlayerInsets.ROTATION_270))
+        assertEquals(PlayerInsets(), PlayerInsets.of(wide, true, ROTATION_90))
+    }
+
+    @Test
+    fun splitScreenFitsTheVideoWithNoPaddingAndKeepsTheCutoutPadding() {
+        assertEquals(PlayerInsets(fitsVideo = true), PlayerInsets.of(ScreenSize(1080, 1000, 111), true, ROTATION_90))
+        assertEquals(
+            PlayerInsets(cutoutPadding = 111, fitsVideo = true),
+            PlayerInsets.of(ScreenSize(1080, 1000, 111), true, ROTATION_90, lastCutoutPadding = 111),
+        )
+    }
+
+    @Test
+    fun otherScreensHaveNoPadding() {
+        assertEquals(PlayerInsets(), PlayerInsets.of(ScreenSize(2207, 1008, 133), false, ROTATION_90))
+        assertEquals(PlayerInsets(), PlayerInsets.of(ScreenSize(1600, 800), false, ROTATION_90))
+    }
+
+    private companion object {
+        const val ROTATION_90 = 1
+    }
 }

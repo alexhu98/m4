@@ -10,6 +10,7 @@ import android.view.ScaleGestureDetector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -282,8 +284,9 @@ class PlayerScreenState(
 
 /**
  * K4's player screen (fragment_player.xml): the video under the overlay, and the gesture panel over both down to 50 dp
- * above the bottom, the strip left for the seek bar's drag. Each file that opens turns and fits the video by
- * ZoomRules.open, the overlay hidden while it animates. The screen holds the focus, so the volume keys reach it, and
+ * above the bottom, the strip left for the seek bar's drag, all of it padded and the video fitted as adjustForWideScreen
+ * sets them for the display (PlayerInsets). Each file that opens turns and fits the video by ZoomRules.open, the
+ * overlay hidden while it animates. The screen holds the focus, so the volume keys reach it, and
  * runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the player after a gesture
  * or a volume key stopped it: to the file list, or, with exitApp, out of M4.
  */
@@ -299,11 +302,13 @@ fun PlayerScreen(
         remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
     },
     zoom: VideoZoomState = remember { VideoZoomState() },
+    display: PlayerDisplay = currentPlayerDisplay(),
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
+    val currentDisplay = rememberUpdatedState(display)
     val touches = remember(context, controls, state, volume, brightness, zoom) {
-        PlayerTouches(context, controls, state, volume, brightness, zoom, finish)
+        PlayerTouches(context, controls, state, volume, brightness, zoom, currentDisplay, finish)
     }
     DisposableEffect(touches) { onDispose(touches::cancel) }
     val focus = remember { FocusRequester() }
@@ -329,13 +334,22 @@ fun PlayerScreen(
         }
     }
     PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated))
-    // playItem, adoptItem and onPlaylistChange: K4 resets the video size first, so the rules read the record's
+    val adjustment = remember { WideScreenAdjustment() }
+    val insets = adjustment.adjust(display)
+    val currentInsets = rememberUpdatedState(insets)
+    LaunchedEffect(insets) {
+        M4Application.log.v(TAG, "adjustForWideScreen() display = $display, insets = $insets")
+        if (insets.fitsVideo) zoom.fit()
+    }
+    // playItem, adoptItem and onPlaylistChange: adjustForWideScreen first; K4 resets the video size, so the rules read
+    // the record's
     val url = controls.url
     LaunchedEffect(state, url) {
         if (url.isEmpty() || controls.url != url) return@LaunchedEffect
+        if (currentInsets.value.fitsVideo) zoom.fit()
         val change = ZoomRules.open(
             zoom.zoom,
-            ZoomInput(controls.fileItem, screenSize(context)),
+            ZoomInput(controls.fileItem, currentDisplay.value.screen),
             shownRotation = zoom.rotation.value,
             shownResizeMode = zoom.shownResizeMode,
         ) ?: return@LaunchedEffect
@@ -346,14 +360,15 @@ fun PlayerScreen(
     val content = state.content(controls, stringResource(R.string.media_paused))
     val drawn = rememberUpdatedState(content)
     val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }
+    val padding = with(LocalDensity.current) { insets.paddingLeft.toDp() to insets.paddingRight.toDp() }
     Box(
         modifier
             .fillMaxSize()
             .background(Color.Black)
-            .onSizeChanged { touches.screenHeight = it.height }
             .focusRequester(focus)
             .onPreviewKeyEvent(touches::onKey)
-            .focusable(),
+            .focusable()
+            .absolutePadding(left = padding.first, right = padding.second),
     ) {
         controls.player?.let { PlayerVideo(it, zoom) }
         Box(
@@ -362,12 +377,13 @@ fun PlayerScreen(
                 .seekBarDrag(
                     enabled = { drawn.value.seekBarDrawn },
                     max = { drawn.value.seekBarMax },
+                    cutoutPadding = { currentInsets.value.cutoutPadding },
                     onSeek = { seek.value(it) },
                 ),
         )
         if (!zoom.animating) {
             if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, content.colors)
-            PlayerOverlay(content)
+            PlayerOverlay(content, insets.cutoutPadding)
         }
         Box(
             Modifier
@@ -386,6 +402,8 @@ fun PlayerScreen(
 const val GESTURE_PANEL_TAG = "gesturePanel"
 const val VIDEO_TAG = "video"
 
+private const val TAG = "PlayerScreen"
+
 /**
  * PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the zone and
  * the action; and PlayerFragment.onKeyDown for the volume keys. A finger down in a seek column seeks before the
@@ -400,6 +418,7 @@ private class PlayerTouches(
     private val volume: PlayerVolume,
     private val brightness: ScreenBrightness,
     private val zoom: VideoZoomState,
+    private val display: State<PlayerDisplay>,
     private val onFinish: State<(Boolean) -> Unit>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
@@ -409,7 +428,6 @@ private class PlayerTouches(
     private var finished = false
     private var pinchEndedAt: Long? = null
     val fingers = PanelFingers()
-    var screenHeight = 0
 
     fun onTouch(event: MotionEvent): Boolean {
         val own = fingers.split(event) ?: return true
@@ -428,8 +446,7 @@ private class PlayerTouches(
         event.recycle()
     }
 
-    // the display cutout's width widens the edges from step 9 (row 217)
-    private fun zone(e: MotionEvent) = gestures.zone(e.x, e.y, fingers.width, screenHeight, controls.isRotated)
+    private fun zone(e: MotionEvent) = gestures.zone(e.x, e.y, fingers.width, display.value.screen, controls.isRotated)
 
     override fun onDown(e: MotionEvent): Boolean {
         act(gestures.down(zone(e), controls.seekRepeat.forward))
@@ -494,7 +511,7 @@ private class PlayerTouches(
     }
 
     private fun videoInput() =
-        ZoomInput(controls.fileItem, screenSize(context), controls.videoSize.width, controls.videoSize.height)
+        ZoomInput(controls.fileItem, display.value.screen, controls.videoSize.width, controls.videoSize.height)
 
     // GesturePanelScaleGestureListener.onScaleEnd and scalePlayer
     private inner class PinchListener : ScaleGestureDetector.SimpleOnScaleGestureListener() {

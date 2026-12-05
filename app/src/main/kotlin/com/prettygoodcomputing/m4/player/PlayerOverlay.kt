@@ -84,23 +84,24 @@ data class OverlayColors(val fill: Color, val outline: Color) {
 
 /**
  * XorPlayerView.drawPanels: 14 dp text of weight 600, filled with a 2 dp stroke of the outline colour half outside it,
- * 4 dp in from the sides and 2 dp from the top and bottom; the info bar top left, the time panel top right, the clock
+ * 4 dp and the cutout padding in px in from the sides and 2 dp from the top and bottom; the info bar top left, the time panel top right, the clock
  * bottom right and the file name bottom left, cut with "…" 8 dp short of the clock; the seek bar filled with a 1 dp
  * outline. It takes no touches.
  */
 @Composable
-internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifier) {
+internal fun PlayerOverlay(content: OverlayContent, cutoutPadding: Int = 0, modifier: Modifier = Modifier) {
     if (!content.shown) return
     val colors = content.colors
     val fill = rememberInfoTextStyle(Fill, colors.fill)
     val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), colors.outline)
+    val sideMargin = H_MARGIN + with(LocalDensity.current) { cutoutPadding.toDp() }
     Box(modifier.fillMaxSize()) {
         if (content.infoLines.isNotEmpty()) {
             OutlinedText(
                 content.infoLines.joinToString("\n"),
                 fill,
                 outline,
-                Modifier.align(Alignment.TopStart).padding(top = V_MARGIN, start = H_MARGIN).testTag(INFO_BAR_TAG),
+                Modifier.align(Alignment.TopStart).padding(top = V_MARGIN, start = sideMargin).testTag(INFO_BAR_TAG),
                 TextAlign.Start,
             )
         }
@@ -109,12 +110,12 @@ internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifie
                 content.timeLines.joinToString("\n"),
                 fill,
                 outline,
-                Modifier.align(Alignment.TopEnd).padding(top = V_MARGIN, end = H_MARGIN).testTag(TIME_PANEL_TAG),
+                Modifier.align(Alignment.TopEnd).padding(top = V_MARGIN, end = sideMargin).testTag(TIME_PANEL_TAG),
                 TextAlign.End,
             )
         }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = H_MARGIN, end = H_MARGIN, bottom = V_MARGIN),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = sideMargin, end = sideMargin, bottom = V_MARGIN),
             verticalAlignment = Alignment.Bottom,
         ) {
             Box(Modifier.weight(1f)) {
@@ -128,7 +129,9 @@ internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifie
             }
         }
         if (content.seekBarDrawn) {
-            Canvas(Modifier.fillMaxSize().testTag(SEEK_BAR_TAG)) { drawSeekBar(content.seekBarProgress, content.seekBarMax, colors) }
+            Canvas(Modifier.fillMaxSize().testTag(SEEK_BAR_TAG)) {
+                drawSeekBar(content.seekBarProgress, content.seekBarMax, colors, cutoutPadding)
+            }
         }
     }
 }
@@ -161,8 +164,8 @@ private fun rememberInfoTextStyle(drawStyle: DrawStyle, color: Color): TextStyle
 }
 
 // the track's two halves leave a gap round the thumb; every shape's outline goes first, so it never darkens a fill
-private fun DrawScope.drawSeekBar(progress: Int, max: Int, colors: OverlayColors) {
-    val track = SeekBarTrack(size.width, size.height, density)
+private fun DrawScope.drawSeekBar(progress: Int, max: Int, colors: OverlayColors, cutoutPadding: Int) {
+    val track = SeekBarTrack(size.width, size.height, density, cutoutPadding.toFloat())
     val thickness = SeekBarTrack.TRACK_THICKNESS_DP * density
     val thumbRadius = SeekBarTrack.THUMB_RADIUS_DP * density
     val thumbGap = SeekBarTrack.THUMB_GAP_DP * density
@@ -186,11 +189,16 @@ private fun DrawScope.drawSeekBar(progress: Int, max: Int, colors: OverlayColors
  * XorPlayerView.onTouchEvent: a touch within 25 dp of the seek bar's line and on its track drags it, seeking to the
  * touch at every move and on lifting, while the bar shows. Above the bottom 50 dp the gesture panel takes the touch.
  */
-internal fun Modifier.seekBarDrag(enabled: () -> Boolean, max: () -> Int, onSeek: (progress: Int) -> Unit): Modifier =
+internal fun Modifier.seekBarDrag(
+    enabled: () -> Boolean,
+    max: () -> Int,
+    cutoutPadding: () -> Int,
+    onSeek: (progress: Int) -> Unit,
+): Modifier =
     pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            val track = SeekBarTrack(size.width.toFloat(), size.height.toFloat(), density)
+            val track = SeekBarTrack(size.width.toFloat(), size.height.toFloat(), density, cutoutPadding().toFloat())
             if (!enabled() || !track.hits(down.position.x, down.position.y)) return@awaitEachGesture
             down.consume()
             onSeek(track.progressAt(down.position.x, max()))

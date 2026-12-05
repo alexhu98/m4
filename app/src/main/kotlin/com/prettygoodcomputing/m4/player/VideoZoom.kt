@@ -1,6 +1,5 @@
 package com.prettygoodcomputing.m4.player
 
-import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
@@ -33,7 +32,6 @@ import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
 import com.prettygoodcomputing.m4.core.player.ResizeMode
-import com.prettygoodcomputing.m4.core.player.ScreenSize
 import com.prettygoodcomputing.m4.core.player.VideoZoom
 import com.prettygoodcomputing.m4.core.player.ZoomChange
 import com.prettygoodcomputing.m4.core.player.ZoomRules
@@ -74,6 +72,12 @@ class VideoZoomState {
         private set
 
     internal class Pending(val zoom: VideoZoom)
+
+    // adjustForWideScreen in split screen: the view set to Fit at once and not saved, the rest of the zoom as it is
+    fun fit() {
+        zoom = zoom.copy(resizeMode = ResizeMode.FIT)
+        shownResizeMode = ResizeMode.FIT
+    }
 
     fun change(change: ZoomChange) {
         zoom = change.zoom
@@ -122,10 +126,6 @@ val VideoLayerKey = SemanticsPropertyKey<VideoLayer>("VideoLayer")
 
 /** The subtitles' ratio to their default text size and padding, 1 at the default, for tests. */
 val SubtitleRatioKey = SemanticsPropertyKey<Float>("SubtitleRatio")
-
-// App.getDisplayMetrics: the application's display metrics as they are now; the cutout's width comes with step 9
-internal fun screenSize(context: Context): ScreenSize =
-    context.applicationContext.resources.displayMetrics.let { ScreenSize(it.widthPixels, it.heightPixels) }
 
 /** Runs each zoom change's animation, whether or not a player shows the video. */
 @Composable

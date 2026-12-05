@@ -25,7 +25,7 @@ class PlayerGesturesTest {
     ) = gestures.fling(zone, 500f, 300f, 500f + dx, 300f + dy, vx, vy, duration, volume, quietMode)
 
     private fun zone(x: Float, y: Float = 300f, rotated: Boolean = false, cutoutWidth: Int = 0) =
-        gestures.zone(x, y, WIDTH, SCREEN_HEIGHT, rotated, cutoutWidth)
+        gestures.zone(x, y, WIDTH, ScreenSize(WIDTH, SCREEN_HEIGHT, cutoutWidth), rotated)
 
     @Test
     @Covers(140)
@@ -83,6 +83,16 @@ class PlayerGesturesTest {
         assertEquals(PanelZone.LEFT_EDGE, zone(99.5f, cutoutWidth = 50))
         assertEquals(PanelZone.SEEK_TOP, zone(100f, cutoutWidth = 50))
         assertEquals(PanelZone.TOP_EDGE, zone(800f, y = 99.5f, cutoutWidth = 50))
+    }
+
+    @Test
+    fun theMiddleHalfIsTheScreensWhenThePanelIsNarrower() {
+        val screen = ScreenSize(WIDTH, SCREEN_HEIGHT)
+        val panel = WIDTH - 120
+        assertEquals("a quarter of the panel, not of the screen", PanelZone.ANY, gestures.zone(380f, 300f, panel, screen, rotated = false))
+        assertEquals(PanelZone.CENTER, gestures.zone(400.5f, 300f, panel, screen, rotated = false))
+        assertEquals("past three quarters of the panel", PanelZone.CENTER, gestures.zone(1150f, 300f, panel, screen, rotated = false))
+        assertEquals("the right column by the panel's width", PanelZone.SEEK_TOP, gestures.zone(1240f, 300f, panel, screen, rotated = false))
     }
 
     @Test

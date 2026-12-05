@@ -32,3 +32,35 @@ enum class PlayerOrientation {
         fun of(rotated: Boolean): PlayerOrientation = if (rotated) LANDSCAPE else SENSOR_LANDSCAPE
     }
 }
+
+/**
+ * PlayerFragment.adjustForWideScreen: the player view's cutout padding (XorPlayerView.displayCutoutPadding, which moves
+ * the overlay's text and seek bar in from both sides) and the player's padding in px on the left and right
+ * (mFragmentView.setPadding, which moves the video, the overlay and the gesture panel), and whether the video is set
+ * to Fit. Split screen fits the video with no padding and keeps the cutout padding it had; another multi-window mode
+ * has none; a full wide screen pads the text and seek bar by the cutout's width; a wide screen pads the player 120 px
+ * on the side away from the navigation bar, the right at ROTATION_270, else the left.
+ */
+data class PlayerInsets(
+    val cutoutPadding: Int = 0,
+    val paddingLeft: Int = 0,
+    val paddingRight: Int = 0,
+    val fitsVideo: Boolean = false,
+) {
+    companion object {
+        // PlayerFragment.WIDE_SCREEN_ADJUSTMENT
+        const val WIDE_SCREEN_ADJUSTMENT = 120
+
+        // Surface.ROTATION_270, as App.getScreenOrientation gives the display's rotation
+        const val ROTATION_270 = 3
+
+        fun of(screen: ScreenSize, inMultiWindowMode: Boolean, rotation: Int, lastCutoutPadding: Int = 0): PlayerInsets = when {
+            screen.isSplitScreen -> PlayerInsets(cutoutPadding = lastCutoutPadding, fitsVideo = true)
+            inMultiWindowMode -> PlayerInsets()
+            screen.isFullWideScreen -> PlayerInsets(cutoutPadding = screen.cutoutWidth)
+            screen.isWideScreen && rotation == ROTATION_270 -> PlayerInsets(paddingRight = WIDE_SCREEN_ADJUSTMENT)
+            screen.isWideScreen -> PlayerInsets(paddingLeft = WIDE_SCREEN_ADJUSTMENT)
+            else -> PlayerInsets()
+        }
+    }
+}

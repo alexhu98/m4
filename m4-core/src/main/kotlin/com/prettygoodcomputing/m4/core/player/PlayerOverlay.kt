@@ -116,12 +116,17 @@ object OverlayText {
 
 /**
  * The seek bar's track on a player view of width x height px (XorPlayerView.onTouchEvent, emitSeek and drawPanels):
- * 100 dp in from each side, its centre 35 dp above the bottom, and a touch counts within 25 dp of that line. Row 195's
- * cutout inset (Phase 3) is not added.
+ * 100 dp and the view's cutout padding in px (displayCutoutPadding, PlayerInsets) in from each side, its centre 35 dp
+ * above the bottom, and a touch counts within 25 dp of that line.
  */
-class SeekBarTrack(private val width: Float, private val height: Float, private val density: Float) {
-    val left: Float get() = SIDE_MARGIN_DP * density
-    val right: Float get() = width - SIDE_MARGIN_DP * density
+class SeekBarTrack(
+    private val width: Float,
+    private val height: Float,
+    private val density: Float,
+    private val cutoutPadding: Float = 0f,
+) {
+    val left: Float get() = SIDE_MARGIN_DP * density + cutoutPadding
+    val right: Float get() = width - left
     val centerY: Float get() = height - CENTER_ABOVE_BOTTOM_DP * density
 
     fun hits(x: Float, y: Float): Boolean =

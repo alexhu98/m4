@@ -185,6 +185,15 @@ class ZoomRulesTest {
     }
 
     @Test
+    fun splitScreensAreK4sSizes() {
+        assertTrue(ScreenSize(1080, 1000).isSplitScreen)
+        assertTrue(ScreenSize(1599, 1080).isSplitScreen)
+        assertFalse(ScreenSize(1600, 1080).isSplitScreen)
+        assertFalse(ScreenSize(1599, 1079).isSplitScreen)
+        assertFalse(S26.isSplitScreen)
+    }
+
+    @Test
     @Covers(212)
     fun aPortraitVideoOpensFittedAt1Point8ByThePlayersSizeElseTheRecords() {
         assertEquals(fit(1.8f), ZoomRules.autoFit(fill, input(width = 1080, height = 1920)))
