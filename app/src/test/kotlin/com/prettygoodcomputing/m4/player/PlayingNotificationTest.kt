@@ -83,6 +83,7 @@ class PlayingNotificationTest {
         log = log,
         endCloser = PlaylistEndCloser(FakeTimers()) {},
         timers = ClockTimers(clock, Looper.getMainLooper()),
+        elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
     )
     private var stops = 0

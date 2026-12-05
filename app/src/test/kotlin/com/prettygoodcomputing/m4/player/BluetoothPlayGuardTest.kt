@@ -74,6 +74,7 @@ class BluetoothPlayGuardTest {
         log = log,
         endCloser = PlaylistEndCloser(FakeTimers()) {},
         timers = ClockTimers(clock, Looper.getMainLooper()),
+        elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
     )
     private var now = 10_000_000L

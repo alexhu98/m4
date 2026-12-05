@@ -12,7 +12,8 @@ class SeekQueueTest {
     private val seeks = mutableListOf<String>()
     private lateinit var queue: SeekQueue
 
-    // the player's seekForward and seekBackward as PlayerEngine runs them, each seek noted with the queue's fast flag
+    // the player's seekForward and seekBackward without the position update PlayerEngine's resume runs before each tap,
+    // so taps can queue; each seek noted with the queue's fast flag
     private fun seekForward() {
         if (queue.forward()) {
             seeks += if (queue.fast) "F2" else "F"

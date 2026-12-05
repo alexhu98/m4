@@ -59,6 +59,7 @@ class SessionPlayerTest {
         log = log,
         endCloser = PlaylistEndCloser(FakeTimers()) {},
         timers = ClockTimers(clock, Looper.getMainLooper()),
+        elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
     )
     private val calls = mutableListOf<String>()

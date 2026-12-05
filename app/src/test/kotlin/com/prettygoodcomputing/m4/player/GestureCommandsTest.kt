@@ -68,6 +68,7 @@ class GestureCommandsTest {
         log = log,
         endCloser = PlaylistEndCloser(FakeTimers()) {},
         timers = ClockTimers(clock, Looper.getMainLooper()),
+        elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
     )
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))

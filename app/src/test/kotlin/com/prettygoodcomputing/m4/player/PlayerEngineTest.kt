@@ -164,7 +164,7 @@ class PlayerEngineTest {
         val resolving = PlayerEngine(
             context, files, settings, resolve = { it.replace("192.0.2.1", "192.0.2.2") }, log = log,
             endCloser = PlaylistEndCloser(endTimers) {}, timers = ClockTimers(clock, Looper.getMainLooper()),
-            builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+            elapsedRealtime = clock::elapsedRealtime, builder = ExoPlayer.Builder(context, renderers).setClock(clock),
         )
         try {
             resolving.open(url, listOf(url))
@@ -453,7 +453,7 @@ class PlayerEngineTest {
         assertEquals(Player.STATE_BUFFERING, player.playbackState)
         engine.seekForward()
 
-        assertEquals("the seek's own discontinuity marks it loaded", 60_000L, player.currentPosition)
+        assertEquals("the second tap seeks at once, not queued", 60_000L, player.currentPosition)
     }
 
     @Test
@@ -492,6 +492,7 @@ class PlayerEngineTest {
     fun aRepeatGoingOnToAFileUnderThreeMinutesIsNoLongerFast() {
         val a = long("a.mp4")
         val b = short("b.mp4")
+        files.update(b) { it.copy(duration = 5_000L) }
         engine.open(a, listOf(a, b))
         ready()
         engine.seek(SeekAction.SeekTo(900_000L))
