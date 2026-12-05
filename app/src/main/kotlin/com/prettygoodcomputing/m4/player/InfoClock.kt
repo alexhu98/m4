@@ -12,9 +12,11 @@ import java.util.Locale
 /** PlayerFragment.updateClock's text: the battery's percent and the time, "85% 9:41". */
 class InfoClock(context: Context) : () -> String {
     private val context = context.applicationContext
-    private val timeFormat = SimpleDateFormat("h:mm", Locale.ROOT)
 
-    override fun invoke(): String = context.getString(R.string.info_clock_text, context.batteryPercent(), timeFormat.format(Date()))
+    override fun invoke(): String {
+        val time = SimpleDateFormat("h:mm", Locale.ROOT).format(Date())
+        return context.getString(R.string.info_clock_text, context.batteryPercent(), time)
+    }
 }
 
 // K4's remote-protocol Battery.kt, as M4 Remote's copy: the capacity, else the last battery broadcast's level

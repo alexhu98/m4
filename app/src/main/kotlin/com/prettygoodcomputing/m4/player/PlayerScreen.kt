@@ -81,7 +81,8 @@ interface PlayerControls {
     val savedHeight: Int
     val savedFileSize: Long
 
-    // the video's size as the player reports it, VideoSize.UNKNOWN before its first frame and with no picture
+    // the video's size as the player reports it, VideoSize.UNKNOWN before its first frame and with no picture; after the
+    // playlist moves on by itself, the last file's until the new file's first frame
     val videoSize: VideoSize
 
     // the playing file is marked rotated (a turned video)
@@ -175,7 +176,10 @@ class PlayerScreenState(
     private fun updateClock(visible: Boolean) {
         val readAt = clockReadAt
         when {
-            !visible -> clockReadAt = null
+            !visible -> {
+                clockReadAt = null
+                clockText = ""
+            }
             readAt == null || now() - readAt >= OverlayTimer.CLOCK_INTERVAL -> {
                 clockText = clock()
                 clockReadAt = now()
