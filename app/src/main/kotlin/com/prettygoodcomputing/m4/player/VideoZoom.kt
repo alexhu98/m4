@@ -46,8 +46,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * The video view's zoom, which K4's PlayerFragment keeps on its view for as long as the activity lives
- * (activity_main.xml), so it carries over from one player show to the next. [zoom] is what ZoomRules read: each value
- * as the view holds it once its animation ends. Each change animates the scale, rotation and shift over K4's 200 ms on
+ * (activity_main.xml), so it carries over from one player show to the next. [zoom] is what ZoomRules build on: each
+ * value as the view holds it once its animation ends; an open tests the rotation and [shownResizeMode] the view shows
+ * now, as K4 reads its view. Each change animates the scale, rotation and shift over K4's 200 ms on
  * ViewPropertyAnimator's accelerate-decelerate curve, from wherever the last one left them, with the overlay hidden
  * (overlaysHidden); the resize mode switches as the animation starts or as it ends, as the K4 call that made it.
  */

@@ -319,8 +319,13 @@ fun PlayerScreen(
     // playItem, adoptItem and onPlaylistChange: K4 resets the video size first, so the rules read the record's
     val url = controls.url
     LaunchedEffect(state, url) {
-        if (url.isEmpty()) return@LaunchedEffect
-        val change = ZoomRules.open(zoom.zoom, ZoomInput(controls.fileItem, screenSize(context))) ?: return@LaunchedEffect
+        if (url.isEmpty() || controls.url != url) return@LaunchedEffect
+        val change = ZoomRules.open(
+            zoom.zoom,
+            ZoomInput(controls.fileItem, screenSize(context)),
+            shownRotation = zoom.rotation.value,
+            shownResizeMode = zoom.shownResizeMode,
+        ) ?: return@LaunchedEffect
         if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
         zoom.change(change)
     }

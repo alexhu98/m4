@@ -136,14 +136,22 @@ object ZoomRules {
     }
 
     /**
-     * An open (playItem, adoptItem, onPlaylistChange): lockRotated, then autoFit on the locked zoom, testing Fill
-     * against the mode the view had before the lock. K4 queues both on the view's one ViewPropertyAnimator before its
-     * next frame, so they make one 200 ms animation, to auto-fit's zoom or, when auto-fit leaves the view alone, to the
-     * lock's; auto-fit's end action replaces the lock's. Null when neither touches the view.
+     * An open (playItem, adoptItem, onPlaylistChange): lockRotated, then autoFit on the locked zoom. K4 queues both on
+     * the view's one ViewPropertyAnimator before its next frame, so they make one 200 ms animation, to auto-fit's zoom
+     * or, when auto-fit leaves the view alone, to the lock's; auto-fit's end action replaces the lock's. Both test the
+     * view as it shows at the open: the lock its [shownRotation], and auto-fit's Fill its [shownResizeMode], the mode
+     * before the lock, which during the last change's animation may still be the one before that change. Null when
+     * neither touches the view.
      */
-    fun open(zoom: VideoZoom, input: ZoomInput, forceLock: Boolean = false): ZoomChange? {
-        val locked = lockRotated(zoom, input, forceLock)
-        return autoFit(locked ?: zoom, input, resizeModeBeforeLock = zoom.resizeMode)
+    fun open(
+        zoom: VideoZoom,
+        input: ZoomInput,
+        forceLock: Boolean = false,
+        shownRotation: Float = zoom.rotation,
+        shownResizeMode: Int = zoom.resizeMode,
+    ): ZoomChange? {
+        val locked = lockRotated(zoom.copy(rotation = shownRotation), input, forceLock)
+        return autoFit(locked ?: zoom, input, resizeModeBeforeLock = shownResizeMode)
             ?: locked?.let { ZoomChange(it, save = false) }
     }
 
@@ -159,8 +167,8 @@ object ZoomRules {
     /**
      * autoFitVideo, for a video that isn't turned: the record's remembered zoom first, then exact fit for a video
      * narrower than 14:9 or a name ending in a digit and "C.m4", the zoomed fit for a digit and "C.mkv(.m4)", a "t"
-     * folder or a portrait video, else Fill, which K4 tests against the mode the view showed before lockRotated set
-     * its own. Null when K4 leaves the view alone, else the zoom K4 animates to, which may be the one it has.
+     * folder or a portrait video, else Fill, which K4 tests against the mode the view shows, lockRotated setting its
+     * own at its end. Null when K4 leaves the view alone, else the zoom K4 animates to, which may be the one it has.
      */
     fun autoFit(zoom: VideoZoom, input: ZoomInput, resizeModeBeforeLock: Int = zoom.resizeMode): ZoomChange? {
         if (input.file.rotated) return null

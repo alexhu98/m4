@@ -261,6 +261,24 @@ class ZoomRulesTest {
     }
 
     @Test
+    fun anOpenDuringTheLastChangesAnimationTestsTheRotationAndModeTheViewShows() {
+        val turned = VideoZoom(ResizeMode.FIT, 2.2f, rotation = -90.0f)
+        assertEquals(
+            "turning, still in Fill: the lock back alone, nothing saved",
+            ZoomChange(fill, save = false),
+            ZoomRules.open(turned, input(), shownRotation = -45.0f, shownResizeMode = ResizeMode.ZOOM),
+        )
+        assertNull(
+            "a remembered fit still in Fill: the plain file leaves it be",
+            ZoomRules.open(extraFit, input(), shownResizeMode = ResizeMode.ZOOM),
+        )
+        assertNull(
+            "turning back, not yet upright: a turned file isn't locked",
+            ZoomRules.open(fill, input(rotated = true), shownRotation = -45.0f),
+        )
+    }
+
+    @Test
     fun subtitlesScaleOnlyInFillWhenTheFrameIsTallerThanTheView() {
         assertEquals(1.1f * 1080f / 1316f, ZoomRules.subtitleRatio(ResizeMode.ZOOM, 1316, 1080)!!, 0.0001f)
         assertNull(ZoomRules.subtitleRatio(ResizeMode.ZOOM, 1080, 1080))
