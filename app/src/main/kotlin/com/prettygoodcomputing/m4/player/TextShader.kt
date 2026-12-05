@@ -89,8 +89,14 @@ object TextShader {
     @VisibleForTesting
     internal var playerSource = SOURCE
 
-    // XorPlayerView.INFO_TYPEFACE from Android 9 on, which every shader frame is
-    internal val TYPEFACE: Typeface by lazy { Typeface.create(Typeface.DEFAULT, INFO_TEXT_WEIGHT, false) }
+    // XorPlayerView.INFO_TYPEFACE
+    internal val TYPEFACE: Typeface by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Typeface.create(Typeface.DEFAULT, INFO_TEXT_WEIGHT, false)
+        } else {
+            Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+    }
 
     private const val INFO_TEXT_WEIGHT = 600
 }

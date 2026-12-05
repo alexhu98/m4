@@ -12,6 +12,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.player.ResizeMode
 import com.prettygoodcomputing.m4.testing.Covers
 import kotlin.math.abs
 import org.junit.After
@@ -28,7 +30,8 @@ import org.junit.runner.RunWith
  * before Android 13, or with a shader the GPU rejects, every panel is white with a black outline. The clip's left half
  * is dark grey (0x40) and its right half light grey (0xC0), so the info bar (top left) sits over the dark half and the
  * time panel (top right) over the light half. A panel's colour is read from its glyphs' edges: where the video gives way
- * to a glyph, the outline comes first, darker than the video for white text and lighter for black.
+ * to a glyph, the outline comes first, darker than the video for white text and lighter for black. A grey 4:3 clip,
+ * fitted, leaves black bars under both panels.
  */
 @RunWith(AndroidJUnit4::class)
 class OverlayTextTest {
@@ -68,6 +71,17 @@ class OverlayTextTest {
         playAndRead(infoBarWhite = true, timePanelWhite = true)
     }
 
+    // the shader's layer is black where no video is behind it, as K4's player_view_layout, so the text over the bars of
+    // a 4:3 video fitted to the wider screen still shows, white over black
+    @Test
+    fun theTextOverAFittedVideosBarsShows() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        val fitted: (String) -> FileItem = { FileItem(it, resizeMode = ResizeMode.FIT, scaleFactor = 1.0f) }
+        play("grey-4x3-90s.mp4", fitted, Panels(infoBarWhite = true, timePanelWhite = true)) { shot ->
+            regions(shot) { left, right, bottom -> whitePixels(shot, left, right, bottom) >= MIN_EDGES }
+        }
+    }
+
     // the look check against docs/reference/k4-s26-player.jpg: the screen saved as /data/local/tmp/look-check.png, only
     // with -e lookCheck true, on a display set to the S26's 1080 x 2340 at 480 dpi
     @Test
@@ -92,8 +106,12 @@ class OverlayTextTest {
     private fun width(typeface: Typeface, text: String): Float =
         Paint().apply { this.typeface = typeface; textSize = 14f * device.context.resources.displayMetrics.density }.measureText(text)
 
-    private fun playAndRead(infoBarWhite: Boolean, timePanelWhite: Boolean, read: (Bitmap) -> Unit = {}) {
-        val clip = device.clip("dark-light-90s.mp4", "dark-light.mp4")
+    private fun playAndRead(infoBarWhite: Boolean, timePanelWhite: Boolean, read: (Bitmap) -> Unit = {}) =
+        play("dark-light-90s.mp4", ::FileItem, Panels(infoBarWhite, timePanelWhite), ::panels).let(read)
+
+    // the clip played until a screenshot reads as expected, or the wait's end; the last screenshot
+    private fun <T> play(asset: String, record: (String) -> FileItem, expected: T, read: (Bitmap) -> T): Bitmap {
+        val clip = device.clip(asset, "clip.mp4", record)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }
@@ -103,18 +121,17 @@ class OverlayTextTest {
                 controller?.isPlaying == true && controller.videoSize.width > 0
             }
             device.waitFor("the system bars to hide") { !device.statusBarShown(activity) && !device.navigationBarShown(activity) }
-            val expected = Panels(infoBarWhite, timePanelWhite)
-            var found: Panels? = null
+            var found: T? = null
             var shot: Bitmap? = null
             val end = SystemClock.elapsedRealtime() + DeviceSupport.TIMEOUT_MS
             while (SystemClock.elapsedRealtime() < end) {
                 SystemClock.sleep(500)
                 shot = screenshot()
-                found = panels(shot)
+                found = read(shot)
                 if (found == expected) break
             }
-            assertEquals("white text in the info bar and the time panel", expected, found)
-            shot?.let(read)
+            assertEquals("the info bar and the time panel", expected, found)
+            return checkNotNull(shot)
         }
     }
 
@@ -125,12 +142,20 @@ class OverlayTextTest {
         return shot.copy(Bitmap.Config.ARGB_8888, false)
     }
 
+    private fun panels(shot: Bitmap): Panels = regions(shot) { left, right, bottom -> whiteText(shot, left, right, bottom) }
+
     // the top 60 dp, the info bar in the left 35% and the time panel in the right 35%
-    private fun panels(shot: Bitmap): Panels {
+    private fun regions(shot: Bitmap, read: (left: Int, right: Int, bottom: Int) -> Boolean?): Panels {
         check(shot.width > shot.height) { "the player shows in landscape, the screenshot is ${shot.width} x ${shot.height}" }
         val bottom = (60 * device.context.resources.displayMetrics.density).toInt().coerceAtMost(shot.height)
         val side = (shot.width * 0.35f).toInt()
-        return Panels(whiteText(shot, 0, side, bottom), whiteText(shot, shot.width - side, shot.width, bottom))
+        return Panels(read(0, side, bottom), read(shot.width - side, shot.width, bottom))
+    }
+
+    private fun whitePixels(shot: Bitmap, left: Int, right: Int, bottom: Int): Int {
+        var count = 0
+        for (y in 0 until bottom) for (x in left until right) if (grey(shot.getPixel(x, y)) >= 230) count++
+        return count
     }
 
     // each step from the video's grey into something more than 16 away from it, scanning each row both ways: darker

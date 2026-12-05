@@ -290,9 +290,9 @@ class PlayerScreenState(
  * above the bottom, the strip left for the seek bar's drag, all of it padded and the video fitted as adjustForWideScreen
  * sets them for the display (PlayerInsets). Each file that opens turns and fits the video by ZoomRules.open, the
  * overlay hidden while it animates. From Android 13 the overlay over a video is drawn by the text shader on the video's
- * layer (TextShaderState), white or black by the video behind each panel. The screen holds the focus, so the volume keys reach it, and
- * runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the player after a gesture
- * or a volume key stopped it: to the file list, or, with exitApp, out of M4.
+ * layer (TextShaderState), white or black by the video behind each panel. The screen holds the focus, so the volume
+ * keys reach it, and runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the
+ * player after a gesture or a volume key stopped it: to the file list, or, with exitApp, out of M4.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -383,7 +383,7 @@ fun PlayerScreen(
             .focusable()
             .absolutePadding(left = padding.first, right = padding.second),
     ) {
-        Box(Modifier.fillMaxSize().onSizeChanged { layerSize = it }.textShader(textShader)) {
+        Box(Modifier.fillMaxSize().onSizeChanged { layerSize = it }.textShader(textShader).background(Color.Black)) {
             player?.let { PlayerVideo(it, zoom, textShader) }
         }
         Box(
