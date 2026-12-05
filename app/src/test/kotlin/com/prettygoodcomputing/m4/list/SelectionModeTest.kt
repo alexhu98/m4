@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.END_SELECTION_TAG
 import com.prettygoodcomputing.m4.SELECTION_TITLE_TAG
@@ -87,6 +89,7 @@ class SelectionModeTest {
     private val a = FakeLocalFolders.fileUrl(folderT, "clip a.mp4")
     private val b = FakeLocalFolders.fileUrl(folderT, "clip b.mp4")
     private val c = FakeLocalFolders.fileUrl(folderT, "clip c.mp4")
+    private val d = FakeLocalFolders.fileUrl(folderU, "clip d.mp4")
 
     @After
     fun cancelScope() = scope.cancel()
@@ -146,6 +149,17 @@ class SelectionModeTest {
     }
 
     private fun yellow(url: String) = count(capture(url), TEXT_SELECTION) > 0
+
+    private fun visibleBackgroundOf(url: String): Long {
+        val root = compose.onRoot().captureToImage().asAndroidBitmap()
+        val bounds = compose.onNodeWithTag(url).fetchSemanticsNode().boundsInRoot
+        val left = bounds.left.toInt().coerceIn(0, root.width)
+        val top = bounds.top.toInt().coerceIn(0, root.height)
+        val right = bounds.right.toInt().coerceIn(left, root.width)
+        val bottom = bounds.bottom.toInt().coerceIn(top, root.height)
+        val row = Bitmap.createBitmap(root, left, top, right - left, bottom - top)
+        return listOf(MULTI_SELECTION, SELECTION, BLACK).first { count(row, it) > row.width * row.height / 2 }
+    }
 
     @Test
     @Covers(60, 11)
@@ -290,6 +304,26 @@ class SelectionModeTest {
         idle(0)
         assertEquals(folderU, model.currentFolder)
         assertFalse("the mode ended", selecting())
+    }
+
+    @Test
+    @Covers(11)
+    fun theNextPageKeepsItsHighlightedRowsColourWhileSwipedToInTheMode() {
+        settings.setLastSelectedItems(mapOf(folderU to d))
+        show(folderT, folderU)
+        compose.onRoot().performTouchInput { swipeLeft() }
+        idle(0)
+        compose.onRoot().performTouchInput { swipeRight(startX = centerX - 100f, endX = right) }
+        idle(0)
+        longPress(a)
+        compose.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(-width / 2f, 0f))
+        }
+        compose.waitForIdle()
+        assertEquals(folderT, model.currentFolder)
+        assertEquals(SELECTION, visibleBackgroundOf(d))
+        compose.onRoot().performTouchInput { up() }
     }
 
     @Test

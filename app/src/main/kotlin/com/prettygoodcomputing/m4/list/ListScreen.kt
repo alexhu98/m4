@@ -368,6 +368,7 @@ private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: M
 private fun FolderPage(model: FolderListModel, folder: String, active: Boolean) {
     val files = model.fileList(folder)
     val highlight = model.highlight(folder)
+    val selecting = model.selecting && folder == model.currentFolder
     val listState = rememberLazyListState()
     val scrollRequest = model.scrollRequest(folder)
     var scrolledFor by rememberSaveable { mutableIntStateOf(0) }
@@ -386,7 +387,7 @@ private fun FolderPage(model: FolderListModel, folder: String, active: Boolean) 
         items(files, key = { it }) { url ->
             Column {
                 val background = when {
-                    model.selecting -> if (url in model.selection) MULTI_SELECTION_BACKGROUND else APP_BACKGROUND
+                    selecting -> if (url in model.selection) MULTI_SELECTION_BACKGROUND else APP_BACKGROUND
                     url == highlight -> SELECTION_BACKGROUND
                     else -> APP_BACKGROUND
                 }

@@ -46,6 +46,9 @@ class FileItemStore(stores: KeyValueStores, private val wallClock: () -> Long) {
     @Synchronized
     fun updateAll(updated: List<FileItem>): List<FileItem> = updated.map { update(it) }
 
+    @Synchronized
+    fun updateAll(urls: List<String>, change: (List<FileItem>) -> List<FileItem>): List<FileItem> = updateAll(change(urls.map(::get)))
+
     // files of the listed folders that the listing no longer has; an empty listing (a server that is down) removes nothing
     @Synchronized
     fun removeMissing(listed: List<FileItem>) {

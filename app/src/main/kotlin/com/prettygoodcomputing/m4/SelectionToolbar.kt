@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 const val END_SELECTION_TAG = "end-selection"
@@ -44,7 +46,7 @@ fun SelectionToolbar(title: String, onDone: () -> Unit, actions: @Composable Row
             Modifier
                 .width(56.dp)
                 .fillMaxHeight()
-                .clickable(onClick = onDone)
+                .clickable(interactionSource = null, indication = ripple(bounded = false), role = Role.Button, onClick = onDone)
                 .padding(start = 12.dp)
                 .testTag(END_SELECTION_TAG),
             contentAlignment = Alignment.Center,

@@ -250,7 +250,7 @@ class FolderListModel(
         val selected = selection
         endSelection()
         timers.post(COROUTINE_INTERACTIVE_DELAY) {
-            files.updateAll(ListRules.toggleFinished(selected.map(files::get)))
+            files.updateAll(selected, ListRules::toggleFinished)
             notifyDataSetChanged()
         }
     }
