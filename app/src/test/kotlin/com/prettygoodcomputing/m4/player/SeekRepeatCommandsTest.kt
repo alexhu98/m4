@@ -133,14 +133,18 @@ class SeekRepeatCommandsTest {
 
     private fun seeksUntil(count: Int) = RobolectricUtil.runMainLooperUntil { seekLog.size >= count }
 
+    private fun settleLoad() {
+        run(engine.player).untilState(Player.STATE_READY)
+        clock.advanceTime(SeekQueue.SEEK_REPEAT_DELAY_LONG + 1)
+        settle()
+    }
+
     // a stopped repeat leaves its count of 1, so the next ready runs one more seek, as K4 (P3-D42); none follow it
     private fun assertTheRepeatStopped() {
         val seeks = seekLog.size
         do {
             val before = seekLog.size
-            run(engine.player).untilState(Player.STATE_READY)
-            clock.advanceTime(SeekQueue.SEEK_REPEAT_DELAY_LONG + 1)
-            settle()
+            settleLoad()
         } while (seekLog.size > before && seekLog.size - seeks <= 1)
         val later = seekLog.size
         assertTrue("${later - seeks} seeks after the repeat stopped", later - seeks <= 1)
@@ -178,7 +182,7 @@ class SeekRepeatCommandsTest {
         assertTheRepeatStopped()
 
         engine.seek(SeekAction.SeekTo(600_000L))
-        settle()
+        settleLoad()
         val backFrom = seekLog.size
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.SEEK_BACKWARD_REPEAT))
         seeksUntil(backFrom + 4)
