@@ -13,8 +13,16 @@ import org.junit.Test
 class PlayerGesturesTest {
     private val gestures = PlayerGestures(densityDpi = 320)
 
-    private fun fling(dx: Float, dy: Float, vx: Float, vy: Float, duration: Long = 600_000L, zone: PanelZone = PanelZone.CENTER) =
-        gestures.fling(zone, 500f, 300f, 500f + dx, 300f + dy, vx, vy, duration)
+    private fun fling(
+        dx: Float,
+        dy: Float,
+        vx: Float,
+        vy: Float,
+        duration: Long = 600_000L,
+        zone: PanelZone = PanelZone.CENTER,
+        volume: Int = 7,
+        quietMode: Boolean = false,
+    ) = gestures.fling(zone, 500f, 300f, 500f + dx, 300f + dy, vx, vy, duration, volume, quietMode)
 
     private fun zone(x: Float, y: Float = 300f, rotated: Boolean = false, cutoutWidth: Int = 0) =
         gestures.zone(x, y, WIDTH, SCREEN_HEIGHT, rotated, cutoutWidth)
@@ -108,11 +116,9 @@ class PlayerGesturesTest {
     }
 
     @Test
-    fun swipesFromTheStripsDoNothingAndFromAColumnOnlyAPlainUpOrDownDoesNothing() {
-        for (zone in listOf(PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE, PanelZone.TOP_EDGE)) {
-            assertEquals(GestureAction.None, fling(300f, 0f, 3000f, 0f, zone = zone))
-            assertEquals(GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = zone))
-        }
+    fun swipesFromTheLeftStripDoNothingAndFromAColumnOnlyAPlainUpOrDownDoesNothing() {
+        for (dx in listOf(300f, -300f)) assertEquals(GestureAction.None, fling(dx, 0f, dx * 10, 0f, zone = PanelZone.LEFT_EDGE))
+        for (dy in listOf(300f, -300f)) assertEquals(GestureAction.None, fling(0f, dy, 0f, dy * 10, zone = PanelZone.LEFT_EDGE))
         for (zone in listOf(PanelZone.SEEK_TOP, PanelZone.SEEK_BOTTOM)) {
             assertEquals(GestureAction.Jump(300f, 3000f), fling(300f, 0f, 3000f, 0f, zone = zone))
             assertEquals(GestureAction.PlayNext(markFinished = false), fling(129f, 200f, 1000f, 3000f, zone = zone))
@@ -122,6 +128,38 @@ class PlayerGesturesTest {
         for (zone in listOf(PanelZone.BIG_BUTTON, PanelZone.ANY)) {
             assertEquals(GestureAction.Exit, fling(0f, 300f, 0f, 3000f, zone = zone))
         }
+    }
+
+    @Test
+    fun aSwipeUpOrDownFromTheRightStripStepsTheBrightnessOutsideQuietModeOnly() {
+        val right = PanelZone.RIGHT_EDGE
+        assertEquals(GestureAction.StepBrightness(brighter = true), fling(0f, -300f, 0f, -3000f, zone = right))
+        assertEquals(GestureAction.StepBrightness(brighter = false), fling(0f, 300f, 0f, 3000f, zone = right))
+        assertEquals("no known duration needed", GestureAction.StepBrightness(brighter = false), fling(0f, 300f, 0f, 3000f, duration = 0L, zone = right))
+        assertEquals("sideways", GestureAction.None, fling(300f, 0f, 3000f, 0f, zone = right))
+        assertEquals("too slow", GestureAction.None, fling(0f, 300f, 0f, 1000f, zone = right))
+        assertEquals("quiet mode", GestureAction.None, fling(0f, -300f, 0f, -3000f, zone = right, quietMode = true))
+        assertEquals("quiet mode", GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = right, quietMode = true))
+    }
+
+    @Test
+    fun aSwipeLeftOrRightOnTheTopStripStepsTheVolumeOncePer1000PxPerSecond() {
+        val top = PanelZone.TOP_EDGE
+        assertEquals(GestureAction.StepVolume(raise = true, steps = 3), fling(300f, 0f, 3999f, 0f, zone = top))
+        assertEquals(GestureAction.StepVolume(raise = false, steps = 1), fling(-300f, 0f, -1001f, 0f, zone = top))
+        assertEquals("one step from volume 0", GestureAction.StepVolume(raise = true, steps = 1), fling(300f, 0f, 5000f, 0f, zone = top, volume = 0))
+        assertEquals("no known duration needed", GestureAction.StepVolume(raise = false, steps = 2), fling(-300f, 0f, -2500f, 0f, duration = 0L, zone = top))
+        assertEquals("quiet mode doesn't gate it", GestureAction.StepVolume(raise = true, steps = 2), fling(300f, 0f, 2000f, 0f, zone = top, quietMode = true))
+        assertEquals("up or down", GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = top))
+        assertEquals("too slow", GestureAction.None, fling(300f, 0f, 1000f, 0f, zone = top))
+        assertEquals("too short", GestureAction.None, fling(96f, 0f, 3000f, 0f, zone = top))
+    }
+
+    @Test
+    fun aToolbarSwipeNeedsMoreThan48DpSidewaysOnly() {
+        assertTrue(gestures.isToolbarSwipe(100f, 197f))
+        assertTrue(gestures.isToolbarSwipe(197f, 100f))
+        assertFalse(gestures.isToolbarSwipe(100f, 196f))
     }
 
     @Test

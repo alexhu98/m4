@@ -5,10 +5,12 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
@@ -35,6 +38,7 @@ import com.prettygoodcomputing.m4.core.store.LocalFile
 import com.prettygoodcomputing.m4.core.store.StreamingFile
 import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.player.PlayerVolume
+import com.prettygoodcomputing.m4.player.ScreenBrightness
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.testing.Covers
 import com.prettygoodcomputing.m4.testing.FakeLocalFolders
@@ -85,6 +89,7 @@ class ListToolbarTest {
     private val volumeCalls = mutableListOf<String>()
     private var stops = 0
     private var exits = 0
+    private val brightnessSteps = mutableListOf<Boolean>()
     private lateinit var model: FolderListModel
 
     private val folderT = FakeLocalFolders.folder("Movies/t")
@@ -126,6 +131,7 @@ class ListToolbarTest {
                 onMediaButton = buttons::press,
                 onMediaButtonRelease = buttons::release,
                 volume = volume,
+                brightness = ScreenBrightness { brightnessSteps += it },
             )
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
@@ -277,6 +283,22 @@ class ListToolbarTest {
             val fill = Color.red(button.getPixel(middle, y))
             assertTrue("fill at $y: $fill", fill in 0x22..0x2D)
         }
+    }
+
+    @Test
+    fun aSwipeOnTheToolbarOfMoreThan48DpStepsTheBrightnessBrighterToTheRight() {
+        list(folderT, "clip a.mp4")
+        show(folderT)
+        val toolbar = compose.onNodeWithTag(TOOLBAR_TAP_TAG)
+        toolbar.performTouchInput { swipe(Offset(100f, centerY), Offset(300f, centerY), 200) }
+        idle(TAP_CONFIRM_MILLIS)
+        toolbar.performTouchInput { swipe(Offset(400f, centerY), Offset(200f, centerY), 200) }
+        idle(TAP_CONFIRM_MILLIS)
+        toolbar.performTouchInput { swipe(Offset(100f, centerY), Offset(190f, centerY), 100) }
+        idle(TAP_CONFIRM_MILLIS)
+        assertEquals("the 90 px swipe is too short", listOf(true, false), brightnessSteps)
+        assertEquals("a swipe is no tap", 0, exits)
+        compose.onNodeWithTag(DRAWER_TAG).assertIsNotDisplayed()
     }
 
     @Test

@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.player.PlayerGestures
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 
 const val LIST_TITLE_TAG = "list-title"
@@ -90,8 +91,9 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
  * K4's AppCompat toolbar in landscape (app_bar_main.xml, menu_main.xml): 48 dp high, the drawer's icon in a 56 dp
  * navigation button at the start, the title (14 dp, medium) over the subtitle (12 dp) at 72 dp
  * (contentInsetStartWithNavigation), then Sort and Refresh as 48 dp actions at the end, in K4's menu order. A single
- * tap anywhere but the icon and the actions closes M4 (MainActivity.ActionBarGestureListener); its long press (row 27)
- * and swipe (row 28) are later rows, and so are Flag All Finished and Delete All Finished (Phase 3).
+ * tap anywhere but the icon and the actions closes M4 and a swipe right or left steps the brightness up or down
+ * (MainActivity.ActionBarGestureListener); its long press (row 27) is a later row, and so are Flag All Finished and
+ * Delete All Finished (Phase 3).
  */
 @Composable
 internal fun ListToolbar(
@@ -102,6 +104,7 @@ internal fun ListToolbar(
     onMenu: () -> Unit,
     onRefresh: () -> Unit,
     onExit: () -> Unit,
+    onBrightness: (brighter: Boolean) -> Unit,
 ) {
     val density = LocalDensity.current
     Row(
@@ -130,7 +133,7 @@ internal fun ListToolbar(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .toolbarTaps(onExit)
+                .toolbarTaps(onExit, onBrightness)
                 .testTag(TOOLBAR_TAP_TAG)
                 .padding(start = 16.dp),
             contentAlignment = Alignment.CenterStart,
@@ -218,18 +221,24 @@ private fun DrawerIcon(description: String) {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Modifier.toolbarTaps(onTap: () -> Unit): Modifier {
+private fun Modifier.toolbarTaps(onTap: () -> Unit, onSwipe: (brighter: Boolean) -> Unit): Modifier {
     val context = LocalContext.current
     val tap = rememberUpdatedState(onTap)
-    val taps = remember(context) { ToolbarTaps(context) { tap.value() } }
+    val swipe = rememberUpdatedState(onSwipe)
+    val taps = remember(context) { ToolbarTaps(context, { tap.value() }, { swipe.value(it) }) }
     DisposableEffect(taps) { onDispose(taps::cancel) }
     return pointerInteropFilter { taps.onTouch(it) }
 }
 
 // Android's GestureDetector, as K4's toolbar touch listener: a tap counts once no double tap can follow it, and a long
-// press or a swipe is no tap
-private class ToolbarTaps(context: Context, private val onTap: () -> Unit) : GestureDetector.SimpleOnGestureListener() {
+// press or a swipe is no tap; a fling more than 48 dp sideways is a swipe, brighter to the right
+private class ToolbarTaps(
+    context: Context,
+    private val onTap: () -> Unit,
+    private val onSwipe: (brighter: Boolean) -> Unit,
+) : GestureDetector.SimpleOnGestureListener() {
     private val detector = GestureDetector(context, this)
+    private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
 
     fun onTouch(event: MotionEvent): Boolean {
         detector.onTouchEvent(event)
@@ -245,6 +254,12 @@ private class ToolbarTaps(context: Context, private val onTap: () -> Unit) : Ges
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
         onTap()
+        return true
+    }
+
+    override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+        if (e1 == null) return false
+        if (gestures.isToolbarSwipe(e1.x, e2.x)) onSwipe(e1.x < e2.x)
         return true
     }
 }

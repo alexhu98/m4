@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FolderPager
@@ -87,7 +88,9 @@ import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.floatingButtonBorder
 import com.prettygoodcomputing.m4.player.PlayerVolume
+import com.prettygoodcomputing.m4.player.ScreenBrightness
 import com.prettygoodcomputing.m4.player.StreamVolume
+import com.prettygoodcomputing.m4.player.SystemBrightness
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -149,6 +152,9 @@ fun ListScreen(
     volume: PlayerVolume = LocalContext.current.let { context ->
         remember(context) { StreamVolume(context.applicationContext, AudioManager.FLAG_SHOW_UI) }
     },
+    brightness: ScreenBrightness = LocalContext.current.let { context ->
+        remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
+    },
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -187,6 +193,7 @@ fun ListScreen(
                         onMenu = { scope.launch { drawer.open() } },
                         onRefresh = model::refresh,
                         onExit = onExit,
+                        onBrightness = brightness::step,
                     )
                     FolderPages(model)
                 }

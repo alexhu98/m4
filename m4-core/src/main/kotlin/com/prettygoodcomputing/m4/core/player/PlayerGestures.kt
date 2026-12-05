@@ -37,14 +37,19 @@ sealed interface GestureAction {
     data class Jump(val distance: Float, val velocity: Float) : GestureAction
     data class PlayPrevious(val markFinished: Boolean) : GestureAction
     data class PlayNext(val markFinished: Boolean) : GestureAction
+
+    // MainActivity.adjustBrightness: one brightness step up or down (Brightness)
+    data class StepBrightness(val brighter: Boolean) : GestureAction
+
+    // the music stream's volume raised or lowered by steps, the volume bar shown after each
+    data class StepVolume(val raise: Boolean, val steps: Int) : GestureAction
 }
 
 /**
  * K4's PlayerFragment.GesturePanelGestureListener outside quiet mode (P3-D05): touches by zone, swipes on the panel,
  * which ends 50 dp above the bottom. Positions and speeds are in px, as Android's GestureDetector reports them;
- * densityDpi turns K4's dp into px as App.convertDpToPixel does. The top strip's and side strips' own gestures come
- * with their rows (153, 154, 162); until then they do nothing there, nor does a plain swipe up or down from a column
- * (the drawer rows 158, 159 are Later).
+ * densityDpi turns K4's dp into px as App.convertDpToPixel does. The top strip's long press comes with row 153; a plain
+ * swipe up or down from a column does nothing (the drawer rows 158, 159 are Later).
  */
 class PlayerGestures(densityDpi: Int) {
     private val swipeMinDistance = dpToPx(SWIPE_MIN_DISTANCE_DP, densityDpi)
@@ -124,10 +129,13 @@ class PlayerGestures(densityDpi: Int) {
         }
 
     /**
-     * onFling on the panel, by the zone the swipe started in: nothing from the edges or the top strip, or while the
-     * file's saved duration is unknown; sideways jumps; up or down after more than 64 dp sideways plays the previous or
-     * next file, marking this one finished when the swipe drifted left; a plain swipe up or down from a column does
-     * nothing, and elsewhere stops and closes M4 (P2-D04; row 160's hand-off to the background is Phase 4).
+     * onFling on the panel, by the zone the swipe started in. From the right strip, up or down steps the brightness
+     * outside quiet mode (row 162; the side strips' quiet-mode swipes are rows 77, 78, 80 and the Later drawer rows),
+     * and from the left strip nothing; from the top strip, left or right lowers or raises the volume (row 154). Those
+     * need no known duration. Elsewhere nothing while the file's saved duration is unknown; sideways jumps; up or down
+     * after more than 64 dp sideways plays the previous or next file, marking this one finished when the swipe drifted
+     * left; a plain swipe up or down from a column does nothing, and elsewhere stops and closes M4 (P2-D04; row 160's
+     * hand-off to the background is Phase 4). volume is the music stream's before the swipe.
      */
     fun fling(
         zone: PanelZone,
@@ -138,11 +146,27 @@ class PlayerGestures(densityDpi: Int) {
         velocityX: Float,
         velocityY: Float,
         savedDuration: Long,
+        volume: Int,
+        quietMode: Boolean,
     ): GestureAction {
-        if (zone == PanelZone.LEFT_EDGE || zone == PanelZone.RIGHT_EDGE || zone == PanelZone.TOP_EDGE) return GestureAction.None
+        val direction = direction(startX, startY, endX, endY, velocityX, velocityY)
+        when (zone) {
+            PanelZone.LEFT_EDGE -> return GestureAction.None
+            PanelZone.RIGHT_EDGE -> return when {
+                quietMode -> GestureAction.None
+                direction == SwipeDirection.UP -> GestureAction.StepBrightness(brighter = true)
+                direction == SwipeDirection.DOWN -> GestureAction.StepBrightness(brighter = false)
+                else -> GestureAction.None
+            }
+            PanelZone.TOP_EDGE -> return when (direction) {
+                SwipeDirection.LEFT -> GestureAction.StepVolume(raise = false, volumeSteps(volume, velocityX))
+                SwipeDirection.RIGHT -> GestureAction.StepVolume(raise = true, volumeSteps(volume, velocityX))
+                else -> GestureAction.None
+            }
+            else -> {}
+        }
         if (savedDuration <= 0) return GestureAction.None
         val column = zone == PanelZone.SEEK_TOP || zone == PanelZone.SEEK_BOTTOM
-        val direction = direction(startX, startY, endX, endY, velocityX, velocityY)
         val diagonal = isSwipe(startX, endX, swipePlayNextDistance)
         val drifted = startX > endX
         return when {
@@ -154,6 +178,13 @@ class PlayerGestures(densityDpi: Int) {
             else -> GestureAction.None
         }
     }
+
+    // one step per 1000 px/s of the swipe, and only one from volume 0
+    fun volumeSteps(volume: Int, velocityX: Float): Int =
+        if (volume == 0) 1 else (abs(velocityX) / SWIPE_THRESHOLD_VELOCITY).toInt()
+
+    // MainActivity.ActionBarGestureListener.onFling: more than 48 dp sideways, at any speed GestureDetector calls a fling
+    fun isToolbarSwipe(startX: Float, endX: Float): Boolean = isSwipe(startX, endX)
 
     private fun isSwipe(a: Float, b: Float, swipeDistance: Int = 0): Boolean = abs(a - b) > max(swipeDistance, swipeMinDistance)
 

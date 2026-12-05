@@ -15,6 +15,7 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,6 +38,8 @@ class PlayerScreenTest {
     val compose = createComposeRule()
 
     private val controls = FakePlayerControls()
+    private val volume = FakePlayerVolume(controls.calls)
+    private val brightness = ScreenBrightness { controls.calls += if (it) "brighter" else "dimmer" }
     private var now = 1_000_000L
     private val state = PlayerScreenState { now }
     private val finishes = mutableListOf<Boolean>()
@@ -46,7 +49,7 @@ class PlayerScreenTest {
     @Before
     fun show() {
         compose.setContent {
-            if (shown) PlayerScreen(controls, onFinish = { finishes += it }, state = state)
+            if (shown) PlayerScreen(controls, onFinish = { finishes += it }, state = state, volume = volume, brightness = brightness)
         }
         compose.waitForIdle()
         panel = compose.onNodeWithTag(GESTURE_PANEL_TAG).fetchSemanticsNode().size
@@ -98,6 +101,10 @@ class PlayerScreenTest {
         compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { swipe(from, to, millis) }
         idle(TAP_CONFIRM_MILLIS)
     }
+
+    // Robolectric's VelocityTracker keeps an earlier test's later touches, which skew a swipe's speed, so a test that
+    // reads the speed moves its touches after every earlier test's
+    private fun touchAfterEarlierTests() = compose.mainClock.advanceTimeBy(laterTouches.addAndGet(LATER_TOUCHES_STEP))
 
     private fun swipeBy(dxDp: Float, dyDp: Float, millis: Long = 100, from: Offset = center()) =
         swipe(from, from + Offset(dxDp * PX_PER_DP, dyDp * PX_PER_DP), millis)
@@ -374,26 +381,66 @@ class PlayerScreenTest {
         assertEquals(listOf(false), finishes)
     }
 
+    // the 30 dp strips at the sides and, between the columns, at the top
+    private val leftStrip = Offset(10f * PX_PER_DP, 200f * PX_PER_DP)
+    private val rightStrip = Offset(790f * PX_PER_DP, 200f * PX_PER_DP)
+    private val topStrip = Offset(400f * PX_PER_DP, 10f * PX_PER_DP)
+
     @Test
-    fun theStripsTakeNoTapPressOrSwipeYet() {
-        val strips = listOf(
-            Offset(10f * PX_PER_DP, 200f * PX_PER_DP),
-            Offset(790f * PX_PER_DP, 200f * PX_PER_DP),
-            Offset(400f * PX_PER_DP, 10f * PX_PER_DP),
-        )
+    fun theStripsTakeNoTapOrPressYetAndTheLeftOneNoSwipe() {
         controls.isPlaying = false
-        for (at in strips) {
+        for (at in listOf(leftStrip, rightStrip, topStrip)) {
             tap(at)
             compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(at) }
             idle(TAP_CONFIRM_MILLIS)
             longPress(at)
         }
-        swipe(strips[0], strips[0] + Offset(0f, 150f * PX_PER_DP))
-        swipe(strips[1], strips[1] + Offset(0f, -150f * PX_PER_DP))
-        swipe(strips[2], strips[2] + Offset(150f * PX_PER_DP, 0f))
+        swipe(leftStrip, leftStrip + Offset(0f, 150f * PX_PER_DP))
+        swipe(leftStrip, leftStrip + Offset(0f, -150f * PX_PER_DP))
+        swipe(rightStrip, rightStrip + Offset(-100f * PX_PER_DP, 0f))
+        swipe(topStrip, topStrip + Offset(0f, 150f * PX_PER_DP))
         assertEquals(emptyList<String>(), controls.calls)
         assertEquals(emptyList<Boolean>(), finishes)
         assertTrue("a swipe still shows the overlay", state.overlayShown)
+    }
+
+    @Test
+    fun aSwipeUpOrDownOnTheRightStripStepsTheBrightnessAndShowsTheOverlay() {
+        touchAfterEarlierTests()
+        swipe(rightStrip, rightStrip + Offset(0f, -150f * PX_PER_DP))
+        controls.savedDuration = 0L
+        swipe(rightStrip, rightStrip + Offset(0f, 150f * PX_PER_DP))
+        assertEquals("the second with the duration still unknown", listOf("brighter", "dimmer"), controls.calls)
+        assertTrue(state.overlayShown)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(154)
+    fun aSwipeOnTheTopStripStepsTheVolumeOncePer1000PxPerSecondAndShowsTheVolumeBar() {
+        touchAfterEarlierTests()
+        swipe(topStrip, topStrip + Offset(150f * PX_PER_DP, 0f))
+        assertEquals("300 px in 100 ms", listOf("raise", "raise", "raise"), controls.calls)
+        assertEquals(10, volume.volume)
+        assertTrue(state.volumeBarShown)
+        assertTrue(state.overlayShown)
+        compose.onNodeWithTag(VOLUME_BAR_TAG).assertExists()
+        compose.onNodeWithTag(SEEK_BAR_TAG).assertExists()
+
+        controls.calls.clear()
+        swipe(topStrip, topStrip + Offset(-150f * PX_PER_DP, 0f))
+        assertEquals(listOf("lower", "lower", "lower"), controls.calls)
+
+        controls.calls.clear()
+        volume.volume = 0
+        swipe(topStrip, topStrip + Offset(150f * PX_PER_DP, 0f), millis = 50)
+        assertEquals("one step from volume 0", listOf("raise"), controls.calls)
+
+        controls.calls.clear()
+        controls.savedDuration = 0L
+        swipe(topStrip, topStrip + Offset(-150f * PX_PER_DP, 0f))
+        assertEquals("with the duration still unknown", listOf("lower", "lower", "lower"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
     }
 
     @Test
@@ -408,6 +455,8 @@ class PlayerScreenTest {
     private fun onRoot() = compose.onNode(isRoot())
 
     private companion object {
+        val laterTouches = AtomicLong()
+        const val LATER_TOUCHES_STEP = 60_000L
         const val PX_PER_DP = 2
         const val TAP_CONFIRM_MILLIS = 1_000L
     }

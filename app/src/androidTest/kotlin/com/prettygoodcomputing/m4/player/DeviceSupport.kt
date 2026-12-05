@@ -68,7 +68,7 @@ class DeviceSupport {
     private fun notificationRate(): Float? = shell("dumpsys notification").lines()
         .firstOrNull { it.trim().startsWith(NOTIFICATION_RATE_DUMP) }?.substringAfter("=")?.toFloatOrNull()
 
-    private fun shell(command: String): String =
+    fun shell(command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
             .bufferedReader().use { it.readText() }
 

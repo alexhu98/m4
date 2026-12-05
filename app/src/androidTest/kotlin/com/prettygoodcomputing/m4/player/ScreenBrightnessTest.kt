@@ -1,0 +1,171 @@
+package com.prettygoodcomputing.m4.player
+
+import android.app.Activity
+import android.content.res.Configuration
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.testing.Covers
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The brightness swipes on a device, writing the system's screen brightness: on the list's toolbar sideways, and on the
+ * player's right strip up or down, only from 08:00 to 21:59 (the hour set by the test). "Modify system settings" is
+ * granted here, as on the S26 by hand (P3-D06), and the brightness, its mode and the access are put back after.
+ */
+@RunWith(AndroidJUnit4::class)
+class ScreenBrightnessTest {
+    private val device = DeviceSupport()
+    private val packageName = device.context.packageName
+    private var brightness = ""
+    private var mode = ""
+
+    @Before
+    fun grantWriteSettings() {
+        device.grantPermissions()
+        device.markFullScreenHintSeen()
+        brightness = device.shell("settings get system screen_brightness").trim()
+        mode = device.shell("settings get system screen_brightness_mode").trim()
+        device.shell("settings put system screen_brightness_mode 0")
+        device.shell("appops set $packageName WRITE_SETTINGS allow")
+    }
+
+    @After
+    fun putBack() {
+        device.stopServiceAndDeleteClips()
+        device.shell("appops set $packageName WRITE_SETTINGS default")
+        if (brightness.toIntOrNull() != null) device.shell("settings put system screen_brightness $brightness")
+        if (mode.toIntOrNull() != null) device.shell("settings put system screen_brightness_mode $mode")
+    }
+
+    private fun setBrightness(level: Int) {
+        device.shell("settings put system screen_brightness $level")
+        waitForBrightness(level)
+    }
+
+    private fun waitForLandscape(activity: Activity) = device.waitFor("landscape") {
+        activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    }
+
+    private fun readBrightness(): Int? = device.shell("settings get system screen_brightness").trim().toIntOrNull()
+
+    private fun waitForBrightness(level: Int) =
+        device.waitFor("brightness $level", { "brightness ${readBrightness()}" }) { readBrightness() == level }
+
+    // a point in the window's content area, dp from its top left inside the system bars and cutout, in screen px
+    private fun contentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> = device.onMain {
+        val decor = activity.window.decorView
+        val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        val insets = ViewCompat.getRootWindowInsets(decor)!!.getInsets(types)
+        val location = IntArray(2).also(decor::getLocationOnScreen)
+        val density = activity.resources.displayMetrics.density
+        (location[0] + insets.left + xDp * density).toInt() to (location[1] + insets.top + yDp * density).toInt()
+    }
+
+    // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
+    // emulator takes them, as UiDevice.swipe's does
+    private fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>) {
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, step: Int) {
+            val x = from.first + (to.first - from.first) * step / SWIPE_STEPS.toFloat()
+            val y = from.second + (to.second - from.second) * step / SWIPE_STEPS.toFloat()
+            val event = MotionEvent.obtain(down, down + step * STEP_MILLIS, action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            device.instrumentation.uiAutomation.injectInputEvent(event, true)
+            event.recycle()
+            SystemClock.sleep(STEP_MILLIS)
+        }
+        touch(MotionEvent.ACTION_DOWN, 0)
+        for (step in 1..SWIPE_STEPS) touch(MotionEvent.ACTION_MOVE, step)
+        touch(MotionEvent.ACTION_UP, SWIPE_STEPS)
+    }
+
+    @Test
+    @Covers(28)
+    fun aSwipeOnTheListsToolbarStepsTheBrightnessFrom8To21() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.brightness.hourOfDay = { 12 } }
+            waitForLandscape(activity)
+            setBrightness(102)
+            // past the drawer's 56 dp button, halfway down the 48 dp toolbar
+            val start = contentPoint(activity, 100f, 24f)
+            val right = contentPoint(activity, 250f, 24f)
+            swipe(start, right)
+            waitForBrightness(204)
+            swipe(right, start)
+            waitForBrightness(102)
+            swipe(right, start)
+            waitForBrightness(26)
+
+            device.onMain { activity.brightness.hourOfDay = { 22 } }
+            swipe(start, right)
+            Thread.sleep(SETTLE_MILLIS)
+            assertEquals("not written at 22:00", 26, readBrightness())
+            device.onMain { activity.brightness.hourOfDay = { 7 } }
+            swipe(start, right)
+            Thread.sleep(SETTLE_MILLIS)
+            assertEquals("not written at 07:00", 26, readBrightness())
+            assertFalse("a swipe is no tap", device.onMain { activity.isFinishing })
+        }
+    }
+
+    @Test
+    @Covers(162)
+    fun aSwipeUpOrDownOnThePlayersRightStripStepsTheBrightnessAndAt13GoesBackTo26() {
+        val clip = device.clip("silence-1min.mp4", "long.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.brightness.hourOfDay = { 21 } }
+            device.onMain { activity.play(clip, listOf(clip)) }
+            device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                activity.playback.controller?.isPlaying == true
+            }
+            waitForLandscape(activity)
+            device.waitFor("the system bars to hide") {
+                !device.statusBarShown(activity) && !device.navigationBarShown(activity)
+            }
+            setBrightness(13)
+            // 15 dp inside the 30 dp right strip, from 70% of the height to 10%, clear of the seek bar's strip
+            val (width, height) = device.onMain { activity.window.decorView.let { it.width to it.height } }
+            val location = device.onMain { IntArray(2).also(activity.window.decorView::getLocationOnScreen) }
+            val density = device.onMain { activity.resources.displayMetrics.density }
+            val x = location[0] + width - (15 * density).toInt()
+            val low = x to location[1] + height * 7 / 10
+            val high = x to location[1] + height / 10
+            swipe(high, low)
+            waitForBrightness(26)
+            swipe(low, high)
+            waitForBrightness(102)
+            swipe(low, high)
+            waitForBrightness(204)
+            swipe(high, low)
+            waitForBrightness(102)
+
+            device.onMain { activity.brightness.hourOfDay = { 23 } }
+            swipe(low, high)
+            Thread.sleep(SETTLE_MILLIS)
+            assertEquals("not written at 23:00", 102, readBrightness())
+            assertTrue("the player stays open", device.onMain { activity.playerShown })
+        }
+    }
+
+    private companion object {
+        const val SWIPE_STEPS = 10
+        const val STEP_MILLIS = 10L
+        const val SETTLE_MILLIS = 1_000L
+    }
+}

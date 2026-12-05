@@ -48,6 +48,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.player.GestureAction
 import com.prettygoodcomputing.m4.core.player.OverlayHold
@@ -55,6 +56,7 @@ import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
 import com.prettygoodcomputing.m4.core.player.PlayerOrientation
+import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.core.player.ScreenOnTimer
 import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
 import com.prettygoodcomputing.m4.core.player.VolumeKey
@@ -278,10 +280,15 @@ fun PlayerScreen(
     modifier: Modifier = Modifier,
     state: PlayerScreenState = LocalContext.current.let { context -> remember(context) { PlayerScreenState(clock = InfoClock(context)) } },
     volume: PlayerVolume = LocalContext.current.let { context -> remember(context) { StreamVolume(context.applicationContext) } },
+    brightness: ScreenBrightness = LocalContext.current.let { context ->
+        remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
+    },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
-    val touches = remember(context, controls, state, volume) { PlayerTouches(context, controls, state, volume, finish) }
+    val touches = remember(context, controls, state, volume, brightness) {
+        PlayerTouches(context, controls, state, volume, brightness, finish)
+    }
     DisposableEffect(touches) { onDispose(touches::cancel) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
@@ -369,6 +376,7 @@ private class PlayerTouches(
     private val controls: PlayerControls,
     private val state: PlayerScreenState,
     private val volume: PlayerVolume,
+    private val brightness: ScreenBrightness,
     private val onFinish: State<(Boolean) -> Unit>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
@@ -411,10 +419,10 @@ private class PlayerTouches(
         act(gestures.longPress(zone(e)))
     }
 
-    // every fling shows the overlay, whatever it did
+    // every fling shows the overlay, whatever it did, so after a volume swipe with its seek bar
     override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
         if (e1 == null) return false
-        act(gestures.fling(zone(e1), e1.x, e1.y, e2.x, e2.y, velocityX, velocityY, controls.savedDuration))
+        act(gestures.fling(zone(e1), e1.x, e1.y, e2.x, e2.y, velocityX, velocityY, controls.savedDuration, volume.volume, QuietMode.isOn()))
         state.showOverlay()
         return true
     }
@@ -440,6 +448,11 @@ private class PlayerTouches(
             is GestureAction.Jump -> controls.jump(action.distance, action.velocity)
             is GestureAction.PlayPrevious -> controls.playPrevious(action.markFinished)
             is GestureAction.PlayNext -> controls.playNext(action.markFinished)
+            is GestureAction.StepBrightness -> brightness.step(action.brighter)
+            is GestureAction.StepVolume -> repeat(action.steps) {
+                if (action.raise) volume.raise() else volume.lower()
+                state.showVolumeBar(volume)
+            }
         }
     }
 

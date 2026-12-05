@@ -25,6 +25,7 @@ import com.prettygoodcomputing.m4.player.InfoClock
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
+import com.prettygoodcomputing.m4.player.SystemBrightness
 import com.prettygoodcomputing.m4.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
             System::currentTimeMillis,
         ).also { list -> list.onPlay = ::playFromList }
     }
+
+    // the toolbar's and the player's brightness swipes
+    internal val brightness by lazy { SystemBrightness(applicationContext, M4Application.log) }
 
     private val mediaButtons by lazy {
         val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -77,10 +81,11 @@ class MainActivity : ComponentActivity() {
                         onSettings = ::openSettings,
                         onMediaButton = mediaButtons::press,
                         onMediaButtonRelease = mediaButtons::release,
+                        brightness = brightness,
                     )
                     else -> {
                         BackHandler(onBack = ::leavePlayer)
-                        PlayerScreen(playback, onFinish = ::closePlayer, state = state)
+                        PlayerScreen(playback, onFinish = ::closePlayer, state = state, brightness = brightness)
                     }
                 }
             }
