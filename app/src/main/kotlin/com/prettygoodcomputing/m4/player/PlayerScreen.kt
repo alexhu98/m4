@@ -81,6 +81,10 @@ interface PlayerControls {
     fun pauseOrResume()
     fun stop()
     fun seekTo(position: Long)
+
+    // PlayerController.seekForward and seekBackward: one seek, resuming a paused player, the speed back to 1x
+    fun seekForward()
+    fun seekBackward()
     fun jump(distance: Float, velocity: Float)
     fun playPrevious(markFinished: Boolean)
     fun playNext(markFinished: Boolean)
@@ -118,8 +122,9 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
             return overlay.isShown
         }
 
-    fun showOverlay() {
-        overlay.show()
+    // PlayerFragment.showControls: seeks and repeats show it without its seek bar
+    fun showOverlay(withSeekBar: Boolean = true) {
+        overlay.show(withSeekBar)
         restartTick()
         changes++
     }
@@ -244,6 +249,7 @@ fun PlayerScreen(
         modifier
             .fillMaxSize()
             .background(Color.Black)
+            .onSizeChanged { touches.screenHeight = it.height }
             .focusRequester(focus)
             .onPreviewKeyEvent(touches::onKey)
             .focusable(),
@@ -290,8 +296,9 @@ const val GESTURE_PANEL_TAG = "gesturePanel"
 const val VIDEO_TAG = "video"
 
 /**
- * PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the action;
- * and PlayerFragment.onKeyDown for the volume keys.
+ * PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the zone and
+ * the action; and PlayerFragment.onKeyDown for the volume keys. A finger down in a seek column seeks before the
+ * detector knows the gesture, so a long press, a swipe or a double tap there seeks first, as in K4.
  */
 private class PlayerTouches(
     context: Context,
@@ -304,6 +311,7 @@ private class PlayerTouches(
     private val detector = GestureDetector(context, this)
     private var finished = false
     var width = 0
+    var screenHeight = 0
 
     fun onTouch(event: MotionEvent): Boolean {
         detector.onTouchEvent(event)
@@ -317,24 +325,32 @@ private class PlayerTouches(
         event.recycle()
     }
 
+    // the display cutout's width widens the edges from step 9 (row 217)
+    private fun zone(e: MotionEvent) = gestures.zone(e.x, e.y, width, screenHeight, controls.isRotated)
+
+    override fun onDown(e: MotionEvent): Boolean {
+        act(gestures.down(zone(e), controls.seekRepeat.forward))
+        return super.onDown(e)
+    }
+
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-        act(gestures.tap(gestures.zone(e.x, width), controls.isPlaying))
+        act(gestures.tap(zone(e), controls.isPlaying, controls.seekRepeat.repeat))
         return super.onSingleTapConfirmed(e)
     }
 
     override fun onDoubleTap(e: MotionEvent): Boolean {
-        act(gestures.doubleTap(gestures.zone(e.x, width)))
+        act(gestures.doubleTap(zone(e)))
         return super.onDoubleTap(e)
     }
 
     override fun onLongPress(e: MotionEvent) {
-        act(gestures.longPress(gestures.zone(e.x, width)))
+        act(gestures.longPress(zone(e)))
     }
 
     // every fling shows the overlay, whatever it did
     override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
         if (e1 == null) return false
-        act(gestures.fling(e1.x, e1.y, e2.x, e2.y, velocityX, velocityY, controls.savedDuration))
+        act(gestures.fling(zone(e1), e1.x, e1.y, e2.x, e2.y, velocityX, velocityY, controls.savedDuration))
         state.showOverlay()
         return true
     }
@@ -347,12 +363,25 @@ private class PlayerTouches(
                 controls.pauseOrResume()
                 state.showOverlay()
             }
+            GestureAction.SeekForward -> seek(controls::seekForward)
+            GestureAction.SeekBackward -> seek(controls::seekBackward)
+            GestureAction.SeekForwardRepeat -> seek(controls::seekForwardRepeat)
+            GestureAction.SeekBackwardRepeat -> seek(controls::seekBackwardRepeat)
+            GestureAction.CancelSeekRepeat -> {
+                controls.cancelSeekRepeat()
+                state.showOverlay()
+            }
             GestureAction.CloseToList -> finish(exitApp = false)
             GestureAction.Exit -> finish(exitApp = true)
             is GestureAction.Jump -> controls.jump(action.distance, action.velocity)
             is GestureAction.PlayPrevious -> controls.playPrevious(action.markFinished)
             is GestureAction.PlayNext -> controls.playNext(action.markFinished)
         }
+    }
+
+    private fun seek(action: () -> Unit) {
+        action()
+        state.showOverlay(withSeekBar = false)
     }
 
     // a volume key acts on each press and repeat; its release is taken too, so it never reaches the system's volume keys

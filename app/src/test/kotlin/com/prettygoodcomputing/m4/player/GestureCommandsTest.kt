@@ -23,6 +23,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
@@ -43,8 +44,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * The session commands the player screen's swipes send, on a real session over the engine with Media3's fake
- * renderers: the previous and next file with the playing one marked finished on the way, and the jump.
+ * The session commands the player screen's swipes and seek columns send, on a real session over the engine with
+ * Media3's fake renderers: the previous and next file with the playing one marked finished on the way, the jump, and
+ * the columns' seeks.
  */
 @RunWith(RobolectricTestRunner::class)
 class GestureCommandsTest {
@@ -154,6 +156,29 @@ class GestureCommandsTest {
         // 120 px at 1500 px/s: 5 s per 60 px, times 1.5
         assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(120f, 1500f)))
         assertEquals(15_000L, engine.player.currentPosition)
+    }
+
+    @Test
+    fun theColumnsSeeksResumeAPausedPlayerAndSetTheSpeedBackToOne() {
+        val m4 = connect()
+        assertFalse(engine.player.playWhenReady)
+        send(m4, PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
+        assertEquals(3f, engine.playbackSpeed)
+        m4.seekToNext()
+        settle()
+        assertTrue("a forward seek resumes", engine.player.playWhenReady)
+        assertEquals(1f, engine.playbackSpeed)
+        val forward = engine.player.currentPosition
+        assertTrue("seeked forward to $forward", forward >= PlaybackRules.SEEK_FORWARD_OFFSET_SHORT)
+
+        m4.pause()
+        settle()
+        send(m4, PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
+        m4.seekToPrevious()
+        settle()
+        assertTrue("a backward seek resumes", engine.player.playWhenReady)
+        assertEquals(1f, engine.playbackSpeed)
+        assertTrue("seeked back from $forward", engine.player.currentPosition < forward)
     }
 
     @Test

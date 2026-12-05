@@ -3,8 +3,12 @@ package com.prettygoodcomputing.m4.core.player
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Where a touch lands on the player's gesture panel. Phase 3 adds K4's side strips, seek columns and top strip. */
-enum class PanelZone { CENTER, ANY }
+/**
+ * Where a touch lands on the player's gesture panel (PlayerFragment.determineEventType): the side strips, the seek
+ * columns beside them, top half forward and bottom half back, the top strip, a turned video's big button, the middle
+ * half and the rest. K4's left and right columns differ only in the drawer's side (row 144, Later), so they share a zone.
+ */
+enum class PanelZone { LEFT_EDGE, RIGHT_EDGE, SEEK_TOP, SEEK_BOTTOM, TOP_EDGE, BIG_BUTTON, CENTER, ANY }
 
 enum class SwipeDirection { NONE, UP, DOWN, LEFT, RIGHT }
 
@@ -13,6 +17,15 @@ sealed interface GestureAction {
     data object None : GestureAction
     data object ToggleOverlay : GestureAction
     data object PauseOrResume : GestureAction
+
+    // PlayerFragment.seekForward and seekBackward: one seek at once, resuming a paused player
+    data object SeekForward : GestureAction
+    data object SeekBackward : GestureAction
+
+    // PlayerFragment.seekForwardRepeat (starts a repeat or toggles fast), seekBackwardRepeat and cancelSeekRepeat
+    data object SeekForwardRepeat : GestureAction
+    data object SeekBackwardRepeat : GestureAction
+    data object CancelSeekRepeat : GestureAction
 
     // stops the player and closes it to the file list
     data object CloseToList : GestureAction
@@ -27,31 +40,72 @@ sealed interface GestureAction {
 }
 
 /**
- * K4's PlayerFragment.GesturePanelGestureListener for the parts Phase 2 has (P2-D03): taps, double taps and long
- * presses in the middle half of the screen, and swipes anywhere on the panel, which ends 50 dp above the bottom.
- * Positions and speeds are in px, as Android's GestureDetector reports them; densityDpi turns K4's dp into px as
- * App.convertDpToPixel does.
+ * K4's PlayerFragment.GesturePanelGestureListener outside quiet mode (P3-D05): touches by zone, swipes on the panel,
+ * which ends 50 dp above the bottom. Positions and speeds are in px, as Android's GestureDetector reports them;
+ * densityDpi turns K4's dp into px as App.convertDpToPixel does. The top strip's and side strips' own gestures come
+ * with their rows (153, 154, 162); until then they do nothing there, nor does a plain swipe up or down from a column
+ * (the drawer rows 158, 159 are Later).
  */
 class PlayerGestures(densityDpi: Int) {
     private val swipeMinDistance = dpToPx(SWIPE_MIN_DISTANCE_DP, densityDpi)
     private val swipePlayNextDistance = dpToPx(SWIPE_PLAY_NEXT_DISTANCE_DP, densityDpi)
+    private val edgeActionWidth = dpToPx(EDGE_ACTION_WIDTH_DP, densityDpi)
+    private val seekButtonWidth = dpToPx(SEEK_BUTTON_WIDTH_DP, densityDpi)
+    private val bigButtonWidth = dpToPx(BIG_BUTTON_WIDTH_DP, densityDpi)
 
-    // determineEventType: K4 splits on the display's width, which the full-screen panel fills
-    fun zone(x: Float, width: Int): PanelZone =
-        if (x > width / 4 && x < width * 3 / 4) PanelZone.CENTER else PanelZone.ANY
+    // PlayerFragment's edge width: the larger of 30 dp and twice the display cutout's width
+    fun edgeWidth(cutoutWidth: Int): Int = max(cutoutWidth * 2, edgeActionWidth)
 
-    // onSingleTapConfirmed: K4 counts a buffering player as playing (playWhenReady)
-    fun tap(zone: PanelZone, playing: Boolean): GestureAction = when {
-        zone != PanelZone.CENTER -> GestureAction.None
-        playing -> GestureAction.ToggleOverlay
-        else -> GestureAction.CloseToList
+    /**
+     * determineEventType without quiet mode's top-strip back buttons (rows 174-176, Phase 5): width is the panel's,
+     * screenHeight the screen's, whose half splits the columns, and a turned video's big button is the 200 dp beside
+     * the right edge that the right column leaves, 80 dp.
+     */
+    fun zone(x: Float, y: Float, width: Int, screenHeight: Int, rotated: Boolean, cutoutWidth: Int = 0): PanelZone {
+        val edge = edgeWidth(cutoutWidth)
+        val topHalf = y < screenHeight / 2
+        return when {
+            x < edge -> PanelZone.LEFT_EDGE
+            x < edge + seekButtonWidth -> if (topHalf) PanelZone.SEEK_TOP else PanelZone.SEEK_BOTTOM
+            x > width - edge -> PanelZone.RIGHT_EDGE
+            x > width - edge - seekButtonWidth -> if (topHalf) PanelZone.SEEK_TOP else PanelZone.SEEK_BOTTOM
+            y < edge -> PanelZone.TOP_EDGE
+            x > width - edge - bigButtonWidth && rotated -> PanelZone.BIG_BUTTON
+            x > width / 4 && x < width * 3 / 4 -> PanelZone.CENTER
+            else -> PanelZone.ANY
+        }
+    }
+
+    // onDown: a column or the big button seeks at once, unless forward seeks are counted (a forward repeat runs)
+    fun down(zone: PanelZone, forwardCounted: Boolean): GestureAction = when {
+        forwardCounted -> GestureAction.None
+        zone == PanelZone.SEEK_TOP || zone == PanelZone.BIG_BUTTON -> GestureAction.SeekForward
+        zone == PanelZone.SEEK_BOTTOM -> GestureAction.SeekBackward
+        else -> GestureAction.None
+    }
+
+    // onSingleTapConfirmed: a tap on a column or in the centre stops a repeat first; K4 counts a buffering player as
+    // playing (playWhenReady)
+    fun tap(zone: PanelZone, playing: Boolean, repeat: Boolean): GestureAction = when (zone) {
+        PanelZone.SEEK_TOP, PanelZone.SEEK_BOTTOM, PanelZone.BIG_BUTTON ->
+            if (repeat) GestureAction.CancelSeekRepeat else GestureAction.None
+        PanelZone.CENTER -> when {
+            repeat -> GestureAction.CancelSeekRepeat
+            playing -> GestureAction.ToggleOverlay
+            else -> GestureAction.CloseToList
+        }
+        else -> GestureAction.None
     }
 
     fun doubleTap(zone: PanelZone): GestureAction =
         if (zone == PanelZone.CENTER) GestureAction.PauseOrResume else GestureAction.None
 
-    fun longPress(zone: PanelZone): GestureAction =
-        if (zone == PanelZone.CENTER) GestureAction.CloseToList else GestureAction.None
+    fun longPress(zone: PanelZone): GestureAction = when (zone) {
+        PanelZone.SEEK_TOP -> GestureAction.SeekForwardRepeat
+        PanelZone.SEEK_BOTTOM -> GestureAction.SeekBackwardRepeat
+        PanelZone.BIG_BUTTON, PanelZone.CENTER -> GestureAction.CloseToList
+        else -> GestureAction.None
+    }
 
     // getSwipeDirection: the faster axis decides, a tie counts as sideways
     fun direction(startX: Float, startY: Float, endX: Float, endY: Float, velocityX: Float, velocityY: Float): SwipeDirection =
@@ -70,11 +124,13 @@ class PlayerGestures(densityDpi: Int) {
         }
 
     /**
-     * onFling on the panel: nothing while the file's saved duration is unknown; sideways jumps; up or down after more
-     * than 64 dp sideways plays the previous or next file, marking this one finished when the swipe drifted left; a
-     * plain swipe up or down stops and closes M4 (P2-D04; row 160's hand-off to the background is Phase 4).
+     * onFling on the panel, by the zone the swipe started in: nothing from the edges or the top strip, or while the
+     * file's saved duration is unknown; sideways jumps; up or down after more than 64 dp sideways plays the previous or
+     * next file, marking this one finished when the swipe drifted left; a plain swipe up or down from a column does
+     * nothing, and elsewhere stops and closes M4 (P2-D04; row 160's hand-off to the background is Phase 4).
      */
     fun fling(
+        zone: PanelZone,
         startX: Float,
         startY: Float,
         endX: Float,
@@ -83,7 +139,9 @@ class PlayerGestures(densityDpi: Int) {
         velocityY: Float,
         savedDuration: Long,
     ): GestureAction {
+        if (zone == PanelZone.LEFT_EDGE || zone == PanelZone.RIGHT_EDGE || zone == PanelZone.TOP_EDGE) return GestureAction.None
         if (savedDuration <= 0) return GestureAction.None
+        val column = zone == PanelZone.SEEK_TOP || zone == PanelZone.SEEK_BOTTOM
         val direction = direction(startX, startY, endX, endY, velocityX, velocityY)
         val diagonal = isSwipe(startX, endX, swipePlayNextDistance)
         val drifted = startX > endX
@@ -91,6 +149,7 @@ class PlayerGestures(densityDpi: Int) {
             direction == SwipeDirection.RIGHT || direction == SwipeDirection.LEFT -> GestureAction.Jump(endX - startX, velocityX)
             direction == SwipeDirection.UP && diagonal -> GestureAction.PlayPrevious(markFinished = drifted)
             direction == SwipeDirection.DOWN && diagonal -> GestureAction.PlayNext(markFinished = drifted)
+            column -> GestureAction.None
             direction == SwipeDirection.UP || direction == SwipeDirection.DOWN -> GestureAction.Exit
             else -> GestureAction.None
         }
@@ -103,6 +162,11 @@ class PlayerGestures(densityDpi: Int) {
         const val SWIPE_MIN_DISTANCE_DP = 48
         const val SWIPE_PLAY_NEXT_DISTANCE_DP = 64
         const val SWIPE_THRESHOLD_VELOCITY = 1000
+
+        // PlayerFragment.EDGE_ACTION_WIDTH_DP, SEEK_BUTTON_WIDTH_DP and BIG_BUTTON_WIDTH_DP
+        const val EDGE_ACTION_WIDTH_DP = 30
+        const val SEEK_BUTTON_WIDTH_DP = 120
+        const val BIG_BUTTON_WIDTH_DP = 200
 
         // fragment_player.xml: the gesture panel ends this far above the bottom, which drives only the seek bar
         const val SEEK_BAR_STRIP_DP = 50

@@ -124,6 +124,10 @@ class PlaybackConnection(
 
     override fun seekTo(position: Long) = act { it.seekTo(position) }
 
+    override fun seekForward() = act { it.seekToNext() }
+
+    override fun seekBackward() = act { it.seekToPrevious() }
+
     override fun jump(distance: Float, velocity: Float) = send(PlaybackCommands.JUMP, PlaybackCommands.jumpArgs(distance, velocity))
 
     override fun playPrevious(markFinished: Boolean) = send(PlaybackCommands.PREVIOUS_FILE, PlaybackCommands.moveArgs(markFinished))

@@ -59,6 +59,28 @@ class PlayerScreenTest {
 
     private fun center() = Offset(panel.width / 2f, panel.height / 2f)
 
+    // outside the middle half and the columns: 175 dp from the left, 625 dp from the right
+    private fun leftOfCentre(y: Float = panel.height / 2f) = Offset(175f * PX_PER_DP, y)
+    private fun rightOfCentre(y: Float = panel.height / 2f) = Offset(625f * PX_PER_DP, y)
+
+    // the 120 dp columns beside the 30 dp strips, split at half the screen's 400 dp
+    private val topLeftColumn = Offset(100f * PX_PER_DP, 100f * PX_PER_DP)
+    private val bottomLeftColumn = Offset(100f * PX_PER_DP, 300f * PX_PER_DP)
+    private val topRightColumn = Offset(700f * PX_PER_DP, 100f * PX_PER_DP)
+    private val bottomRightColumn = Offset(700f * PX_PER_DP, 300f * PX_PER_DP)
+
+    // a turned video's big button: the 80 dp left of the right column
+    private val bigButton = Offset(610f * PX_PER_DP, 200f * PX_PER_DP)
+
+    // only a test's first touch may be split from its lift: idle() moves the looper's clock ahead of the touches',
+    // so a later finger down's long press is already due when it lands
+    private fun down(at: Offset) = compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { down(at) }
+
+    private fun up() {
+        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { up() }
+        idle(TAP_CONFIRM_MILLIS)
+    }
+
     private fun tap(at: Offset = center()) {
         compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { click(at) }
         idle(TAP_CONFIRM_MILLIS)
@@ -105,8 +127,8 @@ class PlayerScreenTest {
         now += 5_000
         tap()
         assertFalse(state.overlayShown)
-        tap(Offset(panel.width / 8f, panel.height / 2f))
-        tap(Offset(panel.width * 7 / 8f, panel.height / 2f))
+        tap(leftOfCentre())
+        tap(rightOfCentre())
         assertFalse(state.overlayShown)
         assertEquals(emptyList<String>(), controls.calls)
     }
@@ -115,7 +137,7 @@ class PlayerScreenTest {
     @Covers(149)
     fun tapInTheMiddleHalfWhilePausedStopsAndClosesToTheList() {
         controls.isPlaying = false
-        tap(Offset(panel.width / 8f, panel.height / 2f))
+        tap(leftOfCentre())
         assertEquals(emptyList<Boolean>(), finishes)
         tap()
         assertEquals(listOf("stop"), controls.calls)
@@ -144,7 +166,7 @@ class PlayerScreenTest {
         idle(TAP_CONFIRM_MILLIS)
         assertEquals(listOf("pauseOrResume", "pauseOrResume"), controls.calls)
         assertTrue("a double tap is no single tap, which would hide it", state.overlayShown)
-        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(Offset(panel.width / 8f, panel.height / 2f)) }
+        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(leftOfCentre()) }
         idle(TAP_CONFIRM_MILLIS)
         assertEquals(listOf("pauseOrResume", "pauseOrResume"), controls.calls)
     }
@@ -152,7 +174,7 @@ class PlayerScreenTest {
     @Test
     @Covers(151)
     fun longPressInTheMiddleHalfStopsAndClosesToTheList() {
-        longPress(Offset(panel.width / 8f, panel.height / 2f))
+        longPress(leftOfCentre())
         assertEquals(emptyList<Boolean>(), finishes)
         longPress(center())
         assertEquals(listOf("stop"), controls.calls)
@@ -163,7 +185,7 @@ class PlayerScreenTest {
     @Covers(155)
     fun horizontalSwipeJumpsByItsDistanceInPx() {
         swipeBy(150f, 0f)
-        swipeBy(-100f, 10f, from = Offset(panel.width / 8f, panel.height / 4f))
+        swipeBy(-100f, 10f, from = leftOfCentre(panel.height / 4f))
         assertEquals(listOf("jump 300 right", "jump -200 left"), controls.calls)
     }
 
@@ -240,6 +262,142 @@ class PlayerScreenTest {
         assertFalse("the overlay's 30 s ran out", state.overlayShown)
         swipeBy(40f, 0f, millis = 50)
         assertTrue("a fling too short to jump still shows it", state.overlayShown)
+    }
+
+    @Test
+    @Covers(148)
+    fun tapInTheMiddleHalfStopsARepeatFirst() {
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true)
+        tap()
+        assertEquals(listOf("cancelSeekRepeat"), controls.calls)
+        assertTrue("stopping a repeat shows the overlay with its seek bar", state.content(controls).seekBarShown)
+        controls.isPlaying = false
+        tap()
+        assertEquals("a paused player's repeat is stopped before it closes", listOf("cancelSeekRepeat", "cancelSeekRepeat"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(142)
+    fun aFingerDownOnATopColumnSeeksForwardAtOnce() {
+        down(topLeftColumn)
+        assertEquals("before the finger lifts", listOf("seekForward"), controls.calls)
+        assertTrue(state.overlayShown)
+        assertFalse("a seek shows the overlay without its seek bar", state.content(controls).seekBarShown)
+        up()
+        tap(topRightColumn)
+        assertEquals(listOf("seekForward", "seekForward"), controls.calls)
+        controls.isPlaying = false
+        tap(topLeftColumn)
+        assertEquals("a paused player seeks too, and stays open", listOf("seekForward", "seekForward", "seekForward"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(143)
+    fun aFingerDownOnABottomColumnSeeksBackwardAtOnce() {
+        down(bottomLeftColumn)
+        assertEquals(listOf("seekBackward"), controls.calls)
+        assertFalse(state.content(controls).seekBarShown)
+        up()
+        tap(bottomRightColumn)
+        assertEquals(listOf("seekBackward", "seekBackward"), controls.calls)
+    }
+
+    @Test
+    fun aColumnDoesntSeekWhileForwardSeeksAreCounted() {
+        controls.seekRepeat = SeekRepeatState(forward = true)
+        tap(topLeftColumn)
+        tap(bottomRightColumn)
+        tap(bigButton.also { controls.isRotated = true })
+        assertEquals(emptyList<String>(), controls.calls)
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = false)
+        tap(bottomLeftColumn)
+        assertEquals("a backward repeat counts no forward seeks", listOf("seekBackward", "cancelSeekRepeat"), controls.calls)
+    }
+
+    @Test
+    @Covers(145)
+    fun longPressOnATopColumnStartsAForwardRepeatOrTogglesFast() {
+        longPress(topLeftColumn)
+        assertEquals("the finger down seeks first, as in K4", listOf("seekForward", "seekForwardRepeat"), controls.calls)
+        assertFalse("a repeat shows the overlay without its seek bar", state.content(controls).seekBarShown)
+        controls.calls.clear()
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true)
+        longPress(topRightColumn)
+        assertEquals("the engine toggles fast while forward seeks are counted", listOf("seekForwardRepeat"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(146)
+    fun longPressOnABottomColumnStartsABackwardRepeat() {
+        longPress(bottomLeftColumn)
+        longPress(bottomRightColumn)
+        assertEquals(listOf("seekBackward", "seekBackwardRepeat", "seekBackward", "seekBackwardRepeat"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(147)
+    fun aTapOnAnyColumnStopsARepeat() {
+        tap(topLeftColumn)
+        assertEquals("with no repeat a tap only seeks", listOf("seekForward"), controls.calls)
+        controls.calls.clear()
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true)
+        tap(topLeftColumn)
+        tap(bottomRightColumn)
+        assertEquals(listOf("cancelSeekRepeat", "cancelSeekRepeat"), controls.calls)
+        assertTrue("stopping a repeat shows the overlay with its seek bar", state.content(controls).seekBarShown)
+        controls.calls.clear()
+        controls.isRotated = true
+        tap(bigButton)
+        assertEquals(listOf("cancelSeekRepeat"), controls.calls)
+    }
+
+    @Test
+    @Covers(170)
+    fun aTurnedVideosBigButtonSeeksForwardAndALongPressCloses() {
+        tap(bigButton)
+        longPress(bigButton)
+        assertEquals("a video that isn't turned has no big button", emptyList<String>(), controls.calls)
+        controls.isRotated = true
+        tap(bigButton)
+        assertEquals(listOf("seekForward"), controls.calls)
+        longPress(bigButton)
+        assertEquals(listOf("seekForward", "seekForward", "stop"), controls.calls)
+        assertEquals(listOf(false), finishes)
+    }
+
+    @Test
+    fun theStripsTakeNoTapPressOrSwipeYet() {
+        val strips = listOf(
+            Offset(10f * PX_PER_DP, 200f * PX_PER_DP),
+            Offset(790f * PX_PER_DP, 200f * PX_PER_DP),
+            Offset(400f * PX_PER_DP, 10f * PX_PER_DP),
+        )
+        controls.isPlaying = false
+        for (at in strips) {
+            tap(at)
+            compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(at) }
+            idle(TAP_CONFIRM_MILLIS)
+            longPress(at)
+        }
+        swipe(strips[0], strips[0] + Offset(0f, 150f * PX_PER_DP))
+        swipe(strips[1], strips[1] + Offset(0f, -150f * PX_PER_DP))
+        swipe(strips[2], strips[2] + Offset(150f * PX_PER_DP, 0f))
+        assertEquals(emptyList<String>(), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+        assertTrue("a swipe still shows the overlay", state.overlayShown)
+    }
+
+    @Test
+    fun fromAColumnASwipeSeeksThenJumpsAndAPlainSwipeUpOrDownDoesNothingMore() {
+        swipe(topLeftColumn, topLeftColumn + Offset(150f * PX_PER_DP, 0f))
+        swipe(topRightColumn, topRightColumn + Offset(0f, 150f * PX_PER_DP))
+        swipe(bottomLeftColumn, bottomLeftColumn + Offset(0f, -150f * PX_PER_DP))
+        assertEquals(listOf("seekForward", "jump 300 right", "seekForward", "seekBackward"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
     }
 
     private fun onRoot() = compose.onNode(isRoot())

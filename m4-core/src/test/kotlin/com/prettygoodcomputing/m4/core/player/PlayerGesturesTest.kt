@@ -1,23 +1,80 @@
 package com.prettygoodcomputing.m4.core.player
 
+import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The gesture rules' edges at 320 dpi (2 px per dp): 48 dp and 64 dp scale, 1000 px/s doesn't. */
+/**
+ * The gesture rules' edges at 320 dpi (2 px per dp): 48 dp and 64 dp scale, 1000 px/s doesn't. The zones are checked
+ * on an 800 by 400 dp screen whose panel ends 50 dp above the bottom, as PlayerScreenTest's.
+ */
 class PlayerGesturesTest {
     private val gestures = PlayerGestures(densityDpi = 320)
 
-    private fun fling(dx: Float, dy: Float, vx: Float, vy: Float, duration: Long = 600_000L) =
-        gestures.fling(500f, 300f, 500f + dx, 300f + dy, vx, vy, duration)
+    private fun fling(dx: Float, dy: Float, vx: Float, vy: Float, duration: Long = 600_000L, zone: PanelZone = PanelZone.CENTER) =
+        gestures.fling(zone, 500f, 300f, 500f + dx, 300f + dy, vx, vy, duration)
+
+    private fun zone(x: Float, y: Float = 300f, rotated: Boolean = false, cutoutWidth: Int = 0) =
+        gestures.zone(x, y, WIDTH, SCREEN_HEIGHT, rotated, cutoutWidth)
 
     @Test
-    fun middleHalfIsTheCentreWithBothEdgesOutside() {
-        assertEquals(PanelZone.ANY, gestures.zone(200f, 800))
-        assertEquals(PanelZone.CENTER, gestures.zone(200.5f, 800))
-        assertEquals(PanelZone.CENTER, gestures.zone(599.5f, 800))
-        assertEquals(PanelZone.ANY, gestures.zone(600f, 800))
+    @Covers(140)
+    fun zonesAreTheSideStripsTheSeekColumnsTheTopStripTheMiddleHalfAndTheRest() {
+        assertEquals(PanelZone.LEFT_EDGE, zone(59.5f))
+        assertEquals("a 120 dp column beside the 30 dp strip", PanelZone.SEEK_TOP, zone(60f))
+        assertEquals(PanelZone.SEEK_TOP, zone(299.5f))
+        assertEquals(PanelZone.ANY, zone(300f))
+        assertEquals(PanelZone.ANY, zone(400f))
+        assertEquals(PanelZone.CENTER, zone(400.5f))
+        assertEquals(PanelZone.CENTER, zone(1199.5f))
+        assertEquals(PanelZone.ANY, zone(1200f))
+        assertEquals(PanelZone.ANY, zone(1300f))
+        assertEquals(PanelZone.SEEK_TOP, zone(1300.5f))
+        assertEquals(PanelZone.SEEK_TOP, zone(1540f))
+        assertEquals(PanelZone.RIGHT_EDGE, zone(1540.5f))
+    }
+
+    @Test
+    @Covers(140)
+    fun theColumnsSplitAtHalfTheScreensHeightNotThePanels() {
+        assertEquals(PanelZone.SEEK_TOP, zone(100f, y = 370f))
+        assertEquals("under half the screen, though below half the panel", PanelZone.SEEK_TOP, zone(100f, y = 399.5f))
+        assertEquals(PanelZone.SEEK_BOTTOM, zone(100f, y = 400f))
+        assertEquals(PanelZone.SEEK_BOTTOM, zone(1400f, y = 690f))
+        assertEquals("the strips run the full height", PanelZone.LEFT_EDGE, zone(10f, y = 10f))
+        assertEquals(PanelZone.RIGHT_EDGE, zone(1590f, y = 690f))
+    }
+
+    @Test
+    @Covers(140)
+    fun theTopStripIsAsTallAsTheSideStripsAndOnlyBetweenTheColumns() {
+        assertEquals(PanelZone.TOP_EDGE, zone(800f, y = 59.5f))
+        assertEquals(PanelZone.CENTER, zone(800f, y = 60f))
+        assertEquals(PanelZone.TOP_EDGE, zone(350f, y = 0f))
+        assertEquals("the columns come first", PanelZone.SEEK_TOP, zone(200f, y = 0f))
+    }
+
+    @Test
+    @Covers(170)
+    fun aTurnedVideosBigButtonIsThe80DpThatTheRightColumnLeavesOf200Dp() {
+        assertEquals("the big button reaches into the middle half", PanelZone.CENTER, zone(1140f, rotated = true))
+        assertEquals(PanelZone.BIG_BUTTON, zone(1140.5f, rotated = true))
+        assertEquals(PanelZone.BIG_BUTTON, zone(1300f, rotated = true))
+        assertEquals(PanelZone.SEEK_TOP, zone(1300.5f, rotated = true))
+        assertEquals("the top strip comes first", PanelZone.TOP_EDGE, zone(1200f, y = 10f, rotated = true))
+        assertEquals("only a turned video has it", PanelZone.ANY, zone(1250f))
+        assertEquals(PanelZone.SEEK_BOTTOM, zone(1400f, y = 500f, rotated = true))
+    }
+
+    @Test
+    fun theEdgesWidenToTwiceTheCutoutWhenThatIsWider() {
+        assertEquals(60, gestures.edgeWidth(cutoutWidth = 30))
+        assertEquals(100, gestures.edgeWidth(cutoutWidth = 50))
+        assertEquals(PanelZone.LEFT_EDGE, zone(99.5f, cutoutWidth = 50))
+        assertEquals(PanelZone.SEEK_TOP, zone(100f, cutoutWidth = 50))
+        assertEquals(PanelZone.TOP_EDGE, zone(800f, y = 99.5f, cutoutWidth = 50))
     }
 
     @Test
@@ -51,14 +108,56 @@ class PlayerGesturesTest {
     }
 
     @Test
-    fun tapsAndPressesActOnlyInTheCentre() {
-        assertEquals(GestureAction.ToggleOverlay, gestures.tap(PanelZone.CENTER, playing = true))
-        assertEquals(GestureAction.CloseToList, gestures.tap(PanelZone.CENTER, playing = false))
-        assertEquals(GestureAction.None, gestures.tap(PanelZone.ANY, playing = false))
+    fun swipesFromTheStripsDoNothingAndFromAColumnOnlyAPlainUpOrDownDoesNothing() {
+        for (zone in listOf(PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE, PanelZone.TOP_EDGE)) {
+            assertEquals(GestureAction.None, fling(300f, 0f, 3000f, 0f, zone = zone))
+            assertEquals(GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = zone))
+        }
+        for (zone in listOf(PanelZone.SEEK_TOP, PanelZone.SEEK_BOTTOM)) {
+            assertEquals(GestureAction.Jump(300f, 3000f), fling(300f, 0f, 3000f, 0f, zone = zone))
+            assertEquals(GestureAction.PlayNext(markFinished = false), fling(129f, 200f, 1000f, 3000f, zone = zone))
+            assertEquals(GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = zone))
+            assertEquals(GestureAction.None, fling(0f, -300f, 0f, -3000f, zone = zone))
+        }
+        for (zone in listOf(PanelZone.BIG_BUTTON, PanelZone.ANY)) {
+            assertEquals(GestureAction.Exit, fling(0f, 300f, 0f, 3000f, zone = zone))
+        }
+    }
+
+    @Test
+    fun aFingerDownInAColumnOrOnTheBigButtonSeeksUnlessForwardSeeksAreCounted() {
+        assertEquals(GestureAction.SeekForward, gestures.down(PanelZone.SEEK_TOP, forwardCounted = false))
+        assertEquals(GestureAction.SeekForward, gestures.down(PanelZone.BIG_BUTTON, forwardCounted = false))
+        assertEquals(GestureAction.SeekBackward, gestures.down(PanelZone.SEEK_BOTTOM, forwardCounted = false))
+        for (zone in PanelZone.entries) {
+            assertEquals(GestureAction.None, gestures.down(zone, forwardCounted = true))
+        }
+        for (zone in listOf(PanelZone.CENTER, PanelZone.ANY, PanelZone.TOP_EDGE, PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE)) {
+            assertEquals(GestureAction.None, gestures.down(zone, forwardCounted = false))
+        }
+    }
+
+    @Test
+    fun tapsAndPressesByZone() {
+        assertEquals(GestureAction.ToggleOverlay, gestures.tap(PanelZone.CENTER, playing = true, repeat = false))
+        assertEquals(GestureAction.CloseToList, gestures.tap(PanelZone.CENTER, playing = false, repeat = false))
+        assertEquals(GestureAction.CancelSeekRepeat, gestures.tap(PanelZone.CENTER, playing = true, repeat = true))
+        for (zone in listOf(PanelZone.SEEK_TOP, PanelZone.SEEK_BOTTOM, PanelZone.BIG_BUTTON)) {
+            assertEquals(GestureAction.CancelSeekRepeat, gestures.tap(zone, playing = true, repeat = true))
+            assertEquals(GestureAction.None, gestures.tap(zone, playing = false, repeat = false))
+        }
+        for (zone in listOf(PanelZone.ANY, PanelZone.TOP_EDGE, PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE)) {
+            assertEquals(GestureAction.None, gestures.tap(zone, playing = false, repeat = true))
+            assertEquals(GestureAction.None, gestures.doubleTap(zone))
+        }
         assertEquals(GestureAction.PauseOrResume, gestures.doubleTap(PanelZone.CENTER))
-        assertEquals(GestureAction.None, gestures.doubleTap(PanelZone.ANY))
+        assertEquals(GestureAction.None, gestures.doubleTap(PanelZone.SEEK_TOP))
         assertEquals(GestureAction.CloseToList, gestures.longPress(PanelZone.CENTER))
+        assertEquals(GestureAction.CloseToList, gestures.longPress(PanelZone.BIG_BUTTON))
+        assertEquals(GestureAction.SeekForwardRepeat, gestures.longPress(PanelZone.SEEK_TOP))
+        assertEquals(GestureAction.SeekBackwardRepeat, gestures.longPress(PanelZone.SEEK_BOTTOM))
         assertEquals(GestureAction.None, gestures.longPress(PanelZone.ANY))
+        assertEquals(GestureAction.None, gestures.longPress(PanelZone.TOP_EDGE))
     }
 
     @Test
@@ -75,5 +174,10 @@ class PlayerGesturesTest {
         overlay.show()
         overlay.toggle()
         assertFalse(overlay.isShown)
+    }
+
+    private companion object {
+        const val WIDTH = 1600
+        const val SCREEN_HEIGHT = 800
     }
 }

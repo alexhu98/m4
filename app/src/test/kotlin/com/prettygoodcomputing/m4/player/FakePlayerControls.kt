@@ -25,6 +25,14 @@ class FakePlayerControls : PlayerControls {
         calls += "seekTo $position"
     }
 
+    override fun seekForward() {
+        calls += "seekForward"
+    }
+
+    override fun seekBackward() {
+        calls += "seekBackward"
+    }
+
     override fun jump(distance: Float, velocity: Float) {
         calls += "jump ${distance.toInt()} ${if (velocity > 0) "right" else "left"}"
     }
