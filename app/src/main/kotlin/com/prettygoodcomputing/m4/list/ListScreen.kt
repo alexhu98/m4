@@ -85,6 +85,7 @@ import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
 import com.prettygoodcomputing.m4.core.player.MediaButton
+import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.floatingButtonBorder
 import com.prettygoodcomputing.m4.player.PlayerVolume
@@ -134,7 +135,8 @@ private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
  * and so do the media keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to
  * MainActivity's list branch.
  * Back closes the drawer, or else calls onBack (MainActivity's onBackPressedCallback). onExit is the list's own exits,
- * which keep deleted records; onExitApp is the drawer's Exit.
+ * which keep deleted records; onExitApp is the drawer's Exit. While active is false, as the player opens over it
+ * (MainActivity.hideMainLayout), the drawer shuts at once and the list leaves the focus to the player.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,6 +157,7 @@ fun ListScreen(
     brightness: ScreenBrightness = LocalContext.current.let { context ->
         remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
     },
+    active: Boolean = true,
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -165,9 +168,12 @@ fun ListScreen(
         }
     }
     val focus = remember { FocusRequester() }
-    // the drawer takes the focus as it opens; the list takes it back once it closes
-    LaunchedEffect(drawer.isOpen) {
-        if (!drawer.isOpen) focus.requestFocus()
+    LaunchedEffect(active) {
+        if (!active) drawer.snapTo(DrawerValue.Closed)
+    }
+    // the drawer takes the focus as it opens; the list takes it back once it closes, unless the player is over it
+    LaunchedEffect(drawer.isOpen, active) {
+        if (!drawer.isOpen && active) focus.requestFocus()
     }
     Box(
         Modifier
@@ -453,10 +459,8 @@ private fun FileRow(item: FileItem, selected: Boolean, onClick: () -> Unit) {
 // FileItemRecyclerViewAdapter.formatInfo: "↱ " first for a rotated or portrait file (DataStore.isRotatedVideo), then
 // the size over the position and duration
 internal fun formatInfo(item: FileItem): String =
-    (if (item.rotated) ROTATED_MARKER else "") + LibraryText.formatFileSize(item.fileSize) + "\n" +
+    (if (item.rotated) OverlayText.ROTATED_MARK else "") + LibraryText.formatFileSize(item.fileSize) + "\n" +
         LibraryText.formatTime(item.position, false, " ") + LibraryText.formatTime(item.duration)
-
-private const val ROTATED_MARKER = "\u21B1 "
 
 private fun progressDrawable(icon: ProgressIcon): Int = when (icon) {
     ProgressIcon.NOT_STARTED -> R.drawable.ic_progress_0

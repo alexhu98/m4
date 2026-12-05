@@ -3,11 +3,25 @@ package com.prettygoodcomputing.m4.list
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -16,6 +30,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -86,6 +101,7 @@ class ListDrawerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val calls = mutableListOf<String>()
     private lateinit var model: FolderListModel
+    private var active by mutableStateOf(true)
 
     private val folderT = FakeLocalFolders.folder("Movies/t")
     private val folderU = FakeLocalFolders.folder("u")
@@ -114,7 +130,13 @@ class ListDrawerTest {
                     onBack = { calls += "back" },
                     onFolders = { calls += "folders" },
                     onSettings = { calls += "settings" },
+                    active = active,
                 )
+                if (!active) {
+                    val focus = remember { FocusRequester() }
+                    LaunchedEffect(focus) { focus.requestFocus() }
+                    Box(Modifier.fillMaxSize().focusRequester(focus).focusable().testTag(PLAYER))
+                }
             }
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
@@ -306,6 +328,30 @@ class ListDrawerTest {
     }
 
     @Test
+    @Covers(31)
+    fun thePlayerOpeningOverTheListShutsTheDrawerAtOnceAndKeepsTheFocus() {
+        list(folderT, "clip a.mp4" to GIB)
+        show(folderT)
+        openDrawer()
+        compose.mainClock.autoAdvance = false
+        active = false
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        drawerClosed()
+        compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        compose.onNodeWithTag(PLAYER).assertIsFocused()
+
+        active = true
+        Snapshot.sendApplyNotifications()
+        compose.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        compose.onNodeWithTag(PLAYER).assertDoesNotExist()
+        assertEquals("the list takes the focus back", 1, compose.onAllNodes(isFocused()).fetchSemanticsNodes().size)
+        compose.mainClock.autoAdvance = true
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
     @Covers(50)
     fun withNoFolderAPickChangesNothing() {
         show()
@@ -356,6 +402,7 @@ class ListDrawerTest {
     }
 
     private companion object {
+        const val PLAYER = "player"
         const val NOW = 1_700_000_000_000L
         const val BOOT_TIME = 10_000_000L
 

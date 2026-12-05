@@ -129,6 +129,7 @@ class MainActivity : ComponentActivity() {
                             onMediaButton = mediaButtons::press,
                             onMediaButtonRelease = mediaButtons::release,
                             brightness = brightness,
+                            active = state == null,
                         )
                     },
                 ) {
