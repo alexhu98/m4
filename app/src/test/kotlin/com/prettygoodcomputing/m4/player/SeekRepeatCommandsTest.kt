@@ -181,6 +181,7 @@ class SeekRepeatCommandsTest {
         assertFalse(readBack(m4).fast)
         assertTheRepeatStopped()
 
+        engine.pause()
         engine.seek(SeekAction.SeekTo(600_000L))
         settleLoad()
         val backFrom = seekLog.size

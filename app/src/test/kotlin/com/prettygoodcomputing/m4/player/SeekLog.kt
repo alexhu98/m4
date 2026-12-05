@@ -7,8 +7,7 @@ import org.junit.Assert.assertTrue
 
 /**
  * The seeks a player makes, each with the clock's time and how far it went from where the player was, and the times
- * the player became ready. With an auto-advancing FakeClock, how long a load takes on that clock follows the real
- * loader thread, so a repeat's pace is checked against the readies it waited for rather than as a fixed total.
+ * the player became ready.
  */
 class SeekLog(player: Player, private val clock: Clock) {
     class Seek(val at: Long, val step: Long)
@@ -36,7 +35,7 @@ class SeekLog(player: Player, private val clock: Clock) {
 
     fun assertRepeatPace(from: Int) {
         seeks.drop(from).zipWithNext { earlier, later ->
-            val ready = readies.lastOrNull { it in earlier.at..later.at }
+            val ready = readies.lastOrNull { it in earlier.at until later.at }
             val pace = "seeks at ${earlier.at} and ${later.at}, ready at $ready"
             assertTrue(pace, later.at - earlier.at >= SeekQueue.SEEK_REPEAT_DELAY_LONG)
             assertTrue(pace, ready != null && later.at - ready <= SeekQueue.SEEK_REPEAT_DELAY_LONG)

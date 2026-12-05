@@ -25,6 +25,7 @@ import com.prettygoodcomputing.m4.core.library.MediaSourceType
 import com.prettygoodcomputing.m4.core.playback.PlayItem
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.SeekAction
+import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -451,6 +452,8 @@ class PlayerEngineTest {
         val a = long("a.mp4")
         engine.open(a, listOf(a))
         ready()
+        clock.advanceTime(SeekQueue.SEEK_REPEAT_DELAY_LONG + 1)
+        run(player).untilPendingCommandsAreFullyHandled()
         val seeks = SeekLog(player, clock)
 
         engine.seekForwardRepeat()
