@@ -209,6 +209,8 @@ fun ListScreen(
                             onPortraitFirst = model::togglePortraitFirst,
                             onMenu = { scope.launch { drawer.open() } },
                             onRefresh = model::refresh,
+                            onFlagAllFinished = model::flagAllFinished,
+                            onDeleteAllFinished = model::deleteAllFinished,
                             onExit = onExit,
                             onBrightness = brightness::step,
                         )

@@ -14,8 +14,10 @@ import com.prettygoodcomputing.m4.core.remote.Timers
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.ListActions
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -26,7 +28,8 @@ import kotlinx.coroutines.withContext
  * screen, each folder's shown list and highlighted file, the selected file per folder (K4's mSelectedItemMap, saved
  * with the folder on every change), selection mode's selected files (K4's action mode), the refresh spinner and the
  * folders already refreshed this session. A folder's list loads from FileLists' cache, or by a refresh when there is
- * none; each load runs the media scan after it. Call it on the main thread; refreshes and scans run on io.
+ * none; each load runs the media scan after it. Move, Flag and Delete go through actions, which tests without them
+ * may leave out. Call it on the main thread; refreshes and scans run on io.
  */
 class FolderListModel(
     private val settings: FolderSettings,
@@ -36,6 +39,7 @@ class FolderListModel(
     private val scope: CoroutineScope,
     private val io: CoroutineContext,
     private val timers: Timers,
+    private val actions: ListActions? = null,
     wallClock: () -> Long,
 ) {
     var folders by mutableStateOf(settings.selectedFolders())
@@ -77,6 +81,7 @@ class FolderListModel(
     private val refreshes = mutableMapOf<String, Mutex>()
     private val refreshedFolders = mutableSetOf<String>()
     private var dismissRefresh: Cancelable? = null
+    private var pendingRefresh: Cancelable? = null
     private var lastPauseTime = 0L
 
     init {
@@ -197,6 +202,7 @@ class FolderListModel(
 
     // MainActivity.onRefresh, the pull down: the selection cleared, selection mode's too, and the folder rescanned
     fun pullRefresh() {
+        cancelPendingRefresh()
         endSelection()
         refreshing = true
         setSelectedItem("")
@@ -253,6 +259,79 @@ class FolderListModel(
             files.updateAll(selected, ListRules::toggleFinished)
             notifyDataSetChanged()
         }
+    }
+
+    // MainActivity.rotateFiles: the mode ends, then after 100 ms each selected file's rotated flag turns over and the page
+    // redraws, in the same order
+    fun rotateSelection() {
+        val selected = selection
+        endSelection()
+        timers.post(COROUTINE_INTERACTIVE_DELAY) {
+            files.updateAll(selected) { items -> items.map { it.copy(rotated = !it.rotated) } }
+            notifyDataSetChanged()
+        }
+    }
+
+    // onActionItemClicked's Move, Flag and Delete: the selected files leave the page, and the mode ends
+    fun moveSelection() = actOnSelection { actions?.move(it) }
+
+    fun flagSelection() = actOnSelection { actions?.flag(it) }
+
+    fun deleteSelection() = actOnSelection { actions?.delete(it) }
+
+    // MainActivity.flagAllFinished and deleteAllFinished: the folder on screen's finished files, from its cached list
+    fun flagAllFinished() = act(finishedFiles()) { actions?.flag(it) }
+
+    fun deleteAllFinished() = act(finishedFiles()) { actions?.delete(it) }
+
+    private fun finishedFiles(): List<String> = lists.cached(currentFolder).filter { files[it].finished }
+
+    private fun actOnSelection(action: suspend (List<String>) -> Unit) {
+        val selected = selection
+        act(selected, action)
+        endSelection()
+    }
+
+    // MainActivity.moveFiles, flagFiles and deleteFiles: notifyItemsRemoved takes the files off the page on screen at
+    // once, then the action runs and an emptied page is rescanned
+    private fun act(urls: List<String>, action: suspend (List<String>) -> Unit) {
+        val folder = currentFolder
+        if (folder.isNotEmpty()) {
+            val removed = urls.toHashSet()
+            shown[folder] = fileList(folder).filter { it !in removed }
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            action(urls)
+            refreshIfEmpty()
+        }
+    }
+
+    // MainActivity.refreshIfEmpty: the page on screen, once empty, loses its selection and is rescanned 1 s later
+    // without the spinner (mRefreshAction's refresh()); the subtitle reads the records again either way
+    private fun refreshIfEmpty() {
+        if (fileList(currentFolder).isEmpty()) {
+            setSelectedItem("")
+            cancelPendingRefresh()
+            pendingRefresh = timers.post(REFRESH_DELAY) {
+                pendingRefresh = null
+                rescan()
+            }
+        }
+        recordChanges++
+    }
+
+    private fun rescan() {
+        val folder = currentFolder
+        if (folder.isEmpty()) {
+            return
+        }
+        notifyDataSetChanged()
+        load(folder, force = true)
+    }
+
+    private fun cancelPendingRefresh() {
+        pendingRefresh?.cancel()
+        pendingRefresh = null
     }
 
     // MainActivity.onPlayerFragmentFinish closing to the list: the file that played is selected and scrolled to
@@ -373,5 +452,6 @@ class FolderListModel(
     companion object {
         const val DISMISS_REFRESH_DELAY = 750L
         const val COROUTINE_INTERACTIVE_DELAY = 100L
+        const val REFRESH_DELAY = 1_000L
     }
 }

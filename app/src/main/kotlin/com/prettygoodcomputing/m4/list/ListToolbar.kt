@@ -57,6 +57,8 @@ const val LIST_SUBTITLE_TAG = "list-subtitle"
 const val TOOLBAR_TAP_TAG = "toolbar-tap"
 const val REFRESH_BUTTON_TAG = "refresh-button"
 const val SORT_BUTTON_TAG = "sort-button"
+const val FLAG_ALL_FINISHED_TAG = "flag-all-finished"
+const val DELETE_ALL_FINISHED_TAG = "delete-all-finished"
 const val MENU_BUTTON_TAG = "menu-button"
 
 // ThemeOverlay.AppCompat.Dark's textColorSecondary, K4's toolbar subtitle
@@ -90,10 +92,10 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
 /**
  * K4's AppCompat toolbar in landscape (app_bar_main.xml, menu_main.xml): 48 dp high, the drawer's icon in a 56 dp
  * navigation button at the start, the title (14 dp, medium) over the subtitle (12 dp) at 72 dp
- * (contentInsetStartWithNavigation), then Sort and Refresh as 48 dp actions at the end, in K4's menu order. A single
- * tap anywhere but the icon and the actions closes M4 and a swipe right or left steps the brightness up or down
- * (MainActivity.ActionBarGestureListener); its long press (row 27) is a later row, and so are Flag All Finished and
- * Delete All Finished (Phase 3).
+ * (contentInsetStartWithNavigation), then Sort, Flag All Finished, Refresh and Delete All Finished as 48 dp actions at
+ * the end, in K4's menu order; Flag All Finished hides for a folder whose name starts with "z"
+ * (MainActivity.updateActionBarImpl). A single tap anywhere but the icon and the actions closes M4 and a swipe right or
+ * left steps the brightness up or down (MainActivity.ActionBarGestureListener); its long press (row 27) is a later row.
  */
 @Composable
 internal fun ListToolbar(
@@ -105,6 +107,8 @@ internal fun ListToolbar(
     onPortraitFirst: () -> Unit,
     onMenu: () -> Unit,
     onRefresh: () -> Unit,
+    onFlagAllFinished: () -> Unit,
+    onDeleteAllFinished: () -> Unit,
     onExit: () -> Unit,
     onBrightness: (brighter: Boolean) -> Unit,
 ) {
@@ -175,7 +179,21 @@ internal fun ListToolbar(
                 SortPopup(sortBy(), portraitFirst(), onSort, onPortraitFirst, onDismiss = { sorting = false })
             }
         }
+        if (!title.startsWith("z")) {
+            ToolbarAction(
+                painterResource(R.drawable.ic_menu_flag),
+                stringResource(R.string.action_flag_all_finished),
+                FLAG_ALL_FINISHED_TAG,
+                onFlagAllFinished,
+            )
+        }
         ToolbarAction(painterResource(android.R.drawable.stat_notify_sync), stringResource(R.string.action_refresh), REFRESH_BUTTON_TAG, onRefresh)
+        ToolbarAction(
+            painterResource(R.drawable.ic_menu_delete),
+            stringResource(R.string.action_delete_all_finished),
+            DELETE_ALL_FINISHED_TAG,
+            onDeleteAllFinished,
+        )
     }
 }
 

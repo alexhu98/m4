@@ -271,12 +271,11 @@ class SelectionModeTest {
     @Test
     fun theOtherActionsEndTheMode() {
         show()
-        for (action in listOf(MOVE_TAG, FLAG_TAG, ROTATE_TAG, DELETE_SELECTED_TAG)) {
-            longPress(a)
+        for ((action, row) in listOf(ROTATE_TAG to a, MOVE_TAG to a, FLAG_TAG to b, DELETE_SELECTED_TAG to c)) {
+            longPress(row)
             tap(action)
             assertFalse("$action ended the mode", selecting())
         }
-        assertEquals(listOf(a, b, c), model.fileList(folderT))
     }
 
     @Test

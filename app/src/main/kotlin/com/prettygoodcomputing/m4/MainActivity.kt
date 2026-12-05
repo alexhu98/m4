@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
             lifecycleScope,
             Dispatchers.IO,
             ClockTimers(),
+            M4Application.listActions,
             System::currentTimeMillis,
         ).also { list ->
             list.onPlay = ::playFromList
