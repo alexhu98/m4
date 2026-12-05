@@ -39,14 +39,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
+import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.player.GestureAction
+import com.prettygoodcomputing.m4.core.player.OverlayHold
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
@@ -71,6 +75,14 @@ interface PlayerControls {
     // the playing file's saved position and duration, the duration 0 while unknown
     val savedPosition: Long
     val savedDuration: Long
+
+    // the playing file's saved video size and file size, 0 while unknown
+    val savedWidth: Int
+    val savedHeight: Int
+    val savedFileSize: Long
+
+    // the video's size as the player reports it, VideoSize.UNKNOWN before its first frame and with no picture
+    val videoSize: VideoSize
 
     // the playing file is marked rotated (a turned video)
     val isRotated: Boolean
@@ -99,12 +111,16 @@ interface PlayerControls {
 }
 
 /**
- * The player screen's own state: whether the overlay, its seek bar and the volume bar show and whether the screen
- * stays on, redrawn by K4's 1 s tick (PlayerFragment.updateProgress), which also reads the saved record again. Every
- * show checks the volume bar's 5 s and starts the tick over, as K4's showControls runs updateProgress; a hide doesn't.
+ * The player screen's own state: whether the overlay, its seek bar and the volume bar show, what the clock says and
+ * whether the screen stays on, redrawn by K4's 1 s tick (PlayerFragment.updateProgress), which also reads the saved
+ * record again. Every show checks the volume bar's 5 s and starts the tick over, as K4's showControls runs
+ * updateProgress; a hide doesn't. The clock is read when it comes into view and every 60 s while it stays (updateClock).
  */
 @Stable
-class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
+class PlayerScreenState(
+    private val clock: () -> String = { "" },
+    private val now: () -> Long = SystemClock::elapsedRealtime,
+) {
     private val overlay = OverlayTimer(now)
     private val volumeBar = VolumeBarTimer(now)
     private val screenOn = ScreenOnTimer(now)
@@ -114,8 +130,14 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     // a seek bar seek's position, shown until the next tick reads the record the seek updated
     private var seekPosition: Long? = null
 
+    private var clockText = ""
+
+    // when the clock was last read, null while it is out of view
+    private var clockReadAt: Long? = null
+
     internal var tickRestarter: () -> Unit = {}
 
+    // the overlay's 30 s from its last show, which a tap's toggle goes by
     val overlayShown: Boolean
         get() {
             changes
@@ -126,18 +148,39 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     fun showOverlay(withSeekBar: Boolean = true) {
         overlay.show(withSeekBar)
         restartTick()
+        updateClock(visible = true)
         changes++
     }
 
-    fun toggleOverlay() {
-        overlay.toggle()
+    fun toggleOverlay(controls: PlayerControls) {
+        val held = isHeld(controls)
+        overlay.toggle(held)
         if (overlay.isShown) restartTick()
+        updateClock(overlay.isVisible(held))
         changes++
     }
 
     private fun restartTick() {
         volumeBar.tick()
         tickRestarter()
+    }
+
+    private fun position(controls: PlayerControls): Long = seekPosition ?: controls.savedPosition
+
+    private fun isHeld(controls: PlayerControls): Boolean {
+        val seekRepeat = controls.seekRepeat
+        return OverlayHold.holds(position(controls), controls.savedDuration, seekRepeat.repeat, seekRepeat.speed)
+    }
+
+    private fun updateClock(visible: Boolean) {
+        val readAt = clockReadAt
+        when {
+            !visible -> clockReadAt = null
+            readAt == null || now() - readAt >= OverlayTimer.CLOCK_INTERVAL -> {
+                clockText = clock()
+                clockReadAt = now()
+            }
+        }
     }
 
     val volumeBarShown: Boolean
@@ -151,6 +194,7 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
         volumeBar.show(volume.volume, volume.maxVolume)
         overlay.show(withSeekBar = false)
         restartTick()
+        updateClock(visible = true)
         changes++
     }
 
@@ -161,11 +205,13 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
             return screenKeptOn
         }
 
-    fun tick(isPlaying: Boolean) {
-        overlay.tick()
-        volumeBar.tick()
-        screenKeptOn = screenOn.keepOn(isPlaying)
+    fun tick(controls: PlayerControls) {
         seekPosition = null
+        val held = isHeld(controls)
+        overlay.tick(held)
+        volumeBar.tick()
+        screenKeptOn = screenOn.keepOn(controls.isPlaying)
+        updateClock(controls.url.isNotEmpty() && overlay.isVisible(held))
         changes++
     }
 
@@ -173,27 +219,41 @@ class PlayerScreenState(now: () -> Long = SystemClock::elapsedRealtime) {
     fun seek(controls: PlayerControls, progress: Int) {
         overlay.show()
         restartTick()
+        updateClock(visible = true)
         val position = progress * 1000L
         controls.seekTo(position)
         seekPosition = position.takeIf { controls.isPlaying }
         changes++
     }
 
-    fun content(controls: PlayerControls): OverlayContent {
+    fun content(controls: PlayerControls, paused: String): OverlayContent {
         changes
         val url = controls.url
         val content = if (url.isEmpty()) {
             OverlayContent.NONE
         } else {
-            val position = seekPosition ?: controls.savedPosition
+            val position = position(controls)
             val duration = controls.savedDuration
+            val seekRepeat = controls.seekRepeat
+            val held = isHeld(controls)
+            val videoSize = controls.videoSize
+            val hasVideo = videoSize.width > 0 && videoSize.height > 0
             OverlayContent(
-                shown = overlay.isShown,
-                timeLines = OverlayText.timeLines(position, duration),
+                shown = overlay.isVisible(held),
+                timeLines = OverlayText.timeLines(position, duration, seekRepeat.speed, seekRepeat.forward && seekRepeat.fast),
                 fileName = OverlayText.fileName(url),
-                seekBarShown = overlay.isSeekBarShown,
+                seekBarShown = overlay.isSeekBarShown(held, seekRepeat.repeat),
                 seekBarMax = OverlayText.seconds(duration),
                 seekBarProgress = OverlayText.seconds(position),
+                infoLines = OverlayText.infoLines(
+                    controls.isRotated,
+                    paused.takeUnless { controls.isPlaying },
+                    if (videoSize.width == 0) controls.savedWidth else videoSize.width,
+                    if (videoSize.height == 0) controls.savedHeight else videoSize.height,
+                    controls.savedFileSize,
+                ),
+                clock = clockText,
+                audioOnly = !hasVideo,
             )
         }
         return content.copy(volumeBarShown = volumeBar.isShown, volumeBarMax = volumeBar.max, volumeBarProgress = volumeBar.progress)
@@ -212,7 +272,7 @@ fun PlayerScreen(
     controls: PlayerControls,
     onFinish: (exitApp: Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    state: PlayerScreenState = remember { PlayerScreenState() },
+    state: PlayerScreenState = LocalContext.current.let { context -> remember(context) { PlayerScreenState(clock = InfoClock(context)) } },
     volume: PlayerVolume = LocalContext.current.let { context -> remember(context) { StreamVolume(context.applicationContext) } },
 ) {
     val context = LocalContext.current
@@ -226,7 +286,7 @@ fun PlayerScreen(
         val handler = Handler(Looper.getMainLooper())
         val tick = object : Runnable {
             override fun run() {
-                state.tick(currentControls.value.isPlaying)
+                state.tick(currentControls.value)
                 handler.postDelayed(this, OverlayTimer.TICK_INTERVAL)
             }
         }
@@ -242,7 +302,7 @@ fun PlayerScreen(
         }
     }
     PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated))
-    val content = state.content(controls)
+    val content = state.content(controls, stringResource(R.string.media_paused))
     val drawn = rememberUpdatedState(content)
     val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }
     Box(
@@ -264,7 +324,7 @@ fun PlayerScreen(
                     onSeek = { seek.value(it) },
                 ),
         )
-        if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax)
+        if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, content.colors)
         PlayerOverlay(content)
         Box(
             Modifier
@@ -358,7 +418,7 @@ private class PlayerTouches(
     private fun act(action: GestureAction) {
         when (action) {
             GestureAction.None -> {}
-            GestureAction.ToggleOverlay -> state.toggleOverlay()
+            GestureAction.ToggleOverlay -> state.toggleOverlay(controls)
             GestureAction.PauseOrResume -> {
                 controls.pauseOrResume()
                 state.showOverlay()

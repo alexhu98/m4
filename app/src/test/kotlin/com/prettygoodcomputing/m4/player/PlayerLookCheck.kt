@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.media3.common.VideoSize
 import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -16,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Renders the player with its overlay as the S26 shows K4's (docs/reference/k4-s26-player.jpg): 2340 x 1080 px at 3.0
- * density, at 38:15 of 42:46, over black. Only with -PlookCheck=<png path>.
+ * density, at 38:15 of 42:46 of a 1920 x 960 video of 984M, at 85% and 3:42, over black. Only with -PlookCheck=<png path>.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -33,8 +34,10 @@ class PlayerLookCheck {
             url = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Show%20102.mkv.streaming"
             savedPosition = 2_295_000
             savedDuration = 2_566_000
+            savedFileSize = 984L * 1024 * 1024
+            videoSize = VideoSize(1920, 960)
         }
-        val state = PlayerScreenState().apply { showOverlay() }
+        val state = PlayerScreenState({ "85% 3:42" }).apply { showOverlay() }
         compose.setContent { PlayerScreen(controls, onFinish = {}, state = state) }
         val bitmap = compose.onNode(isRoot()).captureToImage().asAndroidBitmap()
         File(out).apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

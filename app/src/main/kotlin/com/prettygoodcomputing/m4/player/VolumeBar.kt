@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,12 +42,12 @@ class StreamVolume(context: Context, private val flags: Int = 0) : PlayerVolume 
 }
 
 /**
- * XorPlayerView.drawPanels' volume bar in the white-outline style (P2-D06): 240 dp wide, centred, its centre half a text
+ * XorPlayerView.drawPanels' volume bar in the overlay's colours: 240 dp wide, centred, its centre half a text
  * line (the 14 dp info text's descent minus ascent) below the top; the volume as a 6 dp bar from the left, the rest a
  * 2 dp track, both rounded, every outline drawn before the fills.
  */
 @Composable
-internal fun VolumeBar(progress: Int, max: Int, modifier: Modifier = Modifier) {
+internal fun VolumeBar(progress: Int, max: Int, colors: OverlayColors, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
     val lineStep = remember(density) { infoLineStep(density) }
     Canvas(modifier.fillMaxSize().testTag(VOLUME_BAR_TAG)) {
@@ -60,7 +59,7 @@ internal fun VolumeBar(progress: Int, max: Int, modifier: Modifier = Modifier) {
         val trackRight = trackLeft + barWidth
         val fillRight = trackLeft + barWidth * (progress.toFloat() / max)
         val outline = Stroke(width = 1f * density, join = StrokeJoin.Round)
-        for ((color, style) in listOf(Color.Black to outline, Color.White to Fill)) {
+        for ((color, style) in listOf(colors.outline to outline, colors.fill to Fill)) {
             if (fillRight < trackRight) {
                 val r = trackThickness / 2f
                 drawRoundRect(color, Offset(fillRight, centerY - r), Size(trackRight - fillRight, trackThickness), CornerRadius(r), style)

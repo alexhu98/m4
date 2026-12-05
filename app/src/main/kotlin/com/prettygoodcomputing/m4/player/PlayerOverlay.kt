@@ -7,8 +7,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -37,8 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.prettygoodcomputing.m4.core.player.SeekBarTrack
 
 /**
- * What the overlay draws (XorPlayerView's time panel, file name and seek bar), read from the saved record, and the
- * volume bar, which shows and hides on its own.
+ * What the overlay draws (XorPlayerView's info bar, time panel, file name, clock and seek bar), read from the saved
+ * record, and the volume bar, which shows and hides on its own. With no picture (audioOnly) all of it is drawn grey.
  */
 @Immutable
 data class OverlayContent(
@@ -51,10 +55,15 @@ data class OverlayContent(
     val volumeBarShown: Boolean = false,
     val volumeBarMax: Int = 0,
     val volumeBarProgress: Int = 0,
+    val infoLines: List<String> = emptyList(),
+    val clock: String = "",
+    val audioOnly: Boolean = false,
 ) {
     val seekBarDrawn: Boolean get() = seekBarShown && seekBarMax > 0
 
     val volumeBarDrawn: Boolean get() = volumeBarShown && volumeBarMax > 0
+
+    val colors: OverlayColors get() = if (audioOnly) OverlayColors.AUDIO else OverlayColors.VIDEO
 
     companion object {
         val NONE = OverlayContent(false, emptyList(), "", false, 0, 0)
@@ -62,17 +71,39 @@ data class OverlayContent(
 }
 
 /**
- * XorPlayerView.drawPanels in its white-outline style (P2-D06): 14 dp text of weight 600, white with a 2 dp black stroke
- * half outside it, 4 dp in from the sides and 2 dp from the top and bottom; the time panel top right, the file name
- * bottom left cut with "…" 8 dp short of the right margin (row 185's clock, Phase 3, would sit there); the seek bar
- * white with a 1 dp black outline. It takes no touches.
+ * The overlay's fill and outline: over a video K4's white-outline style (P2-D06), white with a black outline; with no
+ * picture (XorPlayerView.hasVideo false) its audio paints, grey #BFBFBF with an outline of black at alpha 200.
+ */
+@Immutable
+data class OverlayColors(val fill: Color, val outline: Color) {
+    companion object {
+        val VIDEO = OverlayColors(Color.White, Color.Black)
+        val AUDIO = OverlayColors(Color(191, 191, 191), Color(0, 0, 0, 200))
+    }
+}
+
+/**
+ * XorPlayerView.drawPanels: 14 dp text of weight 600, filled with a 2 dp stroke of the outline colour half outside it,
+ * 4 dp in from the sides and 2 dp from the top and bottom; the info bar top left, the time panel top right, the clock
+ * bottom right and the file name bottom left, cut with "…" 8 dp short of the clock; the seek bar filled with a 1 dp
+ * outline. It takes no touches.
  */
 @Composable
 internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifier) {
     if (!content.shown) return
-    val fill = rememberInfoTextStyle(Fill, Color.White)
-    val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), Color.Black)
+    val colors = content.colors
+    val fill = rememberInfoTextStyle(Fill, colors.fill)
+    val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), colors.outline)
     Box(modifier.fillMaxSize()) {
+        if (content.infoLines.isNotEmpty()) {
+            OutlinedText(
+                content.infoLines.joinToString("\n"),
+                fill,
+                outline,
+                Modifier.align(Alignment.TopStart).padding(top = V_MARGIN, start = H_MARGIN).testTag(INFO_BAR_TAG),
+                TextAlign.Start,
+            )
+        }
         if (content.timeLines.isNotEmpty()) {
             OutlinedText(
                 content.timeLines.joinToString("\n"),
@@ -82,21 +113,22 @@ internal fun PlayerOverlay(content: OverlayContent, modifier: Modifier = Modifie
                 TextAlign.End,
             )
         }
-        if (content.fileName.isNotEmpty()) {
-            OutlinedText(
-                content.fileName,
-                fill,
-                outline,
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = H_MARGIN, end = H_MARGIN + FILE_NAME_GAP, bottom = V_MARGIN)
-                    .testTag(FILE_NAME_TAG),
-                TextAlign.Start,
-                singleLine = true,
-            )
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = H_MARGIN, end = H_MARGIN, bottom = V_MARGIN),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (content.fileName.isNotEmpty()) {
+                    OutlinedText(content.fileName, fill, outline, Modifier.testTag(FILE_NAME_TAG), TextAlign.Start, singleLine = true)
+                }
+            }
+            Spacer(Modifier.width(FILE_NAME_GAP))
+            if (content.clock.isNotEmpty()) {
+                OutlinedText(content.clock, fill, outline, Modifier.testTag(CLOCK_TAG), TextAlign.End, singleLine = true)
+            }
         }
         if (content.seekBarDrawn) {
-            Canvas(Modifier.fillMaxSize().testTag(SEEK_BAR_TAG)) { drawSeekBar(content.seekBarProgress, content.seekBarMax) }
+            Canvas(Modifier.fillMaxSize().testTag(SEEK_BAR_TAG)) { drawSeekBar(content.seekBarProgress, content.seekBarMax, colors) }
         }
     }
 }
@@ -129,7 +161,7 @@ private fun rememberInfoTextStyle(drawStyle: DrawStyle, color: Color): TextStyle
 }
 
 // the track's two halves leave a gap round the thumb; every shape's outline goes first, so it never darkens a fill
-private fun DrawScope.drawSeekBar(progress: Int, max: Int) {
+private fun DrawScope.drawSeekBar(progress: Int, max: Int, colors: OverlayColors) {
     val track = SeekBarTrack(size.width, size.height, density)
     val thickness = SeekBarTrack.TRACK_THICKNESS_DP * density
     val thumbRadius = SeekBarTrack.THUMB_RADIUS_DP * density
@@ -139,7 +171,7 @@ private fun DrawScope.drawSeekBar(progress: Int, max: Int) {
     val rightStart = (thumbX + thumbGap).coerceAtMost(track.right)
     val top = track.centerY - thickness / 2f
     val outline = Stroke(width = 1f * density, join = StrokeJoin.Round)
-    for ((color, style) in listOf(Color.Black to outline, Color.White to Fill)) {
+    for ((color, style) in listOf(colors.outline to outline, colors.fill to Fill)) {
         if (leftEnd > track.left) {
             drawRect(color, Offset(track.left, top), Size(leftEnd - track.left, thickness), style = style)
         }
@@ -174,6 +206,8 @@ internal fun Modifier.seekBarDrag(enabled: () -> Boolean, max: () -> Int, onSeek
 const val TIME_PANEL_TAG = "timePanel"
 const val FILE_NAME_TAG = "fileName"
 const val SEEK_BAR_TAG = "seekBar"
+const val INFO_BAR_TAG = "infoBar"
+const val CLOCK_TAG = "clock"
 
 private val TEXT_SIZE = 14.dp
 private val H_MARGIN = 4.dp

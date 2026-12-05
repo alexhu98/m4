@@ -21,6 +21,7 @@ import com.prettygoodcomputing.m4.folders.FoldersActivity
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
 import com.prettygoodcomputing.m4.player.ClockTimers
+import com.prettygoodcomputing.m4.player.InfoClock
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
@@ -94,7 +95,7 @@ class MainActivity : ComponentActivity() {
             playback.playItem(url)
             return
         }
-        player = PlayerScreenState().apply { showOverlay() }
+        player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
         playback.open(url, files)
     }
 

@@ -2,7 +2,15 @@ package com.prettygoodcomputing.m4.player
 
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -14,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
@@ -34,9 +43,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The player overlay on Robolectric at xhdpi (2 px per dp) on a 1600 x 800 px screen: the time panel, the file name and
- * the seek bar, where XorPlayerView draws them, the seek bar's drag, the 30 s hide on K4's 1 s tick, and the video in
- * Fill.
+ * The player overlay on Robolectric at xhdpi (2 px per dp) on a 1600 x 800 px screen: the info bar, the time panel, the
+ * file name, the clock and the seek bar, where XorPlayerView draws them and in its colours, the seek bar's drag, when
+ * the overlay shows on K4's 1 s tick, and the video in Fill. The fake's file is 5 min into 10, clear of the start and
+ * the end, which hold the overlay up.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,7 +57,9 @@ class PlayerOverlayTest {
 
     private val controls = FakePlayerControls()
     private var now = 1_000_000L
-    private val state = PlayerScreenState { now }
+    private var clockTime = "9:41"
+    private var clockReads = 0
+    private val state = PlayerScreenState({ clockReads++; "85% $clockTime" }) { now }
     private var screen = IntSize.Zero
 
     private fun show() {
@@ -87,14 +99,28 @@ class PlayerOverlayTest {
     fun timePanelShowsThePositionOverTheDurationTopRight() {
         show()
         tap()
-        node(TIME_PANEL_TAG).assertTextEquals("0:00\n10:00")
+        node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00")
         assertEquals(screen.width - 4f * PX_PER_DP, bounds(TIME_PANEL_TAG).right)
         assertEquals(2f * PX_PER_DP, bounds(TIME_PANEL_TAG).top)
         controls.savedPosition = 3_723_000
         controls.savedDuration = 0
-        node(TIME_PANEL_TAG).assertTextEquals("0:00\n10:00")
+        node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00")
         idle(1_000)
         node(TIME_PANEL_TAG).assertTextEquals("1:02:03")
+        controls.savedPosition = 300_000
+        controls.savedDuration = 600_000
+        controls.seekRepeat = SeekRepeatState(speed = 3f)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("3x 5:00\n10:00")
+        controls.seekRepeat = SeekRepeatState(speed = 6f)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("6x 5:00\n10:00")
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true, fast = true)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("5:00 >>\n10:00 >>")
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = false, fast = true)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00")
     }
 
     @Test
@@ -110,7 +136,7 @@ class PlayerOverlayTest {
         idle(1_000)
         node(FILE_NAME_TAG).assertTextEquals("Long Name ".repeat(30) + "End.mkv")
         assertTrue(layout(FILE_NAME_TAG).isLineEllipsized(0))
-        assertEquals(screen.width - 12f * PX_PER_DP, bounds(FILE_NAME_TAG).right)
+        assertEquals("8 dp short of the clock", bounds(CLOCK_TAG).left - 8f * PX_PER_DP, bounds(FILE_NAME_TAG).right)
     }
 
     private fun layout(tag: String): TextLayoutResult {
@@ -152,6 +178,7 @@ class PlayerOverlayTest {
     @Test
     @Covers(171)
     fun draggingAlongTheSeekBarSeeksByTheSecond() {
+        controls.savedPosition = 120_000
         show()
         tap()
         val track = 1200f
@@ -165,7 +192,7 @@ class PlayerOverlayTest {
         controls.isPlaying = false
         drag(listOf(Offset(800f, seekBarY)))
         assertEquals(listOf("seekTo 300000", "seekTo 300000"), controls.calls)
-        node(TIME_PANEL_TAG).assertTextEquals("0:00\n10:00")
+        node(TIME_PANEL_TAG).assertTextEquals("2:00\n10:00")
         controls.isPlaying = true
         tap()
         controls.calls.clear()
@@ -233,6 +260,193 @@ class PlayerOverlayTest {
         node(FILE_NAME_TAG).assertDoesNotExist()
         node(SEEK_BAR_TAG).assertDoesNotExist()
     }
+
+    @Test
+    @Covers(182)
+    fun infoBarSaysTurnedPausedTheVideoSizeAndTheFileSizeTopLeft() {
+        controls.savedFileSize = 984L * 1024 * 1024
+        show()
+        tap()
+        node(INFO_BAR_TAG).assertTextEquals("1920  x 1080\n984M")
+        assertEquals(4f * PX_PER_DP, bounds(INFO_BAR_TAG).left)
+        assertEquals(2f * PX_PER_DP, bounds(INFO_BAR_TAG).top)
+        assertEquals("the same lines as the time panel", bounds(TIME_PANEL_TAG).top, bounds(INFO_BAR_TAG).top)
+        controls.isPlaying = false
+        controls.isRotated = true
+        idle(1_000)
+        node(INFO_BAR_TAG).assertTextEquals("\u21B1 Paused\n1920  x 1080\n984M")
+        controls.isPlaying = true
+        controls.videoSize = VideoSize.UNKNOWN
+        controls.savedWidth = 1280
+        controls.savedHeight = 720
+        idle(1_000)
+        node(INFO_BAR_TAG).assertTextEquals("\u21B1 1280  x 720\n984M")
+        tap()
+        node(INFO_BAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Covers(185)
+    fun clockShowsTheBatteryAndTimeBottomRightReadEvery60Seconds() {
+        controls.savedPosition = 0
+        show()
+        idle(1_000)
+        node(CLOCK_TAG).assertTextEquals("85% 9:41")
+        assertEquals(screen.width - 4f * PX_PER_DP, bounds(CLOCK_TAG).right)
+        assertEquals(screen.height - 2f * PX_PER_DP, bounds(CLOCK_TAG).bottom)
+        assertEquals("on the file name's line", bounds(FILE_NAME_TAG).bottom, bounds(CLOCK_TAG).bottom)
+        clockTime = "9:42"
+        now += 59_000
+        idle(1_000)
+        node(CLOCK_TAG).assertTextEquals("85% 9:41")
+        now += 1_000
+        idle(1_000)
+        node(CLOCK_TAG).assertTextEquals("85% 9:42")
+        assertEquals(2, clockReads)
+        controls.savedPosition = 300_000
+        clockTime = "9:43"
+        tap()
+        tap()
+        node(CLOCK_TAG).assertDoesNotExist()
+        tap()
+        node(CLOCK_TAG).assertTextEquals("85% 9:43")
+        assertEquals(3, clockReads)
+    }
+
+    @Test
+    @Covers(187)
+    fun seekBarIsHiddenDuringARepeatAndAfterSeekTapsOrVolumeChanges() {
+        show()
+        tap()
+        node(SEEK_BAR_TAG).assertExists()
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertExists()
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+        controls.seekRepeat = SeekRepeatState()
+        idle(1_000)
+        node(SEEK_BAR_TAG).assertExists()
+        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { click(Offset(40f * PX_PER_DP + 60f * PX_PER_DP, 40f * PX_PER_DP)) }
+        idle(TAP_CONFIRM_MILLIS)
+        assertEquals(listOf("seekForward"), controls.calls)
+        node(TIME_PANEL_TAG).assertExists()
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+        tap()
+        tap()
+        node(SEEK_BAR_TAG).assertExists()
+        state.showVolumeBar(FakePlayerVolume(mutableListOf()))
+        compose.waitForIdle()
+        node(TIME_PANEL_TAG).assertExists()
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Covers(190)
+    fun overlayStaysUpNearTheStartAndTheEnd() {
+        val long = 30 * 60_000L
+        controls.savedDuration = long
+        controls.savedPosition = 59_000
+        show()
+        node(TIME_PANEL_TAG).assertExists()
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+        tap()
+        tap()
+        now += 31_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertExists()
+        node(SEEK_BAR_TAG).assertExists()
+        controls.savedPosition = 60_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertDoesNotExist()
+        controls.savedPosition = long - 119_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertExists()
+        controls.savedPosition = long - 120_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertDoesNotExist()
+        controls.savedDuration = 600_000
+        controls.savedPosition = 9_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("0:09\n10:00")
+        controls.savedPosition = 10_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertDoesNotExist()
+        controls.savedPosition = 586_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("9:46\n10:00")
+        controls.savedPosition = 585_000
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Covers(191)
+    fun overlayStaysUpDuringARepeatOrASpeedUp() {
+        show()
+        node(TIME_PANEL_TAG).assertDoesNotExist()
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = false)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertExists()
+        node(INFO_BAR_TAG).assertExists()
+        node(CLOCK_TAG).assertExists()
+        node(SEEK_BAR_TAG).assertDoesNotExist()
+        controls.seekRepeat = SeekRepeatState(speed = 3f)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("3x 5:00\n10:00")
+        controls.seekRepeat = SeekRepeatState()
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Covers(194)
+    @Config(qualifiers = "w800dp-h400dp-land-xhdpi", fontScale = 2f)
+    fun infoTextIs14DpOfWeight600WhateverTheFontSize() {
+        show()
+        tap()
+        for (tag in listOf(INFO_BAR_TAG, TIME_PANEL_TAG, FILE_NAME_TAG, CLOCK_TAG)) {
+            val input = layout(tag).layoutInput
+            assertEquals(tag, 14f * PX_PER_DP, with(input.density) { input.style.fontSize.toPx() }, 0.01f)
+            assertEquals(tag, FontWeight(600), input.style.fontWeight)
+        }
+    }
+
+    @Test
+    @Covers(202)
+    fun withNoPictureTheTextAndBarsAreGrey() {
+        controls.videoSize = VideoSize.UNKNOWN
+        show()
+        tap()
+        val y = seekBarY.toInt()
+        val thumb = screen.width / 2
+        val image = compose.onNode(isRoot()).captureToImage().asAndroidBitmap()
+        assertEquals(0xFFBFBFBF.toInt(), image.getPixel(thumb, y))
+        assertEquals(0xFFBFBFBF.toInt(), image.getPixel(100 * PX_PER_DP + 2, y))
+        controls.videoSize = VideoSize(1920, 1080)
+        state.showOverlay()
+        compose.waitForIdle()
+        val video = compose.onNode(isRoot()).captureToImage().asAndroidBitmap()
+        assertEquals("the first frame turns it white", 0xFFFFFFFF.toInt(), video.getPixel(thumb, y))
+    }
+
+    @Test
+    @Covers(202)
+    fun withNoPictureTheOutlineIsBlackAtAlpha200() {
+        var content by mutableStateOf(OverlayContent(true, listOf("5:00", "10:00"), "", true, 600, 300, audioOnly = true))
+        compose.setContent { Box(Modifier.fillMaxSize().background(Color.White)) { PlayerOverlay(content) } }
+        compose.waitForIdle()
+        screen = compose.onNode(isRoot()).fetchSemanticsNode().size
+        val y = seekBarY.toInt()
+        val thumb = screen.width / 2
+        assertEquals("over white, black at alpha 200", 55, darkest(compose.onNode(isRoot()).captureToImage().asAndroidBitmap(), thumb, y))
+        content = content.copy(audioOnly = false)
+        compose.waitForIdle()
+        assertEquals("with a picture, black", 0, darkest(compose.onNode(isRoot()).captureToImage().asAndroidBitmap(), thumb, y))
+    }
+
+    // the lowest red value round the seek bar's thumb
+    private fun darkest(image: Bitmap, x: Int, y: Int): Int =
+        (x - 15..x + 15).minOf { px -> (y - 15..y + 15).minOf { py -> android.graphics.Color.red(image.getPixel(px, py)) } }
 
     @androidx.annotation.OptIn(UnstableApi::class)
     private class VideoSizePlayer(width: Int, height: Int) : SimpleBasePlayer(Looper.getMainLooper()) {

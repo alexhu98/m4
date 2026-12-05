@@ -1,11 +1,15 @@
 package com.prettygoodcomputing.m4.core.player
 
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 
 /**
- * When the overlay shows (PlayerFragment.showControls, hideControls, toggleControls and updateControls): shown for
- * 30 s from the last show; hiding sets the show time far enough back. Hidden until first shown. A show says whether the
- * seek bar comes with it, and the bar goes once the overlay hides, as K4's 1 s tick finds it hidden.
+ * When the overlay shows (PlayerFragment.showControls, hideControls, toggleControls and updateControls): the 30 s from
+ * the last show, hiding sets the show time far enough back, and hidden until first shown; a toggle goes by those 30 s
+ * alone. The overlay is visible during them, or while held up (OverlayHold). A show or a hide sets its seek bar, a show
+ * as it says and a hide as the overlay is still visible; K4's 1 s tick takes it away once the overlay isn't visible.
+ * During a repeat the seek bar is never drawn: K4 leaves it out when the show or hide comes during one, and M4's
+ * screen hears of a repeat's start or end only after the show that follows it (P3-D49).
  */
 class OverlayTimer(private val now: () -> Long) {
     private var shownAt: Long? = null
@@ -13,23 +17,25 @@ class OverlayTimer(private val now: () -> Long) {
 
     val isShown: Boolean get() = shownAt?.let { now() - it <= SHOW_TIME } ?: false
 
-    val isSeekBarShown: Boolean get() = seekBar && isShown
+    fun isVisible(held: Boolean): Boolean = held || isShown
+
+    fun isSeekBarShown(held: Boolean, repeat: Boolean): Boolean = seekBar && isVisible(held) && !repeat
 
     fun show(withSeekBar: Boolean = true) {
         shownAt = now()
         seekBar = withSeekBar
     }
 
-    fun hide() {
+    fun hide(held: Boolean) {
         shownAt = now() - SHOW_TIME * 2
-        seekBar = false
+        seekBar = held
     }
 
-    fun toggle() = if (isShown) hide() else show()
+    fun toggle(held: Boolean) = if (isShown) hide(held) else show()
 
     // PlayerFragment.updateProgress's updateControls(false, false): the seek bar is only ever taken away there
-    fun tick() {
-        if (!isShown) seekBar = false
+    fun tick(held: Boolean) {
+        if (!isVisible(held)) seekBar = false
     }
 
     companion object {
@@ -38,19 +44,69 @@ class OverlayTimer(private val now: () -> Long) {
 
         // PlayerFragment.UPDATE_PROGRESS_INTERVAL
         const val TICK_INTERVAL = 1_000L
+
+        // PlayerFragment.UPDATE_CLOCK_INTERVAL
+        const val CLOCK_INTERVAL = 60_000L
     }
 }
 
-/** What the overlay says (PlayerFragment.formatTimeInfo, updateInfoImpl and updateProgress), from the saved record. */
+/**
+ * What holds the overlay up whatever its 30 s say (PlayerFragment.updateControls, progressNearBeginning and
+ * progressNearEnding): the first 60 s and the last 2 min of a file, 10 s and 15 s of a short one (15 min or less), by
+ * the saved position and duration, and a running repeat or a speed above 1x.
+ */
+object OverlayHold {
+    const val NEAR_BEGINNING = 60 * 1000L
+    const val NEAR_BEGINNING_SHORT = 10 * 1000L
+    const val NEAR_ENDING = 2 * 60 * 1000L
+    const val NEAR_ENDING_SHORT = 15 * 1000L
+
+    fun holds(position: Long, duration: Long, repeat: Boolean, speed: Float): Boolean =
+        nearBeginning(position, duration) || nearEnding(position, duration) || repeat || speed > PlaybackRules.PLAYBACK_SPEED_NORMAL
+
+    fun nearBeginning(position: Long, duration: Long): Boolean =
+        position < if (PlaybackRules.isShort(duration)) NEAR_BEGINNING_SHORT else NEAR_BEGINNING
+
+    fun nearEnding(position: Long, duration: Long): Boolean {
+        val nearEnding = if (PlaybackRules.isShort(duration)) NEAR_ENDING_SHORT else NEAR_ENDING
+        return position > 0 && duration > 0 && position + nearEnding > duration
+    }
+}
+
+/** What the overlay says (PlayerFragment.formatInfo, formatTimeInfo, updateInfoImpl and updateProgress). */
 object OverlayText {
-    // position over duration, the position shown even at 0; an unknown duration leaves its line out
-    fun timeLines(position: Long, duration: Long): List<String> =
-        listOf(LibraryText.formatTime(position, showZero = true), LibraryText.formatTime(duration)).filter { it.isNotEmpty() }
+    // position over duration, the position shown even at 0; a speed above 1x goes before it as "3x ", and a fast forward
+    // repeat puts " >>" after both lines; an empty line is left out, as XorPlayerView draws none
+    fun timeLines(position: Long, duration: Long, speed: Float = PlaybackRules.PLAYBACK_SPEED_NORMAL, fastForwardRepeat: Boolean = false): List<String> {
+        val speedUp = if (speed > PlaybackRules.PLAYBACK_SPEED_NORMAL) "%dx ".format(speed.toInt()) else ""
+        val fast = if (fastForwardRepeat) FAST_INDICATOR else ""
+        return lines(
+            speedUp + LibraryText.formatTime(position, showZero = true) + fast,
+            LibraryText.formatTime(duration) + fast,
+        )
+    }
+
+    // the info bar: "↱ " leading a turned video's first line, paused while not playing, the video's size (the player's,
+    // else the record's) and the file size; the effects label waits for row 234 (P3-D34)
+    fun infoLines(rotated: Boolean, paused: String?, width: Int, height: Int, fileSize: Long): List<String> {
+        val text = buildString {
+            if (rotated) append(ROTATED_MARK)
+            paused?.let { append(it).append('\n') }
+            if (width != 0 && height != 0) append("$width  x $height\n")
+            append(LibraryText.formatFileSize(fileSize))
+        }
+        return lines(*text.split('\n').toTypedArray())
+    }
 
     fun fileName(url: String): String = if (url.isEmpty()) "" else LibraryText.formatFileName(url)
 
     // the seek bar counts whole seconds
     fun seconds(time: Long): Int = (time / 1000L).toInt()
+
+    private fun lines(vararg lines: String): List<String> = lines.filter { it.isNotEmpty() }
+
+    const val ROTATED_MARK = "\u21B1 "
+    private const val FAST_INDICATOR = " >>"
 }
 
 /**

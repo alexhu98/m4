@@ -165,14 +165,14 @@ class PlayerGesturesTest {
         var now = 0L
         val overlay = OverlayTimer { now }
         assertFalse(overlay.isShown)
-        overlay.toggle()
+        overlay.toggle(held = false)
         assertTrue(overlay.isShown)
         now = OverlayTimer.SHOW_TIME
         assertTrue(overlay.isShown)
         now++
         assertFalse(overlay.isShown)
         overlay.show()
-        overlay.toggle()
+        overlay.toggle(held = false)
         assertFalse(overlay.isShown)
     }
 

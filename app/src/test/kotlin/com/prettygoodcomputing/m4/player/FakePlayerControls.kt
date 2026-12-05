@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 
 /** The player screen's controls with no player behind them: each call is recorded, and the record is the test's. */
 class FakePlayerControls : PlayerControls {
@@ -8,8 +9,12 @@ class FakePlayerControls : PlayerControls {
     override var player: Player? = null
     override var isPlaying = true
     override var url = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2001.mp4"
-    override var savedPosition = 0L
+    override var savedPosition = 300_000L
     override var savedDuration = 600_000L
+    override var savedWidth = 0
+    override var savedHeight = 0
+    override var savedFileSize = 0L
+    override var videoSize = VideoSize(1920, 1080)
     override var isRotated = false
     override var seekRepeat = SeekRepeatState()
 

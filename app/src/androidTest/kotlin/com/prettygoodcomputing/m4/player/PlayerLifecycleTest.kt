@@ -7,7 +7,9 @@ import android.os.SystemClock
 import android.view.WindowManager
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.testing.Covers
@@ -104,6 +106,15 @@ class PlayerLifecycleTest {
         activity.getSystemService(ActivityManager::class.java).appTasks.mapNotNull {
             runCatching { it.taskInfo }.getOrNull()?.let { info -> if (Build.VERSION.SDK_INT >= 29) info.taskId else info.persistentId }
         }
+
+    // the session's extras reach the screen through PlaybackConnection: a speed step shows in the time panel
+    @Test
+    fun aSpeedStepShowsInTheTimePanel() = play { activity ->
+        device.onMain { activity.playback.stepSpeed() }
+        val ui = UiDevice.getInstance(device.instrumentation)
+        assertTrue("the time panel shows 3x", ui.wait(Until.hasObject(By.textStartsWith("3x ")), 10_000L))
+        assertEquals(3f, device.onMain { activity.playback.seekRepeat.speed })
+    }
 
     @Test
     fun theNotificationsStopClosesM4() = play { activity ->

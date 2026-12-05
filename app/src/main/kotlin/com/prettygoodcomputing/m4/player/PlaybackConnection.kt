@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
@@ -17,6 +18,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 
 /**
@@ -42,7 +44,7 @@ class PlaybackConnection(
     private var stopping: ListenableFuture<MediaController>? = null
     private var afterStopped: (() -> Unit)? = null
 
-    // read by url and isPlaying, so the screen redraws when the file or play state changes
+    // read by url, isPlaying and videoSize, so the screen redraws when the file, play state or video size changes
     private var playerChanges by mutableIntStateOf(0)
 
     // read by seekRepeat, so the screen redraws when the session's extras change
@@ -87,10 +89,28 @@ class PlaybackConnection(
         }
 
     override val savedPosition: Long
-        get() = url.takeIf { it.isNotEmpty() }?.let { fileItems[it].position } ?: 0L
+        get() = savedItem?.position ?: 0L
 
     override val savedDuration: Long
-        get() = url.takeIf { it.isNotEmpty() }?.let { fileItems[it].duration } ?: 0L
+        get() = savedItem?.duration ?: 0L
+
+    override val savedWidth: Int
+        get() = savedItem?.width ?: 0
+
+    override val savedHeight: Int
+        get() = savedItem?.height ?: 0
+
+    override val savedFileSize: Long
+        get() = savedItem?.fileSize ?: 0L
+
+    private val savedItem: FileItem?
+        get() = url.takeIf { it.isNotEmpty() }?.let { fileItems[it] }
+
+    override val videoSize: VideoSize
+        get() {
+            playerChanges
+            return connected?.videoSize ?: VideoSize.UNKNOWN
+        }
 
     override val isRotated: Boolean
         get() = url.ifEmpty { openingUrl }.takeIf { it.isNotEmpty() }?.let { fileItems[it].rotated } ?: false
@@ -256,7 +276,9 @@ class PlaybackConnection(
 
     private inner class PlayerChanges : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED)) playerChanges++
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED)) {
+                playerChanges++
+            }
         }
     }
 
