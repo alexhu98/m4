@@ -133,8 +133,7 @@ class SeekRepeatCommandsTest {
 
     private fun seeksUntil(count: Int) = RobolectricUtil.runMainLooperUntil { seekLog.size >= count }
 
-    // a stopped repeat leaves its count of 1, so the next ready runs one more seek, as K4 (P3-D42); none follow it.
-    // Each load is waited for, as it ends when the real loader thread gets to it
+    // a stopped repeat leaves its count of 1, so the next ready runs one more seek, as K4 (P3-D42); none follow it
     private fun assertTheRepeatStopped() {
         val seeks = seekLog.size
         do {

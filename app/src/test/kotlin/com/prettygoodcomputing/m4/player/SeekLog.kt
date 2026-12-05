@@ -34,7 +34,6 @@ class SeekLog(player: Player, private val clock: Clock) {
 
     fun steps(from: Int = 0): List<Long> = seeks.drop(from).map { it.step }
 
-    // K4's repeat: each seek at least 300 ms after the one before, and at most 300 ms after the ready it waited for
     fun assertRepeatPace(from: Int) {
         seeks.drop(from).zipWithNext { earlier, later ->
             val ready = readies.lastOrNull { it in earlier.at..later.at }
