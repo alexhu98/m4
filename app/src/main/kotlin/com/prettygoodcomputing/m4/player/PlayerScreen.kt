@@ -374,7 +374,10 @@ fun PlayerScreen(
                 .fillMaxSize()
                 .padding(bottom = PlayerGestures.SEEK_BAR_STRIP_DP.dp)
                 .testTag(GESTURE_PANEL_TAG)
-                .onSizeChanged { touches.width = it.width }
+                .onSizeChanged {
+                    touches.fingers.width = it.width
+                    touches.fingers.height = it.height
+                }
                 .pointerInteropFilter { touches.onTouch(it) },
         )
     }
@@ -388,7 +391,7 @@ const val VIDEO_TAG = "video"
  * the action; and PlayerFragment.onKeyDown for the volume keys. A finger down in a seek column seeks before the
  * detector knows the gesture, so a long press, a swipe or a double tap there seeks first, as in K4. Two fingers pinch
  * (Android's ScaleGestureDetector) and twist (RotateGestureDetector), each read as the second finger lifts, the pinch
- * first, so one lift can do both, as in K4.
+ * first, so one lift can do both, as in K4. Only the fingers that landed on the panel count (PanelFingers).
  */
 private class PlayerTouches(
     private val context: Context,
@@ -405,13 +408,15 @@ private class PlayerTouches(
     private val rotateDetector = RotateGestureDetector(context, TwistListener())
     private var finished = false
     private var pinchEndedAt: Long? = null
-    var width = 0
+    val fingers = PanelFingers()
     var screenHeight = 0
 
     fun onTouch(event: MotionEvent): Boolean {
-        detector.onTouchEvent(event)
-        scaleDetector.onTouchEvent(event)
-        rotateDetector.onTouchEvent(event)
+        val own = fingers.split(event) ?: return true
+        detector.onTouchEvent(own)
+        scaleDetector.onTouchEvent(own)
+        rotateDetector.onTouchEvent(own)
+        if (own !== event) own.recycle()
         return true
     }
 
@@ -424,7 +429,7 @@ private class PlayerTouches(
     }
 
     // the display cutout's width widens the edges from step 9 (row 217)
-    private fun zone(e: MotionEvent) = gestures.zone(e.x, e.y, width, screenHeight, controls.isRotated)
+    private fun zone(e: MotionEvent) = gestures.zone(e.x, e.y, fingers.width, screenHeight, controls.isRotated)
 
     override fun onDown(e: MotionEvent): Boolean {
         act(gestures.down(zone(e), controls.seekRepeat.forward))

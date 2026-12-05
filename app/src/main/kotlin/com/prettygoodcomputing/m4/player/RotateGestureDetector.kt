@@ -14,7 +14,8 @@
  * limitations under the License.
  *
  * Modified for M4: K4's sofia.view.RotateGestureDetector converted from Java to Kotlin and moved to M4's player
- * package; its behaviour is unchanged.
+ * package; its behaviour is unchanged, but that a move with one finger on the screen while a gesture that began at
+ * the screen's edge is still pending does nothing, where K4's read a second finger that wasn't there and threw.
  */
 
 package com.prettygoodcomputing.m4.player
@@ -118,7 +119,7 @@ class RotateGestureDetector(private val context: Context, private val listener: 
                         else -> gestureInProgress = listener.onRotateBegin(this)
                     }
                 }
-                MotionEvent.ACTION_MOVE -> if (sloppyGesture) {
+                MotionEvent.ACTION_MOVE -> if (sloppyGesture && event.pointerCount > 1) {
                     // Initiate sloppy gestures if we've moved outside of the slop area.
                     val p0sloppy = isSloppy(event.rawX, event.rawY)
                     val p1sloppy = isSloppy(getRawX(event, 1), getRawY(event, 1))

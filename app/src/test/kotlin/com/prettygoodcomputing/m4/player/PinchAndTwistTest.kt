@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.pm.ActivityInfo
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import com.prettygoodcomputing.m4.core.player.ResizeMode
 import com.prettygoodcomputing.m4.testing.Covers
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,14 +19,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
  * Two fingers on the player on Robolectric at xhdpi on a 1600 x 800 px screen (PlayerFragment.kt:1068-1112,
  * 1440-1442, 1553-1571): a pinch steps the fit at its second finger's lift through Android's ScaleGestureDetector, a
  * twist turns the video through K4's RotateGestureDetector, and a swipe within 1.5 s of a pinch does nothing. The
- * fingers stay in the middle half, where a finger down does nothing, and over 340 px apart, the scale detector's least
- * span at 27 mm.
+ * pinch and twist fingers stay in the middle half, where a finger down does nothing, and over 340 px apart, the scale
+ * detector's least span at 27 mm; one case puts a finger in the left edge, within the rotate detector's edge slop, and
+ * two a finger on the seek bar's strip, the 50 dp below the panel's 700 px, which the panel doesn't count as its own.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -75,7 +79,8 @@ class PinchAndTwistTest {
 
     private fun pinchOut() = twoFingers(NARROW, WIDE)
 
-    // a quarter turn about the middle, the spread kept, so no pinch
+    // a quarter turn about the middle, the fingers as far apart at its end as at its start, so the pinch it also makes
+    // stays between 0.5x and 1.8x and zooms nothing, though it starts the 1.5 s after a pinch
     private fun twist() = twoFingers(
         Offset(500f, 350f) to Offset(1100f, 350f),
         Offset(800f, 50f) to Offset(800f, 650f),
@@ -160,6 +165,44 @@ class PinchAndTwistTest {
         now += 100
         swipeRight()
         assertEquals(listOf("jump 600 right"), controls.calls)
+        assertTrue(state.overlayShown)
+    }
+
+    @Test
+    fun oneFingerLeftAfterATwoFingerTouchAtTheScreensEdgeMovesAndSwipesAsUsual() {
+        show()
+        panel {
+            down(0, Offset(5f, 350f))
+            down(1, Offset(800f, 350f))
+            up(0)
+            moveBy(1, Offset(10f, 0f))
+            advanceEventTime(HOLD_MILLIS)
+            move()
+            up(1)
+        }
+        assertEquals(emptyList<String>(), controls.calls)
+        swipeRight()
+        assertEquals(listOf("jump 600 right"), controls.calls)
+    }
+
+    @Test
+    fun aFingerOnTheSeekBarsStripTakesNoPartInAPinch() {
+        show()
+        twoFingers(Offset(1180f, 780f) to Offset(420f, 80f), Offset(1180f, 780f) to Offset(900f, 480f))
+        assertEquals(VideoLayer(1.0f, 0.0f, 0.0f, ResizeMode.ZOOM), layer())
+        assertEquals(-1 to 0.0f, saved())
+    }
+
+    @Test
+    fun aTapOnThePanelCountsWhileAFingerRestsOnTheSeekBarsStrip() {
+        show()
+        panel {
+            down(0, Offset(800f, 760f))
+            down(1, Offset(800f, 350f))
+            up(1)
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_000))
+        panel { up(0) }
         assertTrue(state.overlayShown)
     }
 
