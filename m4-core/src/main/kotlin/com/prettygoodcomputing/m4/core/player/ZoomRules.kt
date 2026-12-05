@@ -45,7 +45,14 @@ data class ZoomInput(
 )
 
 /** A new zoom; [save] when K4's applyZoom writes its resizeMode and scale to the file's record. */
-data class ZoomChange(val zoom: VideoZoom, val save: Boolean)
+data class ZoomChange(val zoom: VideoZoom, val save: Boolean) {
+    /**
+     * Whether the view takes the new resizeMode as the animation starts: applyZoom, the only call that saves, sets it
+     * before animating, where lockRotatedVideo and setPlayerZoomLevel set it in their end action.
+     */
+    val resizesFirst: Boolean
+        get() = save
+}
 
 /** K4's fit and zoom rules: PlayerFragment's lockRotatedVideo, autoFitVideo, scalePlayer and the calls under them. */
 object ZoomRules {
@@ -127,6 +134,27 @@ object ZoomRules {
             fitExactly = resizeMode == ResizeMode.FIT && scale == VIDEO_EXACT_FIT,
         )
     }
+
+    /**
+     * An open (playItem, adoptItem, onPlaylistChange): lockRotated, then autoFit on the locked zoom, testing Fill
+     * against the mode the view had before the lock. K4 queues both on the view's one ViewPropertyAnimator before its
+     * next frame, so they make one 200 ms animation, to auto-fit's zoom or, when auto-fit leaves the view alone, to the
+     * lock's; auto-fit's end action replaces the lock's. Null when neither touches the view.
+     */
+    fun open(zoom: VideoZoom, input: ZoomInput, forceLock: Boolean = false): ZoomChange? {
+        val locked = lockRotated(zoom, input, forceLock)
+        return autoFit(locked ?: zoom, input, resizeModeBeforeLock = zoom.resizeMode)
+            ?: locked?.let { ZoomChange(it, save = false) }
+    }
+
+    /**
+     * XorPlayerView.matchSubtitlesToExtraZoom: in Fill the subtitles sit in a content frame taller than the view, so
+     * their text size and their bottom padding's distance from the frame's middle are scaled by this ratio to keep
+     * them on screen. Null, for the default size and padding, in Fit or when the frame is no taller than the view.
+     */
+    fun subtitleRatio(resizeMode: Int, frameHeight: Int, viewHeight: Int): Float? =
+        if (resizeMode != ResizeMode.ZOOM || frameHeight <= viewHeight) null
+        else LANDSCAPE_VIDEO_EXTRA_ZOOM * viewHeight / frameHeight
 
     /**
      * autoFitVideo, for a video that isn't turned: the record's remembered zoom first, then exact fit for a video

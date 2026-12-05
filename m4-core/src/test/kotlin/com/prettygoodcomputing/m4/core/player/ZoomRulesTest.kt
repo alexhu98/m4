@@ -245,6 +245,28 @@ class ZoomRulesTest {
         assertFalse(ZoomRules.isTwist(-10f))
     }
 
+    @Test
+    fun anOpenMakesOneChangeFromTheLockAndAutoFitTogether() {
+        val turned = VideoZoom(ResizeMode.FIT, 2.2f, rotation = -90.0f)
+        assertNull(ZoomRules.open(fill, input()))
+        assertEquals(fit(1.0f, exact = true), ZoomRules.open(fill, input(width = 1440)))
+        assertEquals(fit(1.0f, exact = true), ZoomRules.open(turned, input(width = 1440)))
+        assertEquals(ZoomChange(fill, save = true), ZoomRules.open(turned, input()))
+        assertEquals(fit(1.1f, save = false), ZoomRules.open(turned, input(resizeMode = ResizeMode.FIT, scaleFactor = 1.1f)))
+        val locked = ZoomRules.open(fill, input(rotated = true))!!
+        assertEquals(ZoomChange(turned, save = false), locked)
+        assertFalse(locked.resizesFirst)
+        assertNull(ZoomRules.open(turned, input(rotated = true)))
+        assertEquals(locked, ZoomRules.open(turned, input(rotated = true), forceLock = true))
+    }
+
+    @Test
+    fun subtitlesScaleOnlyInFillWhenTheFrameIsTallerThanTheView() {
+        assertEquals(1.1f * 1080f / 1316f, ZoomRules.subtitleRatio(ResizeMode.ZOOM, 1316, 1080)!!, 0.0001f)
+        assertNull(ZoomRules.subtitleRatio(ResizeMode.ZOOM, 1080, 1080))
+        assertNull(ZoomRules.subtitleRatio(ResizeMode.FIT, 1316, 1080))
+    }
+
     private companion object {
         val S26 = ScreenSize(2340, 1080)
     }

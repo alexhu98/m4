@@ -26,6 +26,7 @@ import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
 import com.prettygoodcomputing.m4.player.SystemBrightness
+import com.prettygoodcomputing.m4.player.VideoZoomState
 import com.prettygoodcomputing.m4.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 
@@ -54,6 +55,9 @@ class MainActivity : ComponentActivity() {
         val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
         ListMediaButtons(ClockTimers(), doubleTap, onPlay = ::playFromMediaButton, onStop = ::stopFromMediaButton)
     }
+
+    // the video's zoom, kept from one player show to the next as K4's player fragment keeps its view
+    private val videoZoom = VideoZoomState()
 
     // the player screen's state while it shows (K4's mPlayerFragmentActive), null with the list
     private var player by mutableStateOf<PlayerScreenState?>(null)
@@ -85,7 +89,7 @@ class MainActivity : ComponentActivity() {
                     )
                     else -> {
                         BackHandler(onBack = ::leavePlayer)
-                        PlayerScreen(playback, onFinish = ::closePlayer, state = state, brightness = brightness)
+                        PlayerScreen(playback, onFinish = ::closePlayer, state = state, brightness = brightness, zoom = videoZoom)
                     }
                 }
             }

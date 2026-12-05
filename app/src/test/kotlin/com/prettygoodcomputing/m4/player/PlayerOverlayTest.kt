@@ -24,12 +24,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
-import androidx.media3.common.Player
-import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -447,20 +442,6 @@ class PlayerOverlayTest {
     // the lowest red value round the seek bar's thumb
     private fun darkest(image: Bitmap, x: Int, y: Int): Int =
         (x - 15..x + 15).minOf { px -> (y - 15..y + 15).minOf { py -> android.graphics.Color.red(image.getPixel(px, py)) } }
-
-    @androidx.annotation.OptIn(UnstableApi::class)
-    private class VideoSizePlayer(width: Int, height: Int) : SimpleBasePlayer(Looper.getMainLooper()) {
-        private val state = State.Builder()
-            .setAvailableCommands(Player.Commands.Builder().add(Player.COMMAND_SET_VIDEO_SURFACE).build())
-            .setVideoSize(VideoSize(width, height))
-            .build()
-
-        override fun getState() = state
-
-        override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> = Futures.immediateVoidFuture()
-
-        override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> = Futures.immediateVoidFuture()
-    }
 
     private companion object {
         const val PX_PER_DP = 2

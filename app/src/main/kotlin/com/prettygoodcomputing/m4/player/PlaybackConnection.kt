@@ -115,6 +115,13 @@ class PlaybackConnection(
     override val isRotated: Boolean
         get() = url.ifEmpty { openingUrl }.takeIf { it.isNotEmpty() }?.let { fileItems[it].rotated } ?: false
 
+    override val fileItem: FileItem
+        get() = savedItem ?: FileItem("")
+
+    override fun saveZoom(resizeMode: Int, scaleFactor: Float) {
+        url.takeIf { it.isNotEmpty() }?.let { fileItems.update(it) { item -> item.copy(resizeMode = resizeMode, scaleFactor = scaleFactor) } }
+    }
+
     override val seekRepeat: SeekRepeatState
         get() {
             extrasChanges

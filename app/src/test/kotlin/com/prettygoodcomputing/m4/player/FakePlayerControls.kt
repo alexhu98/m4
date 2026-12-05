@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4.player
 
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import com.prettygoodcomputing.m4.core.library.FileItem
 
 /** The player screen's controls with no player behind them: each call is recorded, and the record is the test's. */
 class FakePlayerControls : PlayerControls {
@@ -17,6 +18,28 @@ class FakePlayerControls : PlayerControls {
     override var videoSize = VideoSize(1920, 1080)
     override var isRotated = false
     override var seekRepeat = SeekRepeatState()
+
+    // the record's zoom, as saveZoom left it
+    var savedResizeMode = -1
+    var savedScaleFactor = 0.0f
+
+    override val fileItem: FileItem
+        get() = FileItem(
+            url,
+            width = savedWidth,
+            height = savedHeight,
+            rotated = isRotated,
+            resizeMode = savedResizeMode,
+            scaleFactor = savedScaleFactor,
+            fileSize = savedFileSize,
+            position = savedPosition,
+            duration = savedDuration,
+        )
+
+    override fun saveZoom(resizeMode: Int, scaleFactor: Float) {
+        savedResizeMode = resizeMode
+        savedScaleFactor = scaleFactor
+    }
 
     override fun pauseOrResume() {
         calls += "pauseOrResume"

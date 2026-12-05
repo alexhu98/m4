@@ -21,10 +21,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -35,7 +33,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInteropFilter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -43,13 +40,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.compose.PlayerSurface
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import androidx.media3.ui.compose.modifiers.resizeWithContentScale
-import androidx.media3.ui.compose.state.rememberPresentationState
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.player.GestureAction
 import com.prettygoodcomputing.m4.core.player.OverlayHold
 import com.prettygoodcomputing.m4.core.player.OverlayText
@@ -62,6 +55,8 @@ import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
 import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.player.VolumeKeyAction
 import com.prettygoodcomputing.m4.core.player.VolumeKeys
+import com.prettygoodcomputing.m4.core.player.ZoomInput
+import com.prettygoodcomputing.m4.core.player.ZoomRules
 
 /** What the player screen's gestures do to the playing file. */
 interface PlayerControls {
@@ -90,6 +85,9 @@ interface PlayerControls {
     // the playing file is marked rotated (a turned video)
     val isRotated: Boolean
 
+    // the playing file's record, FileItem("") with none
+    val fileItem: FileItem
+
     // the engine's seek repeat, fast and speed, as its session last sent them
     val seekRepeat: SeekRepeatState
 
@@ -111,6 +109,9 @@ interface PlayerControls {
 
     // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
     fun stepSpeed()
+
+    // PlayerFragment.applyZoom: the zoom kept on the playing file's record, which auto-fit restores on its next open
+    fun saveZoom(resizeMode: Int, scaleFactor: Float)
 }
 
 /**
@@ -267,10 +268,11 @@ class PlayerScreenState(
 }
 
 /**
- * K4's player screen (fragment_player.xml): the video in Fill under the overlay, and the gesture panel over both down
- * to 50 dp above the bottom, the strip left for the seek bar's drag. The screen holds the focus, so the volume keys
- * reach it, and runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the player
- * after a gesture or a volume key stopped it: to the file list, or, with exitApp, out of M4.
+ * K4's player screen (fragment_player.xml): the video under the overlay, and the gesture panel over both down to 50 dp
+ * above the bottom, the strip left for the seek bar's drag. Each file that opens turns and fits the video by
+ * ZoomRules.open, the overlay hidden while it animates. The screen holds the focus, so the volume keys reach it, and
+ * runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the player after a gesture
+ * or a volume key stopped it: to the file list, or, with exitApp, out of M4.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -283,6 +285,7 @@ fun PlayerScreen(
     brightness: ScreenBrightness = LocalContext.current.let { context ->
         remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
     },
+    zoom: VideoZoomState = remember { VideoZoomState() },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
@@ -313,6 +316,15 @@ fun PlayerScreen(
         }
     }
     PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated))
+    // playItem, adoptItem and onPlaylistChange: K4 resets the video size first, so the rules read the record's
+    val url = controls.url
+    LaunchedEffect(state, url) {
+        if (url.isEmpty()) return@LaunchedEffect
+        val change = ZoomRules.open(zoom.zoom, ZoomInput(controls.fileItem, screenSize(context))) ?: return@LaunchedEffect
+        if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
+        zoom.change(change)
+    }
+    VideoZoomAnimation(zoom)
     val content = state.content(controls, stringResource(R.string.media_paused))
     val drawn = rememberUpdatedState(content)
     val seek = rememberUpdatedState<(Int) -> Unit> { state.seek(controls, it) }
@@ -325,7 +337,7 @@ fun PlayerScreen(
             .onPreviewKeyEvent(touches::onKey)
             .focusable(),
     ) {
-        controls.player?.let { PlayerVideo(it) }
+        controls.player?.let { PlayerVideo(it, zoom) }
         Box(
             Modifier
                 .fillMaxSize()
@@ -335,8 +347,10 @@ fun PlayerScreen(
                     onSeek = { seek.value(it) },
                 ),
         )
-        if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, content.colors)
-        PlayerOverlay(content)
+        if (!zoom.animating) {
+            if (content.volumeBarDrawn) VolumeBar(content.volumeBarProgress, content.volumeBarMax, content.colors)
+            PlayerOverlay(content)
+        }
         Box(
             Modifier
                 .fillMaxSize()
@@ -344,21 +358,6 @@ fun PlayerScreen(
                 .testTag(GESTURE_PANEL_TAG)
                 .onSizeChanged { touches.width = it.width }
                 .pointerInteropFilter { touches.onTouch(it) },
-        )
-    }
-}
-
-// PlayerFragment.initializePlayer: RESIZE_MODE_ZOOM on a TextureView (fragment_player.xml), so the video fills the
-// screen and its edges are cut off; row 207's fit on open is Phase 3
-@androidx.annotation.OptIn(UnstableApi::class)
-@Composable
-private fun PlayerVideo(player: Player) {
-    val presentation = rememberPresentationState(player)
-    Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-        PlayerSurface(
-            player,
-            Modifier.resizeWithContentScale(ContentScale.Crop, presentation.videoSizeDp).testTag(VIDEO_TAG),
-            SURFACE_TYPE_TEXTURE_VIEW,
         )
     }
 }
