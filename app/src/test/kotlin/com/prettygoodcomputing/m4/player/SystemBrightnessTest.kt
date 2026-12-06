@@ -17,7 +17,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** Without "Modify system settings", the list's brightness swipe opens Android's page for M4's access once per run. */
+/**
+ * Without "Modify system settings", the list's or the player's brightness swipe opens Android's page for M4's access,
+ * once per run.
+ */
 @RunWith(RobolectricTestRunner::class)
 class SystemBrightnessTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
@@ -42,44 +45,46 @@ class SystemBrightnessTest {
     @Test
     @Covers(28)
     fun withoutAccessTheListsSwipeOpensTheAccessPageOncePerRunAndWritesNothing() {
-        brightness.askingForAccess.step(true)
+        brightness.step(true)
         val page = nextPage()!!
         assertEquals(Settings.ACTION_MANAGE_WRITE_SETTINGS, page.action)
         assertEquals("package:${application.packageName}", page.dataString)
         assertTrue("from the application, in a task of its own", page.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertEquals(102, level())
 
-        brightness.askingForAccess.step(false)
-        SystemBrightness(application, log, hourOfDay = { hour }, canWrite = { access }).askingForAccess.step(true)
+        brightness.step(false)
+        SystemBrightness(application, log, hourOfDay = { hour }, canWrite = { access }).step(true)
         assertNull("once per run, whichever screen's instance asks", nextPage())
         assertEquals(102, level())
     }
 
     @Test
     @Covers(162)
-    fun withoutAccessThePlayersSwipeOpensNoPage() {
-        brightness.step(true)
-        assertNull(nextPage())
-        brightness.askingForAccess.step(true)
-        assertEquals("the list's swipe still asks", Settings.ACTION_MANAGE_WRITE_SETTINGS, nextPage()?.action)
+    fun withoutAccessThePlayersSwipeOpensTheAccessPageTooAndTheListsThenDoesnt() {
+        val players = brightness
+        players.step(false)
+        assertEquals(Settings.ACTION_MANAGE_WRITE_SETTINGS, nextPage()?.action)
+        assertEquals(102, level())
+        SystemBrightness(application, log, hourOfDay = { hour }, canWrite = { access }).step(true)
+        assertNull("the run's one ask was the player's", nextPage())
     }
 
     @Test
     fun outsideTheHoursNoPageOpens() {
         hour = 22
-        brightness.askingForAccess.step(true)
+        brightness.step(true)
         hour = 7
-        brightness.askingForAccess.step(true)
+        brightness.step(true)
         assertNull(nextPage())
         hour = 8
-        brightness.askingForAccess.step(true)
+        brightness.step(true)
         assertEquals("the hours' first swipe still asks", Settings.ACTION_MANAGE_WRITE_SETTINGS, nextPage()?.action)
     }
 
     @Test
     fun withAccessTheSwipeWritesAndOpensNoPage() {
         access = true
-        brightness.askingForAccess.step(true)
+        brightness.step(true)
         assertNull(nextPage())
         assertEquals(204, level())
     }

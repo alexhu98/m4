@@ -40,7 +40,6 @@ import com.prettygoodcomputing.m4.player.PictureInPictureWindow
 import com.prettygoodcomputing.m4.player.PlaybackConnection
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
-import com.prettygoodcomputing.m4.player.ScreenBrightness
 import com.prettygoodcomputing.m4.player.SystemBrightness
 import com.prettygoodcomputing.m4.player.VideoZoomState
 import com.prettygoodcomputing.m4.player.WideScreenAdjustment
@@ -71,10 +70,6 @@ class MainActivity : ComponentActivity() {
 
     // the toolbar's and the player's brightness swipes
     internal val brightness by lazy { SystemBrightness(applicationContext, M4Application.log) }
-
-    private val listBrightness = ScreenBrightness {
-        if (player == null) brightness.askingForAccess.step(it) else brightness.step(it)
-    }
 
     private val mediaButtons by lazy {
         val doubleTap = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -137,7 +132,7 @@ class MainActivity : ComponentActivity() {
                             onSettings = ::openSettings,
                             onMediaButton = mediaButtons::press,
                             onMediaButtonRelease = mediaButtons::release,
-                            brightness = listBrightness,
+                            brightness = brightness,
                             active = state == null,
                         )
                     },

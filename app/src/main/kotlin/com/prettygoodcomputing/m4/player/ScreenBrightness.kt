@@ -17,9 +17,9 @@ fun interface ScreenBrightness {
 /**
  * MainActivity.adjustBrightness and App.setScreenBrightness: the system's screen brightness, read on each swipe and
  * stepped as Brightness says, written only in Brightness's hours. Writing needs "Modify system settings": without it a
- * step through [askingForAccess] opens Android's page for M4's access, once per app run, where K4 asks for nothing
- * (P3-D06, P3-D141), and a plain [step] does nothing, as K4's failed write. K4's brightness toast is built and never
- * shown, so nothing shows here either.
+ * step writes nothing, as K4's failed write, and opens Android's page for M4's access, once per app run, where K4 asks
+ * for nothing (P3-D06, P3-D141); from the player, leaving it for the page stops the video and closes M4. K4's
+ * brightness toast is built and never shown, so nothing shows here either.
  */
 class SystemBrightness(
     private val context: Context,
@@ -29,16 +29,12 @@ class SystemBrightness(
 ) : ScreenBrightness {
     private val resolver = context.contentResolver
 
-    val askingForAccess = ScreenBrightness { step(it, askForAccess = true) }
-
-    override fun step(brighter: Boolean) = step(brighter, askForAccess = false)
-
-    private fun step(brighter: Boolean, askForAccess: Boolean) {
+    override fun step(brighter: Boolean) {
         val next = Brightness.next(read(), brighter)
         if (!Brightness.allowed(hourOfDay())) return
         if (!canWrite()) {
             log.w(TAG, "screen brightness $next not written: no Modify system settings")
-            if (askForAccess && askedForAccess.compareAndSet(false, true)) openAccessPage()
+            if (askedForAccess.compareAndSet(false, true)) openAccessPage()
             return
         }
         try {

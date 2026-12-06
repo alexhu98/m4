@@ -9,6 +9,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
@@ -22,8 +25,8 @@ import org.junit.runner.RunWith
 /**
  * The brightness swipes on a device, writing the system's screen brightness: on the list's toolbar sideways, and on the
  * player's right strip up or down, only from 08:00 to 21:59 (the hour set by the test). "Modify system settings" is
- * granted here through app ops, so the list's swipe opens no page asking for it (P3-D06, P3-D141), and the brightness,
- * its mode and the access are put back after.
+ * granted here through app ops, so no swipe opens the page asking for it, but in the one test that takes it away
+ * (P3-D06, P3-D141); the brightness, its mode and the access are put back after.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenBrightnessTest {
@@ -176,10 +179,51 @@ class ScreenBrightnessTest {
         }
     }
 
+    @Test
+    @Covers(162)
+    fun withoutAccessThePlayersSwipeOpensTheAccessPageAndClosesM4() {
+        device.shell("appops set $packageName WRITE_SETTINGS deny")
+        SystemBrightness.askedForAccess.set(false)
+        val clip = device.clip("silence-1min.mp4", "long.mp4")
+        val ui = UiDevice.getInstance(device.instrumentation)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var activity: MainActivity
+                scenario.onActivity { activity = it }
+                device.onMain { activity.brightness.hourOfDay = { 12 } }
+                device.onMain { activity.play(clip, listOf(clip)) }
+                device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                    activity.playback.controller?.isPlaying == true
+                }
+                waitForLandscape(activity)
+                device.waitFor("the system bars to hide") {
+                    !device.statusBarShown(activity) && !device.navigationBarShown(activity)
+                }
+                setBrightness(102)
+                val (width, height) = device.onMain { activity.window.decorView.let { it.width to it.height } }
+                val location = device.onMain { IntArray(2).also(activity.window.decorView::getLocationOnScreen) }
+                val density = device.onMain { activity.resources.displayMetrics.density }
+                val x = location[0] + width - (15 * density).toInt()
+                swipe(x to location[1] + height * 7 / 10, x to location[1] + height / 10)
+                assertTrue("the access page opens", ui.wait(Until.hasObject(By.pkg(SETTINGS_PACKAGE)), PAGE_TIMEOUT_MS))
+                device.waitFor("M4 to close") { activity.isFinishing || activity.isDestroyed }
+                assertFalse("the player closed", device.onMain { activity.playerShown })
+                device.waitFor("the service to shut") { !device.serviceRunning() }
+                assertEquals("nothing written", 102, readBrightness())
+                assertTrue("the page stays after M4 closes", ui.hasObject(By.pkg(SETTINGS_PACKAGE)))
+            }
+        } finally {
+            ui.pressHome()
+            SystemBrightness.askedForAccess.set(false)
+        }
+    }
+
     private companion object {
         const val SWIPE_STEPS = 10
         const val STEP_MILLIS = 10L
         const val SETTLE_MILLIS = 1_000L
+        const val SETTINGS_PACKAGE = "com.android.settings"
+        const val PAGE_TIMEOUT_MS = 10_000L
         val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
     }
 }

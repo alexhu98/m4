@@ -157,7 +157,7 @@ fun ListScreen(
         remember(context) { StreamVolume(context.applicationContext, AudioManager.FLAG_SHOW_UI) }
     },
     brightness: ScreenBrightness = LocalContext.current.let { context ->
-        remember(context) { SystemBrightness(context.applicationContext, M4Application.log).askingForAccess }
+        remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
     },
     active: Boolean = true,
 ) {
