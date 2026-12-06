@@ -81,6 +81,10 @@ class PictureInPictureTest {
 
     private fun windowShape(activity: MainActivity): Float = activity.window.decorView.let { it.width.toFloat() / it.height }
 
+    private fun zoomShown(activity: MainActivity): String = activity.videoZoom.let {
+        "${it.zoom}, shown at ${it.rotation.value} in ${it.shownResizeMode}, animating ${it.animating}, in ${activity.isInPictureInPictureMode}"
+    }
+
     private fun waitForPictureInPicture(activity: MainActivity, width: Int, height: Int) {
         val shape = width.toFloat() / height
         device.waitFor("picture-in-picture at $width:$height", { "in ${activity.isInPictureInPictureMode}, ${windowShape(activity)}" }) {
@@ -131,13 +135,15 @@ class PictureInPictureTest {
             assertEquals(-90.0f, opened.rotation)
             longPressTopStrip(activity)
             waitForPictureInPicture(activity, 9, 16)
-            device.waitFor("upright in Fill at 1.0", { "${activity.videoZoom.zoom}" }) {
+            device.waitFor("upright in Fill at 1.0", { zoomShown(activity) }) {
                 activity.videoZoom.zoom == VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f)
             }
-            device.waitFor("the rotation shown") { activity.videoZoom.rotation.value == 0.0f && !activity.videoZoom.animating }
+            device.waitFor("the rotation shown", { zoomShown(activity) }) {
+                activity.videoZoom.rotation.value == 0.0f && !activity.videoZoom.animating
+            }
 
             leavePictureInPicture(activity)
-            device.waitFor("turned again as it opened", { "${activity.videoZoom.zoom}" }) {
+            device.waitFor("turned again as it opened", { zoomShown(activity) }) {
                 activity.videoZoom.zoom == opened && activity.videoZoom.rotation.value == -90.0f && !activity.videoZoom.animating
             }
         }
@@ -158,7 +164,9 @@ class PictureInPictureTest {
             device.onMain { activity.playback.playNext(markFinished = false) }
             device.waitFor("the turned file") { activity.playback.url == turned }
             waitForPictureInPicture(activity, 9, 16)
-            device.waitFor("upright") { activity.videoZoom.zoom.rotation == 0.0f && activity.videoZoom.rotation.value == 0.0f }
+            device.waitFor("upright", { zoomShown(activity) }) {
+                activity.videoZoom.zoom.rotation == 0.0f && activity.videoZoom.rotation.value == 0.0f
+            }
 
             device.onMain { activity.playback.playNext(markFinished = false) }
             device.waitFor("the next file") { activity.playback.url == plain }
@@ -176,12 +184,18 @@ class PictureInPictureTest {
 
             longPressTopStrip(activity)
             waitForPictureInPicture(activity, 4, 3)
-            device.waitFor("Fill at 1.0") { activity.videoZoom.zoom == VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f) }
-            device.waitFor("no padding") { activity.wideScreen.insets == PlayerInsets() }
+            device.waitFor("Fill at 1.0", { zoomShown(activity) }) {
+                activity.videoZoom.zoom == VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f)
+            }
+            device.waitFor("no padding", { "${activity.wideScreen.insets}" }) { activity.wideScreen.insets == PlayerInsets() }
 
             leavePictureInPicture(activity)
-            device.waitFor("the record's zoom again") { activity.videoZoom.zoom == VideoZoom(ResizeMode.FIT, 1.3f, 0.0f, 0.0f) }
-            device.waitFor("the full screen's padding again") { activity.wideScreen.insets == fullScreen }
+            device.waitFor("the record's zoom again", { zoomShown(activity) }) {
+                activity.videoZoom.zoom == VideoZoom(ResizeMode.FIT, 1.3f, 0.0f, 0.0f)
+            }
+            device.waitFor("the full screen's padding again", { "${activity.wideScreen.insets}" }) {
+                activity.wideScreen.insets == fullScreen
+            }
             assertTrue("the player still plays", device.onMain { activity.playerShown && activity.playback.isPlaying })
         }
     }

@@ -115,7 +115,7 @@ class ScreenBrightnessTest {
             scenario.onActivity { activity = it }
             device.onMain { activity.brightness.hourOfDay = { 12 } }
             waitForLandscape(activity)
-            device.waitFor("the list to take the swipe") { activity.hasWindowFocus() }
+            device.waitFor("the list to take the swipe", { "${activity.lifecycle.currentState}" }) { activity.hasWindowFocus() }
             device.instrumentation.waitForIdleSync()
             setBrightness(102)
             // past the drawer's 56 dp button, halfway down the 48 dp toolbar
@@ -216,6 +216,7 @@ class ScreenBrightnessTest {
             }
         } finally {
             ui.pressHome()
+            ui.wait(Until.gone(By.pkg(SETTINGS_PACKAGE)), PAGE_TIMEOUT_MS)
             SystemBrightness.askedForAccess.set(false)
         }
     }
