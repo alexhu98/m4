@@ -8,14 +8,16 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 MARKER = os.path.join(REPO, ".git", "m4-code-review-ok")
 MARK_SCRIPT = os.path.join(REPO, ".claude", "hooks", "review-mark.py")
-QUOTED_OR_WORD = r"(?:\"[^\"]*\"|'[^']*'|[^\s;&|()]+)"
+QUOTED_OR_WORD = r"(?:\"[^\"]*\"|'[^']*'|[^\s;&|()\"'])+"
+GIT_OPTION_WITH_VALUE = r"(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|super-prefix))\s"
 GIT_PREFIX = (
-    r"\bgit(?:\s+(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|super-prefix))\s+" + QUOTED_OR_WORD
-    + r"|\s+--?[\w-]+(?:=\S+)?)*\s+"
+    r"\bgit(?:\s+(?=" + GIT_OPTION_WITH_VALUE + r")\S+\s+" + QUOTED_OR_WORD
+    + r"|\s+(?!" + GIT_OPTION_WITH_VALUE + r")--?[\w-]+(?:=" + QUOTED_OR_WORD + r")?)*\s+"
 )
 GIT_PUSH = re.compile(GIT_PREFIX + r"push(?![\w-])")
 MOVES_HEAD = re.compile(
-    GIT_PREFIX + r"(?:commit|cherry-pick|merge|rebase|revert|am|pull|reset)(?![\w-])|review-mark\.py"
+    GIT_PREFIX + r"(?:commit|cherry-pick|merge|rebase|revert|am|pull|reset|checkout|switch|update-ref)(?![\w-])"
+    + r"|review-mark\.py"
 )
 DIRS = re.compile(r"(?:\bcd|(?<!\S)-C)\s+(" + QUOTED_OR_WORD + ")")
 
@@ -59,8 +61,10 @@ def main():
     if MOVES_HEAD.search(command):
         deny(
             "Push blocked: run git push in its own command. This command also commits, amends,"
-            " cherry-picks, merges, rebases, reverts, pulls, resets or runs review-mark.py, and the"
-            " review gate checks HEAD before any of it runs, so it would judge the wrong commit."
+            " cherry-picks, merges, rebases, reverts, applies patches (git am), pulls, resets, checks out,"
+            " switches or updates a ref, or names review-mark.py, and the review gate checks HEAD before"
+            " any of it runs, so it would judge the wrong commit. The match is on the command's text, so"
+            " a commit message that quotes a push command counts too."
         )
     try:
         head = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"],

@@ -15,6 +15,7 @@ UNREVIEWED = "Push blocked: no /code-review xhigh --fix recorded"
 class ReviewGateTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
         self.repo = os.path.join(self.tmp, "repo")
         os.makedirs(os.path.join(self.repo, ".claude", "hooks"))
         shutil.copy(HOOK, os.path.join(self.repo, ".claude", "hooks", "review-gate.py"))
@@ -24,9 +25,6 @@ class ReviewGateTest(unittest.TestCase):
         self.head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
                                    check=True).stdout.strip()
         self.marker = os.path.join(self.repo, ".git", "m4-code-review-ok")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp)
 
     def mark(self, sha):
         with open(self.marker, "w") as f:
@@ -45,11 +43,13 @@ class ReviewGateTest(unittest.TestCase):
         self.mark(self.head)
         self.assertIsNone(self.run_hook("git push"))
         self.assertIsNone(self.run_hook("git push origin main"))
+        self.assertIsNone(self.run_hook('git -c user.name="A B" push'))
 
     def test_plain_push_without_the_mark_on_head_is_refused_as_before(self):
-        self.assertIn(UNREVIEWED, self.run_hook("git push"))
+        self.assertIn(UNREVIEWED, self.run_hook("git push") or "")
+        self.assertIn(UNREVIEWED, self.run_hook('git -c user.name="A B" push') or "")
         self.mark("0" * 40)
-        self.assertIn(UNREVIEWED, self.run_hook("git push"))
+        self.assertIn(UNREVIEWED, self.run_hook("git push") or "")
 
     def test_each_combined_form_is_refused_even_with_the_mark_on_head(self):
         self.mark(self.head)
@@ -69,9 +69,14 @@ class ReviewGateTest(unittest.TestCase):
             "git push && git commit -m later",
             "git -C . commit -m x && git -C . push",
             "cd /tmp && git -C " + self.repo + " commit -m x && git -C " + self.repo + " push",
+            "git checkout other && git push",
+            "git switch other && git push",
+            "git update-ref HEAD abc123 && git push",
+            'git -c user.name="A B" commit -m x && git push',
+            'git --work-tree="/a b" commit -m x && git push',
         ]:
             with self.subTest(command=command):
-                self.assertIn(COMBINED, self.run_hook(command))
+                self.assertIn(COMBINED, self.run_hook(command) or "")
 
     def test_commit_merge_base_and_mark_without_a_push_are_allowed(self):
         for command in [
@@ -88,6 +93,7 @@ class ReviewGateTest(unittest.TestCase):
         self.mark(self.head)
         self.assertIsNone(self.run_hook("git merge-base HEAD origin/main && git push"))
         self.assertIsNone(self.run_hook("git status && git push"))
+        self.assertIsNone(self.run_hook("git log --grep=commit && git push"))
 
     def test_a_combined_command_for_another_repo_is_left_alone(self):
         self.assertIsNone(self.run_hook("cd /tmp/other && git commit -m x && git push", cwd="/tmp"))
