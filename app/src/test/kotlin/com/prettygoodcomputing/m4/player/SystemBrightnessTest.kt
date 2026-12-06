@@ -18,8 +18,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Without "Modify system settings", the list's or the player's brightness swipe opens Android's page for M4's access,
- * once per run.
+ * Without "Modify system settings", a brightness swipe, dimmer or brighter, opens Android's page for M4's access, once
+ * per run; the list and the player share the one SystemBrightness, and ScreenBrightnessTest swipes the player's strip.
  */
 @RunWith(RobolectricTestRunner::class)
 class SystemBrightnessTest {
@@ -59,14 +59,12 @@ class SystemBrightnessTest {
     }
 
     @Test
-    @Covers(162)
-    fun withoutAccessThePlayersSwipeOpensTheAccessPageTooAndTheListsThenDoesnt() {
-        val players = brightness
-        players.step(false)
+    fun withoutAccessADimmerFirstSwipeAsksTooAndABrighterOneAfterItDoesnt() {
+        brightness.step(false)
         assertEquals(Settings.ACTION_MANAGE_WRITE_SETTINGS, nextPage()?.action)
         assertEquals(102, level())
         SystemBrightness(application, log, hourOfDay = { hour }, canWrite = { access }).step(true)
-        assertNull("the run's one ask was the player's", nextPage())
+        assertNull("the run's one ask was the dimmer swipe's", nextPage())
     }
 
     @Test
