@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
                             onSettings = ::openSettings,
                             onMediaButton = mediaButtons::press,
                             onMediaButtonRelease = mediaButtons::release,
-                            brightness = brightness,
+                            brightness = brightness.askingForAccess,
                             active = state == null,
                         )
                     },

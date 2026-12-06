@@ -22,7 +22,8 @@ import org.junit.runner.RunWith
 /**
  * The brightness swipes on a device, writing the system's screen brightness: on the list's toolbar sideways, and on the
  * player's right strip up or down, only from 08:00 to 21:59 (the hour set by the test). "Modify system settings" is
- * granted here, as on the S26 by hand (P3-D06), and the brightness, its mode and the access are put back after.
+ * granted here through app ops, so the list's swipe opens no page asking for it (P3-D06, P3-D141), and the brightness,
+ * its mode and the access are put back after.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenBrightnessTest {
