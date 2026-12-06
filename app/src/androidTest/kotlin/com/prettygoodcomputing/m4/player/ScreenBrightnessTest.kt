@@ -115,6 +115,8 @@ class ScreenBrightnessTest {
             scenario.onActivity { activity = it }
             device.onMain { activity.brightness.hourOfDay = { 12 } }
             waitForLandscape(activity)
+            device.waitFor("the list to take the swipe") { activity.hasWindowFocus() }
+            device.instrumentation.waitForIdleSync()
             setBrightness(102)
             // past the drawer's 56 dp button, halfway down the 48 dp toolbar
             val start = contentPoint(activity, 100f, 24f)

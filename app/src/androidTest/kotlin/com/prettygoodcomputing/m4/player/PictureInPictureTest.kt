@@ -131,7 +131,9 @@ class PictureInPictureTest {
             assertEquals(-90.0f, opened.rotation)
             longPressTopStrip(activity)
             waitForPictureInPicture(activity, 9, 16)
-            device.waitFor("upright in Fill at 1.0") { activity.videoZoom.zoom == VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f) }
+            device.waitFor("upright in Fill at 1.0", { "${activity.videoZoom.zoom}" }) {
+                activity.videoZoom.zoom == VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f)
+            }
             device.waitFor("the rotation shown") { activity.videoZoom.rotation.value == 0.0f && !activity.videoZoom.animating }
 
             leavePictureInPicture(activity)
