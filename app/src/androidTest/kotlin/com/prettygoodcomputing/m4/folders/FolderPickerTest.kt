@@ -3,7 +3,6 @@ package com.prettygoodcomputing.m4.folders
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,9 +35,9 @@ class FolderPickerTest {
 
     @Before
     fun setUp() {
-        shell("pm list packages documentsui").lines().map { it.substringAfter("package:").trim() }.filter { it.isNotEmpty() }
-            .forEach { shell("pm clear $it") }
-        shell("mkdir -p $FOLDER_PATH")
+        device.shell("pm list packages documentsui").lines().map { it.substringAfter("package:").trim() }
+            .filter { it.isNotEmpty() }.forEach { device.shell("pm clear $it") }
+        device.shell("mkdir -p $FOLDER_PATH")
         M4Application.folderSettings.setSelectedFolders(emptyList())
     }
 
@@ -48,7 +47,7 @@ class FolderPickerTest {
         resolver.persistedUriPermissions.filter { isTestFolder(it.uri.toString()) }.forEach {
             resolver.releasePersistableUriPermission(it.uri, READ_WRITE)
         }
-        shell("rm -r $FOLDER_PATH")
+        device.shell("rm -r $FOLDER_PATH")
         M4Application.folderSettings.setSelectedFolders(emptyList())
     }
 
@@ -149,11 +148,6 @@ class FolderPickerTest {
     private fun shownTexts(): String = ui.findObjects(By.pkg(Pattern.compile(".*"))).mapNotNull { node ->
         runCatching { listOfNotNull(node.text, node.contentDescription).joinToString("/").ifEmpty { null } }.getOrNull()
     }.joinToString(", ", prefix = "[", postfix = "]")
-
-    private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(device.instrumentation.uiAutomation.executeShellCommand(command)).use {
-            it.readBytes().decodeToString()
-        }
 
     private companion object {
         const val FOLDER_NAME = "0M4PickerTest"

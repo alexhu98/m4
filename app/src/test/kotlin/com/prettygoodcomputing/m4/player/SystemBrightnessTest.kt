@@ -71,6 +71,9 @@ class SystemBrightnessTest {
         hour = 7
         brightness.askingForAccess.step(true)
         assertNull(nextPage())
+        hour = 8
+        brightness.askingForAccess.step(true)
+        assertEquals("the hours' first swipe still asks", Settings.ACTION_MANAGE_WRITE_SETTINGS, nextPage()?.action)
     }
 
     @Test

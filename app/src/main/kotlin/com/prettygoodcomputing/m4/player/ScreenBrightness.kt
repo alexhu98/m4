@@ -37,6 +37,7 @@ class SystemBrightness(
         val next = Brightness.next(read(), brighter)
         if (!Brightness.allowed(hourOfDay())) return
         if (!canWrite()) {
+            log.w(TAG, "screen brightness $next not written: no Modify system settings")
             if (askForAccess && askedForAccess.compareAndSet(false, true)) openAccessPage()
             return
         }
