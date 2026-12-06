@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.player
 import android.app.Activity
 import android.content.res.Configuration
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.core.view.ViewCompat
@@ -81,27 +82,30 @@ class ScreenBrightnessTest {
 
     // a point in the window's content area, dp from its top left inside the system bars and cutout, in screen px
     private fun contentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> =
-        device.onMain { contentPointOnMain(activity, xDp, yDp) }
+        checkNotNull(device.onMain { contentPointOnMain(activity, xDp, yDp) }) { "no window insets" }
 
-    private fun contentPointOnMain(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> {
+    private fun contentPointOnMain(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int>? {
         val decor = activity.window.decorView
         val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        val insets = ViewCompat.getRootWindowInsets(decor)!!.getInsets(types)
+        val insets = ViewCompat.getRootWindowInsets(decor)?.getInsets(types) ?: return null
         val location = IntArray(2).also(decor::getLocationOnScreen)
         val density = activity.resources.displayMetrics.density
         return (location[0] + insets.left + xDp * density).toInt() to (location[1] + insets.top + yDp * density).toInt()
     }
 
     private fun steadyContentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> {
-        val end = SystemClock.elapsedRealtime() + PAGE_TIMEOUT_MS
-        var last = contentPoint(activity, xDp, yDp)
-        while (true) {
-            SystemClock.sleep(STEADY_MILLIS)
-            val now = contentPoint(activity, xDp, yDp)
-            if (now == last) return now
-            if (SystemClock.elapsedRealtime() >= end) throw AssertionError("the list's insets kept moving: $last then $now")
-            last = now
+        var last: Pair<Int, Int>? = null
+        var since = 0L
+        device.waitFor("the window's insets and place to stay put for $STEADY_MILLIS ms", { "at $last" }) {
+            val now = contentPointOnMain(activity, xDp, yDp)
+            val time = SystemClock.elapsedRealtime()
+            if (now == null || now != last) {
+                last = now
+                since = time
+            }
+            now != null && time - since >= STEADY_MILLIS
         }
+        return checkNotNull(last)
     }
 
     // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
@@ -134,11 +138,16 @@ class ScreenBrightnessTest {
             device.instrumentation.waitForIdleSync()
             setBrightness(102)
             // past the drawer's 56 dp button, halfway down the 48 dp toolbar
-            val start = steadyContentPoint(activity, 100f, 24f)
-            val right = contentPoint(activity, 250f, 24f)
+            val startXDp = 100f
+            val middleDp = 24f
+            val start = steadyContentPoint(activity, startXDp, middleDp)
+            val right = contentPoint(activity, 250f, middleDp)
             swipe(start, right)
             device.waitFor("brightness 204", {
-                "brightness ${readBrightness()}, swiped from $start, that point now ${contentPointOnMain(activity, 100f, 24f)}"
+                "brightness ${readBrightness()}, swiped from $start, that point now " +
+                    "${contentPointOnMain(activity, startXDp, middleDp) ?: "without insets"}, window focus " +
+                    "${activity.hasWindowFocus()}, finishing ${activity.isFinishing}, " +
+                    "can write ${Settings.System.canWrite(activity)}"
             }) { readBrightness() == 204 }
             swipe(right, start)
             waitForBrightness(102)
