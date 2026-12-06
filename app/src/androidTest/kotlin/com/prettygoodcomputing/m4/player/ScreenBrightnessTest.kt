@@ -80,13 +80,28 @@ class ScreenBrightnessTest {
         device.waitFor("brightness $level", { "brightness ${readBrightness()}" }) { readBrightness() == level }
 
     // a point in the window's content area, dp from its top left inside the system bars and cutout, in screen px
-    private fun contentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> = device.onMain {
+    private fun contentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> =
+        device.onMain { contentPointOnMain(activity, xDp, yDp) }
+
+    private fun contentPointOnMain(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> {
         val decor = activity.window.decorView
         val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         val insets = ViewCompat.getRootWindowInsets(decor)!!.getInsets(types)
         val location = IntArray(2).also(decor::getLocationOnScreen)
         val density = activity.resources.displayMetrics.density
-        (location[0] + insets.left + xDp * density).toInt() to (location[1] + insets.top + yDp * density).toInt()
+        return (location[0] + insets.left + xDp * density).toInt() to (location[1] + insets.top + yDp * density).toInt()
+    }
+
+    private fun steadyContentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> {
+        val end = SystemClock.elapsedRealtime() + PAGE_TIMEOUT_MS
+        var last = contentPoint(activity, xDp, yDp)
+        while (true) {
+            SystemClock.sleep(STEADY_MILLIS)
+            val now = contentPoint(activity, xDp, yDp)
+            if (now == last) return now
+            if (SystemClock.elapsedRealtime() >= end) throw AssertionError("the list's insets kept moving: $last then $now")
+            last = now
+        }
     }
 
     // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
@@ -119,10 +134,12 @@ class ScreenBrightnessTest {
             device.instrumentation.waitForIdleSync()
             setBrightness(102)
             // past the drawer's 56 dp button, halfway down the 48 dp toolbar
-            val start = contentPoint(activity, 100f, 24f)
+            val start = steadyContentPoint(activity, 100f, 24f)
             val right = contentPoint(activity, 250f, 24f)
             swipe(start, right)
-            waitForBrightness(204)
+            device.waitFor("brightness 204", {
+                "brightness ${readBrightness()}, swiped from $start, that point now ${contentPointOnMain(activity, 100f, 24f)}"
+            }) { readBrightness() == 204 }
             swipe(right, start)
             waitForBrightness(102)
             swipe(right, start)
@@ -225,6 +242,7 @@ class ScreenBrightnessTest {
         const val SWIPE_STEPS = 10
         const val STEP_MILLIS = 10L
         const val SETTLE_MILLIS = 1_000L
+        const val STEADY_MILLIS = 500L
         const val SETTINGS_PACKAGE = "com.android.settings"
         const val PAGE_TIMEOUT_MS = 10_000L
         val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
