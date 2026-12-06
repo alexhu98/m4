@@ -52,10 +52,14 @@ jobs:
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --console=plain
+          script: |
+            adb shell settings put global hide_error_dialogs 1
+            ./gradlew connectedDebugAndroidTest --console=plain
       - name: Keep test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: emulator-reports-api-${{ matrix.api-level }}
-          path: '**/build/reports/androidTests/'
+          path: |
+            **/build/reports/androidTests/
+            **/build/outputs/androidTest-results/

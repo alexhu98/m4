@@ -36,6 +36,8 @@ class FolderPickerTest {
 
     @Before
     fun setUp() {
+        shell("pm list packages documentsui").lines().map { it.substringAfter("package:").trim() }.filter { it.isNotEmpty() }
+            .forEach { shell("pm clear $it") }
         shell("mkdir -p $FOLDER_PATH")
         M4Application.folderSettings.setSelectedFolders(emptyList())
     }
@@ -74,8 +76,8 @@ class FolderPickerTest {
 
     private fun isTestFolder(url: String): Boolean = Uri.decode(url).endsWith(":$FOLDER_NAME")
 
-    // the folder opened from the storage's top, then chosen, and allowed where Android asks; the picker opens at the
-    // storage's top on a first pick, else where it was last left, and then goes to the storage first
+    // the folder opened from the storage's top, then chosen, and allowed where Android asks; the picker, its saved place
+    // cleared in setUp, opens as on a first pick: at the storage's top, else it goes to the storage first
     private fun pick(name: String) {
         find(By.pkg(picker), "the folder picker")
         if (!ui.wait(Until.hasObject(item(name)), SHORT_WAIT)) openStorage()
@@ -148,9 +150,10 @@ class FolderPickerTest {
         runCatching { listOfNotNull(node.text, node.contentDescription).joinToString("/").ifEmpty { null } }.getOrNull()
     }.joinToString(", ", prefix = "[", postfix = "]")
 
-    private fun shell(command: String) {
-        ParcelFileDescriptor.AutoCloseInputStream(device.instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
-    }
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(device.instrumentation.uiAutomation.executeShellCommand(command)).use {
+            it.readBytes().decodeToString()
+        }
 
     private companion object {
         const val FOLDER_NAME = "0M4PickerTest"
