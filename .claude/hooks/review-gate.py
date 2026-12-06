@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -19,6 +20,8 @@ MOVES_HEAD = re.compile(
     GIT_PREFIX + r"(?:commit|cherry-pick|merge|rebase|revert|am|pull|reset|checkout|switch|update-ref)(?![\w-])"
     + r"|review-mark\.py"
 )
+PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+PUSHES_MORE_THAN_HEAD = {"--all", "--branches", "--mirror", "--tags", "--delete", "-d", "--prune"}
 DIRS = re.compile(r"(?:\bcd|(?<!\S)-C)\s+(" + QUOTED_OR_WORD + ")")
 
 
@@ -46,6 +49,44 @@ def targets_repo(command, cwd):
     return inside_repo(base) or any(inside_repo(d) for d in dirs)
 
 
+def push_args(rest):
+    lexer = shlex.shlex(rest, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    tokens = list(lexer)
+    args = []
+    for i, token in enumerate(tokens):
+        if set(token) <= set("();<>|&"):
+            break
+        if token.isdigit() and i + 1 < len(tokens) and tokens[i + 1][0] in "<>":
+            break
+        args.append(token)
+    return args
+
+
+def sources_beyond_head(command):
+    branch = subprocess.run(["git", "-C", REPO, "symbolic-ref", "--short", "-q", "HEAD"],
+                            capture_output=True, text=True).stdout.strip()
+    allowed = {"HEAD", "@"} | ({branch, "refs/heads/" + branch} if branch else set())
+    refused = []
+    for match in GIT_PUSH.finditer(command):
+        args = push_args(command[match.end():])
+        positional = []
+        skip = False
+        for arg in args:
+            if skip:
+                skip = False
+            elif arg in PUSH_OPTIONS_WITH_VALUE:
+                skip = True
+            elif arg.split("=", 1)[0] in PUSHES_MORE_THAN_HEAD:
+                refused.append(arg)
+            elif not arg.startswith("-"):
+                positional.append(arg)
+        for refspec in positional[1:]:
+            if refspec.lstrip("+").split(":", 1)[0] not in allowed:
+                refused.append(refspec)
+    return refused
+
+
 def main():
     raw = sys.stdin.read()
     try:
@@ -65,6 +106,16 @@ def main():
             " switches or updates a ref, or names review-mark.py, and the review gate checks HEAD before"
             " any of it runs, so it would judge the wrong commit. The match is on the command's text, so"
             " a commit message that quotes a push command counts too."
+        )
+    try:
+        refused = sources_beyond_head(command)
+    except Exception as e:
+        deny(f"Review gate could not read the push's refspecs ({e}); push blocked.")
+    if refused:
+        deny(
+            f"Push blocked: {' '.join(refused)} would send more than HEAD, and the review gate checks"
+            " only HEAD. Push HEAD or the branch you're on (git push, git push origin HEAD:main);"
+            " to push another commit, check it out, review it, and push from there."
         )
     try:
         head = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"],

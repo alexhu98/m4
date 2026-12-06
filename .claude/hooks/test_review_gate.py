@@ -10,6 +10,7 @@ import unittest
 HOOK = os.path.join(os.path.dirname(os.path.realpath(__file__)), "review-gate.py")
 COMBINED = "Push blocked: run git push in its own command"
 UNREVIEWED = "Push blocked: no /code-review xhigh --fix recorded"
+BEYOND_HEAD = "would send more than HEAD"
 
 
 class ReviewGateTest(unittest.TestCase):
@@ -20,7 +21,7 @@ class ReviewGateTest(unittest.TestCase):
         os.makedirs(os.path.join(self.repo, ".claude", "hooks"))
         shutil.copy(HOOK, os.path.join(self.repo, ".claude", "hooks", "review-gate.py"))
         git = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"]
-        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", self.repo], check=True)
         subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "first"], check=True)
         self.head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
                                    check=True).stdout.strip()
@@ -94,6 +95,45 @@ class ReviewGateTest(unittest.TestCase):
         self.assertIsNone(self.run_hook("git merge-base HEAD origin/main && git push"))
         self.assertIsNone(self.run_hook("git status && git push"))
         self.assertIsNone(self.run_hook("git log --grep=commit && git push"))
+
+    def test_a_push_of_head_or_the_current_branch_is_judged_by_the_mark(self):
+        self.mark(self.head)
+        for command in [
+            "git push origin HEAD:main",
+            "git push origin +HEAD:main",
+            "git push -u origin main",
+            "git push origin refs/heads/main:refs/heads/main",
+            "git push origin @",
+            "git push --force-with-lease=main:abc origin main",
+            "git push -o ci.skip origin main",
+            "git push origin main 2>&1 | tail -3",
+            "git push origin HEAD:main && git log -1",
+        ]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.run_hook(command))
+        self.mark("0" * 40)
+        self.assertIn(UNREVIEWED, self.run_hook("git push origin HEAD:main") or "")
+
+    def test_a_push_of_another_ref_or_commit_is_refused_even_with_the_mark_on_head(self):
+        self.mark(self.head)
+        for command in [
+            "git push origin abc1234:main",
+            "git push origin +abc1234:main",
+            "git push origin other",
+            "git push origin main other",
+            "git push origin HEAD~1:main",
+            "git push origin v1.0",
+            'git push origin "$REF:main"',
+            "git push origin :main",
+            "git push --all origin",
+            "git push --tags",
+            "git push --mirror origin",
+            "git push --delete origin other",
+            "git push origin HEAD:main && git push origin abc1234:main",
+            'git -c user.name="A B" push origin abc1234:main',
+        ]:
+            with self.subTest(command=command):
+                self.assertIn(BEYOND_HEAD, self.run_hook(command) or "")
 
     def test_a_combined_command_for_another_repo_is_left_alone(self):
         self.assertIsNone(self.run_hook("cd /tmp/other && git commit -m x && git push", cwd="/tmp"))
