@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HOOK = os.path.join(os.path.dirname(os.path.realpath(__file__)), "review-gate.py")
+COMBINED = "Push blocked: run git push in its own command"
+UNREVIEWED = "Push blocked: no /code-review xhigh --fix recorded"
+
+
+class ReviewGateTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(os.path.join(self.repo, ".claude", "hooks"))
+        shutil.copy(HOOK, os.path.join(self.repo, ".claude", "hooks", "review-gate.py"))
+        git = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+        subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "first"], check=True)
+        self.head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True,
+                                   check=True).stdout.strip()
+        self.marker = os.path.join(self.repo, ".git", "m4-code-review-ok")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def mark(self, sha):
+        with open(self.marker, "w") as f:
+            f.write(f"{sha}\t2026-12-05T00:00:00\t/x.jsonl\n")
+
+    def run_hook(self, command, cwd=None):
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command},
+                              "cwd": cwd or self.repo})
+        out = subprocess.run([sys.executable, os.path.join(self.repo, ".claude", "hooks", "review-gate.py")],
+                             input=payload, capture_output=True, text=True, check=True).stdout
+        if not out.strip():
+            return None
+        return json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]
+
+    def test_plain_push_with_the_mark_on_head_is_allowed(self):
+        self.mark(self.head)
+        self.assertIsNone(self.run_hook("git push"))
+        self.assertIsNone(self.run_hook("git push origin main"))
+
+    def test_plain_push_without_the_mark_on_head_is_refused_as_before(self):
+        self.assertIn(UNREVIEWED, self.run_hook("git push"))
+        self.mark("0" * 40)
+        self.assertIn(UNREVIEWED, self.run_hook("git push"))
+
+    def test_each_combined_form_is_refused_even_with_the_mark_on_head(self):
+        self.mark(self.head)
+        for command in [
+            "git commit -m x -- a.txt && git push",
+            "git add a && git commit --amend --no-edit && git push",
+            "git commit --amend -m y; git push origin main",
+            "git cherry-pick abc123 && git push",
+            "git merge feature && git push",
+            "git rebase origin/main && git push",
+            "git revert HEAD --no-edit && git push",
+            "git pull --rebase && git push",
+            "git am < x.patch && git push",
+            "git reset --hard HEAD~1 && git push --force",
+            "python3 .claude/hooks/review-mark.py /x/agent-a1.jsonl && git push",
+            "python3 /some/where/.claude/hooks/review-mark.py t.jsonl; git push",
+            "git push && git commit -m later",
+            "git -C . commit -m x && git -C . push",
+            "cd /tmp && git -C " + self.repo + " commit -m x && git -C " + self.repo + " push",
+        ]:
+            with self.subTest(command=command):
+                self.assertIn(COMBINED, self.run_hook(command))
+
+    def test_commit_merge_base_and_mark_without_a_push_are_allowed(self):
+        for command in [
+            "git commit -m x -- a.txt",
+            "git commit --amend --no-edit",
+            "python3 .claude/hooks/review-mark.py /x/agent-a1.jsonl",
+            "git merge-base HEAD origin/main",
+            "git status && git log --oneline -3",
+        ]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.run_hook(command))
+
+    def test_a_push_with_only_merge_base_or_other_reads_is_judged_by_the_mark(self):
+        self.mark(self.head)
+        self.assertIsNone(self.run_hook("git merge-base HEAD origin/main && git push"))
+        self.assertIsNone(self.run_hook("git status && git push"))
+
+    def test_a_combined_command_for_another_repo_is_left_alone(self):
+        self.assertIsNone(self.run_hook("cd /tmp/other && git commit -m x && git push", cwd="/tmp"))
+
+
+if __name__ == "__main__":
+    unittest.main()

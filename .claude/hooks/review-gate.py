@@ -9,9 +9,13 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__
 MARKER = os.path.join(REPO, ".git", "m4-code-review-ok")
 MARK_SCRIPT = os.path.join(REPO, ".claude", "hooks", "review-mark.py")
 QUOTED_OR_WORD = r"(?:\"[^\"]*\"|'[^']*'|[^\s;&|()]+)"
-GIT_PUSH = re.compile(
+GIT_PREFIX = (
     r"\bgit(?:\s+(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|super-prefix))\s+" + QUOTED_OR_WORD
-    + r"|\s+--?[\w-]+(?:=\S+)?)*\s+push(?![\w-])"
+    + r"|\s+--?[\w-]+(?:=\S+)?)*\s+"
+)
+GIT_PUSH = re.compile(GIT_PREFIX + r"push(?![\w-])")
+MOVES_HEAD = re.compile(
+    GIT_PREFIX + r"(?:commit|cherry-pick|merge|rebase|revert|am|pull|reset)(?![\w-])|review-mark\.py"
 )
 DIRS = re.compile(r"(?:\bcd|(?<!\S)-C)\s+(" + QUOTED_OR_WORD + ")")
 
@@ -52,6 +56,12 @@ def main():
         deny(f"Review gate could not read the command ({e}); push blocked.")
     if not pushes:
         return
+    if MOVES_HEAD.search(command):
+        deny(
+            "Push blocked: run git push in its own command. This command also commits, amends,"
+            " cherry-picks, merges, rebases, reverts, pulls, resets or runs review-mark.py, and the"
+            " review gate checks HEAD before any of it runs, so it would judge the wrong commit."
+        )
     try:
         head = subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"],
                               capture_output=True, text=True, check=True).stdout.strip()
