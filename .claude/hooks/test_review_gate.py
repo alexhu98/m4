@@ -108,6 +108,14 @@ class ReviewGateTest(unittest.TestCase):
             "git push -o ci.skip origin main",
             "git push origin main 2>&1 | tail -3",
             "git push origin HEAD:main && git log -1",
+            "git push origin main\ngit log -1",
+            "git push \\\n  origin HEAD:main",
+            "git push origin HEAD:main # don't",
+            "git push -odebug origin main",
+            "git push -fo ci.skip origin main",
+            "git push --no-tags origin main",
+            "git push origin --recurse-submodules on-demand main",
+            "git push origin main && cat <<'EOF'\ndon't\nEOF",
         ]:
             with self.subTest(command=command):
                 self.assertIsNone(self.run_hook(command))
@@ -131,9 +139,36 @@ class ReviewGateTest(unittest.TestCase):
             "git push --delete origin other",
             "git push origin HEAD:main && git push origin abc1234:main",
             'git -c user.name="A B" push origin abc1234:main',
+            "git push --tag",
+            "git push origin --tag",
+            "git push --al origin",
+            "git push --branch origin",
+            "git push --mirr origin",
+            "git push --pru origin main",
+            "git push --del origin main",
+            "git push -d origin main",
+            "git push -fd origin main",
+            "git push -ud origin main",
+            "git push origin HEAD:main#x abc1234:main",
+            "git push \\\n  origin abc1234:main",
+            "git push origin HEAD:main\ngit push origin abc1234:main",
+            'bash -c "git push origin abc1234:main"',
         ]:
             with self.subTest(command=command):
                 self.assertIn(BEYOND_HEAD, self.run_hook(command) or "")
+
+    def test_a_push_quoted_in_another_command_is_judged_by_the_mark(self):
+        self.mark(self.head)
+        for command in [
+            'grep -rn "git push origin" .claude',
+            'gh pr create --body "pushed with git push origin HEAD:main"',
+        ]:
+            with self.subTest(command=command):
+                self.assertIsNone(self.run_hook(command))
+        self.assertIn("could not read the push's refspecs",
+                      self.run_hook("git push origin 'HEAD:main' abc1234:main $'x\\'y'") or "")
+        self.mark("0" * 40)
+        self.assertIn(UNREVIEWED, self.run_hook('grep -rn "git push origin" .claude') or "")
 
     def test_a_combined_command_for_another_repo_is_left_alone(self):
         self.assertIsNone(self.run_hook("cd /tmp/other && git commit -m x && git push", cwd="/tmp"))

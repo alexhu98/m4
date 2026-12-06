@@ -20,8 +20,10 @@ MOVES_HEAD = re.compile(
     GIT_PREFIX + r"(?:commit|cherry-pick|merge|rebase|revert|am|pull|reset|checkout|switch|update-ref)(?![\w-])"
     + r"|review-mark\.py"
 )
-PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
-PUSHES_MORE_THAN_HEAD = {"--all", "--branches", "--mirror", "--tags", "--delete", "-d", "--prune"}
+PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec", "--recurse-submodules"}
+PUSHES_MORE_THAN_HEAD = ("--all", "--branches", "--mirror", "--tags", "--delete", "--prune")
+SEPARATORS = "();<>|&\n"
+FD_BEFORE_REDIRECT = re.compile(r"(?<!\S)\d+(?=[<>])")
 DIRS = re.compile(r"(?:\bcd|(?<!\S)-C)\s+(" + QUOTED_OR_WORD + ")")
 
 
@@ -49,18 +51,27 @@ def targets_repo(command, cwd):
     return inside_repo(base) or any(inside_repo(d) for d in dirs)
 
 
-def push_args(rest):
-    lexer = shlex.shlex(rest, posix=True, punctuation_chars=True)
+def lex_push_args(text):
+    text = FD_BEFORE_REDIRECT.sub("", text.replace("\\\n", " "))
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=SEPARATORS)
+    lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
-    tokens = list(lexer)
+    lexer.commenters = ""
     args = []
-    for i, token in enumerate(tokens):
-        if set(token) <= set("();<>|&"):
-            break
-        if token.isdigit() and i + 1 < len(tokens) and tokens[i + 1][0] in "<>":
+    for token in lexer:
+        if token.startswith("#") or (token and set(token) <= set(SEPARATORS)):
             break
         args.append(token)
     return args
+
+
+def push_args(rest):
+    try:
+        return lex_push_args(rest)
+    except ValueError:
+        if "$'" in rest:
+            raise
+        return lex_push_args(re.split(r"[\"']", rest, maxsplit=1)[0])
 
 
 def sources_beyond_head(command):
@@ -77,9 +88,16 @@ def sources_beyond_head(command):
                 skip = False
             elif arg in PUSH_OPTIONS_WITH_VALUE:
                 skip = True
-            elif arg.split("=", 1)[0] in PUSHES_MORE_THAN_HEAD:
-                refused.append(arg)
-            elif not arg.startswith("-"):
+            elif arg.startswith("--"):
+                name = arg.split("=", 1)[0]
+                if len(name) > 2 and any(option.startswith(name) for option in PUSHES_MORE_THAN_HEAD):
+                    refused.append(arg)
+            elif arg.startswith("-"):
+                flags, value_flag, value = arg[1:].partition("o")
+                if "d" in flags:
+                    refused.append(arg)
+                skip = bool(value_flag) and not value
+            else:
                 positional.append(arg)
         for refspec in positional[1:]:
             if refspec.lstrip("+").split(":", 1)[0] not in allowed:
