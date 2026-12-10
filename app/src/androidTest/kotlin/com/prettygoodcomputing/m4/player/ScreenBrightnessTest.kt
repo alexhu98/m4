@@ -176,12 +176,13 @@ class ScreenBrightnessTest {
             val right = contentPoint(activity, 250f, middleDp)
             val handed = device.onMain { HandedTouches(activity.window) }
             val injected = swipe(start, right)
+            val inputAfterSwipe = device.inputDispatcherState()
             device.waitFor("brightness 204", {
                 "brightness ${readBrightness()}, swiped from $start, that point now " +
                     "${contentPointOnMain(activity, startXDp, middleDp) ?: "without insets"}, window focus " +
                     "${activity.hasWindowFocus()}, finishing ${activity.isFinishing}, " +
                     "can write ${Settings.System.canWrite(activity)}, injected $injected, handed $handed, " +
-                    device.inputDispatcherState()
+                    "after the swipe $inputAfterSwipe"
             }) { readBrightness() == 204 }
             swipe(right, start)
             waitForBrightness(102)

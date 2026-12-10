@@ -133,10 +133,14 @@ class DeviceSupport {
         }
 
     fun inputDispatcherState(): String {
-        val dispatcher = shell("dumpsys input").lines().dropWhile { !it.startsWith(INPUT_DISPATCHER) }
+        val dispatcher = shell("dumpsys input").lines().dropWhile { !it.startsWith(INPUT_DISPATCHER) }.drop(1)
+            .takeWhile { it.isBlank() || it.startsWith(" ") }
         val rotation = dispatcher.firstNotNullOfOrNull { ROTATION.find(it)?.groupValues?.get(1) }
         val windows = dispatcher.mapNotNull { INPUT_WINDOW.find(it)?.destructured }
-            .filterNot { (_, flags) -> "NO_INPUT_CHANNEL" in flags }
+            .filterNot { (_, flags, _, touchable) ->
+                "NO_INPUT_CHANNEL" in flags &&
+                    ("NOT_VISIBLE" in flags || "NOT_TOUCHABLE" in flags || touchable == "<empty>")
+            }
             .joinToString("; ") { (name, flags, frame, touchable) -> "$name [$flags] frame $frame touchable $touchable" }
         return "input rotation $rotation, windows: $windows"
     }
