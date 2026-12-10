@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.Window
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
@@ -15,6 +16,8 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.testing.Covers
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,21 +112,50 @@ class ScreenBrightnessTest {
     }
 
     // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
-    // emulator takes them, as UiDevice.swipe's does
-    private fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>) {
+    // emulator takes them, as UiDevice.swipe's does; whether each touch was injected
+    private fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>): List<Boolean> {
         val down = SystemClock.uptimeMillis()
+        val injected = mutableListOf<Boolean>()
         fun touch(action: Int, step: Int) {
             val x = from.first + (to.first - from.first) * step / SWIPE_STEPS.toFloat()
             val y = from.second + (to.second - from.second) * step / SWIPE_STEPS.toFloat()
             val event = MotionEvent.obtain(down, down + step * STEP_MILLIS, action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            device.instrumentation.uiAutomation.injectInputEvent(event, true)
+            injected += device.instrumentation.uiAutomation.injectInputEvent(event, true)
             event.recycle()
             SystemClock.sleep(STEP_MILLIS)
         }
         touch(MotionEvent.ACTION_DOWN, 0)
         for (step in 1..SWIPE_STEPS) touch(MotionEvent.ACTION_MOVE, step)
         touch(MotionEvent.ACTION_UP, SWIPE_STEPS)
+        return injected
+    }
+
+    private class HandedTouches(window: Window) {
+        private val handed = mutableListOf<String>()
+
+        init {
+            val activity = window.callback
+            window.callback = Proxy.newProxyInstance(
+                Window.Callback::class.java.classLoader,
+                arrayOf(Window.Callback::class.java),
+            ) { _, method, args ->
+                val touch = (args?.singleOrNull() as? MotionEvent)?.takeIf { method.name == "dispatchTouchEvent" }?.let {
+                    "${MotionEvent.actionToString(it.actionMasked)} (${it.rawX.toInt()}, ${it.rawY.toInt()}) handed " +
+                        "+${SystemClock.uptimeMillis() - it.downTime} stamped +${it.eventTime - it.downTime}" +
+                        " batched ${it.historySize}"
+                }
+                val result = try {
+                    method.invoke(activity, *(args ?: emptyArray()))
+                } catch (e: InvocationTargetException) {
+                    throw e.targetException
+                }
+                if (touch != null) handed += "$touch taken $result"
+                result
+            } as Window.Callback
+        }
+
+        override fun toString() = handed.ifEmpty { listOf("none") }.joinToString("; ")
     }
 
     @Test
@@ -142,12 +174,14 @@ class ScreenBrightnessTest {
             val middleDp = 24f
             val start = steadyContentPoint(activity, startXDp, middleDp)
             val right = contentPoint(activity, 250f, middleDp)
-            swipe(start, right)
+            val handed = device.onMain { HandedTouches(activity.window) }
+            val injected = swipe(start, right)
             device.waitFor("brightness 204", {
                 "brightness ${readBrightness()}, swiped from $start, that point now " +
                     "${contentPointOnMain(activity, startXDp, middleDp) ?: "without insets"}, window focus " +
                     "${activity.hasWindowFocus()}, finishing ${activity.isFinishing}, " +
-                    "can write ${Settings.System.canWrite(activity)}"
+                    "can write ${Settings.System.canWrite(activity)}, injected $injected, handed $handed, " +
+                    device.inputDispatcherState()
             }) { readBrightness() == 204 }
             swipe(right, start)
             waitForBrightness(102)

@@ -132,6 +132,15 @@ class DeviceSupport {
             it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
         }
 
+    fun inputDispatcherState(): String {
+        val dispatcher = shell("dumpsys input").lines().dropWhile { !it.startsWith(INPUT_DISPATCHER) }
+        val rotation = dispatcher.firstNotNullOfOrNull { ROTATION.find(it)?.groupValues?.get(1) }
+        val windows = dispatcher.mapNotNull { INPUT_WINDOW.find(it)?.destructured }
+            .filterNot { (_, flags) -> "NO_INPUT_CHANNEL" in flags }
+            .joinToString("; ") { (name, flags, frame, touchable) -> "$name [$flags] frame $frame touchable $touchable" }
+        return "input rotation $rotation, windows: $windows"
+    }
+
     fun drawsWithGlesTranslatorOnSwiftShader(): Boolean =
         shell("dumpsys SurfaceFlinger").contains("OpenGL ES Translator (Google SwiftShader)")
 
@@ -146,5 +155,10 @@ class DeviceSupport {
         private const val LIFTED_NOTIFICATION_RATE = "1000"
         private const val DEFAULT_NOTIFICATION_RATE = "5"
         private const val NOTIFICATION_RATE_DUMP = "mMaxPackageEnqueueRate="
+        private const val INPUT_DISPATCHER = "Input Dispatcher State"
+        private val ROTATION = Regex("""^\s+transform \((ROT_\d+)\)""")
+        private val INPUT_WINDOW = Regex(
+            """^\s+\d+: name=(.*?), id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\[[^\]]*\])+)""",
+        )
     }
 }

@@ -116,7 +116,7 @@ class OverlayTextTest {
     private fun playAndRead(infoBarWhite: Boolean, timePanelWhite: Boolean, read: (Bitmap) -> Unit = {}) =
         play("dark-light-90s.mp4", ::FileItem, Panels(infoBarWhite, timePanelWhite), ::panels).let(read)
 
-    // the clip played until a screenshot reads as expected, or the wait's end; the last screenshot
+    // the clip played until a landscape screenshot reads as expected, or the wait's end; the last screenshot
     private fun <T> play(asset: String, record: (String) -> FileItem, expected: T, read: (Bitmap) -> T): Bitmap {
         val clip = device.clip(asset, "clip.mp4", record)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -134,10 +134,10 @@ class OverlayTextTest {
             while (SystemClock.elapsedRealtime() < end) {
                 SystemClock.sleep(500)
                 shot = screenshot()
-                found = read(shot)
+                found = if (shot.width > shot.height) read(shot) else null
                 if (found == expected) break
             }
-            assertEquals("the info bar and the time panel", expected, found)
+            assertEquals("the info bar and the time panel, the last screenshot ${shot?.width} x ${shot?.height}", expected, found)
             return checkNotNull(shot)
         }
     }
@@ -153,7 +153,6 @@ class OverlayTextTest {
 
     // the top 60 dp, the info bar in the left 35% and the time panel in the right 35%
     private fun regions(shot: Bitmap, read: (left: Int, right: Int, bottom: Int) -> Boolean?): Panels {
-        check(shot.width > shot.height) { "the player shows in landscape, the screenshot is ${shot.width} x ${shot.height}" }
         val bottom = (60 * device.context.resources.displayMetrics.density).toInt().coerceAtMost(shot.height)
         val side = (shot.width * 0.35f).toInt()
         return Panels(read(0, side, bottom), read(shot.width - side, shot.width, bottom))
