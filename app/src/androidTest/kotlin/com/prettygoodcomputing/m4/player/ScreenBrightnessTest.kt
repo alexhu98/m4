@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4.player
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -13,10 +14,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.LogLevel
 import com.prettygoodcomputing.m4.core.M4Log
@@ -92,9 +95,6 @@ class ScreenBrightnessTest {
         device.waitFor("brightness $level", { "brightness ${readBrightness()}" }) { readBrightness() == level }
 
     // a point in the window's content area, dp from its top left inside the system bars and cutout, in screen px
-    private fun contentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> =
-        checkNotNull(device.onMain { contentPointOnMain(activity, xDp, yDp) }) { "no window insets" }
-
     private fun contentPointOnMain(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int>? {
         val decor = activity.window.decorView
         val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
@@ -104,19 +104,26 @@ class ScreenBrightnessTest {
         return (location[0] + insets.left + xDp * density).toInt() to (location[1] + insets.top + yDp * density).toInt()
     }
 
-    private fun steadyContentPoint(activity: Activity, xDp: Float, yDp: Float): Pair<Int, Int> {
-        var last: Pair<Int, Int>? = null
+    private fun steadyMenuIcon(ui: UiDevice): Rect {
+        val icon = By.pkg(packageName).desc(device.context.getString(R.string.navigation_drawer_open))
+        var last: Rect? = null
         var since = 0L
-        device.waitFor("the window's insets and place to stay put for $STEADY_MILLIS ms", { "at $last" }) {
-            val now = contentPointOnMain(activity, xDp, yDp)
+        val end = SystemClock.elapsedRealtime() + DeviceSupport.TIMEOUT_MS
+        while (true) {
+            val now = try {
+                ui.findObject(icon)?.visibleBounds
+            } catch (_: StaleObjectException) {
+                null
+            }
             val time = SystemClock.elapsedRealtime()
             if (now == null || now != last) {
                 last = now
                 since = time
             }
-            now != null && time - since >= STEADY_MILLIS
+            if (now != null && time - since >= STEADY_MILLIS) return now
+            if (time >= end) throw AssertionError("timed out waiting for the drawer icon to stay put for $STEADY_MILLIS ms, at $last")
+            SystemClock.sleep(100)
         }
-        return checkNotNull(last)
     }
 
     // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
@@ -187,17 +194,20 @@ class ScreenBrightnessTest {
             device.waitFor("the list to take the swipe", { "${activity.lifecycle.currentState}" }) { activity.hasWindowFocus() }
             device.instrumentation.waitForIdleSync()
             setBrightness(102)
-            // past the drawer's 56 dp button, halfway down the 48 dp toolbar
-            val startXDp = 100f
-            val middleDp = 24f
-            val start = steadyContentPoint(activity, startXDp, middleDp)
-            val right = contentPoint(activity, 250f, middleDp)
+            // 100 dp into the toolbar where Compose put it, past the drawer's 56 dp button, whose icon is in its middle,
+            // and halfway down the 48 dp toolbar, as the icon is
+            val icon = steadyMenuIcon(UiDevice.getInstance(device.instrumentation))
+            val density = device.context.resources.displayMetrics.density
+            val start = (icon.centerX() + 72 * density).toInt() to icon.centerY()
+            val right = (icon.centerX() + 222 * density).toInt() to icon.centerY()
+            val insetsPoint = device.onMain { contentPointOnMain(activity, 100f, 24f) }
+            Log.i(TAG, "swipe from $start, the drawer icon at $icon, the window's insets put the start at $insetsPoint")
             val handed = device.onMain { HandedTouches(activity.window) }
             val injected = swipe(start, right)
             val inputAfterSwipe = device.inputDispatcherState()
             device.waitFor("brightness 204", {
-                "brightness ${readBrightness()}, swiped from $start, that point now " +
-                    "${contentPointOnMain(activity, startXDp, middleDp) ?: "without insets"}, window focus " +
+                "brightness ${readBrightness()}, swiped from $start, the drawer icon then at $icon, the window's " +
+                    "insets put the start at $insetsPoint then and ${contentPointOnMain(activity, 100f, 24f)} now, window focus " +
                     "${activity.hasWindowFocus()}, finishing ${activity.isFinishing}, " +
                     "can write ${Settings.System.canWrite(activity)}, injected $injected, handed $handed, " +
                     "logged $logged, " +
@@ -307,6 +317,7 @@ class ScreenBrightnessTest {
         const val SETTLE_MILLIS = 1_000L
         const val STEADY_MILLIS = 500L
         const val SETTINGS_PACKAGE = "com.android.settings"
+        const val TAG = "ScreenBrightnessTest"
         val SWIPE_LOG_TAGS = setOf("M4ListToolbar", "M4Brightness")
         const val PAGE_TIMEOUT_MS = 10_000L
         val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
