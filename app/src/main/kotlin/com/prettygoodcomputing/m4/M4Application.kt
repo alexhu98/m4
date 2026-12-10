@@ -71,7 +71,7 @@ class M4Application : Application() {
         const val LOG_TAG = "M4"
 
         lateinit var log: M4Log
-            private set
+            internal set
 
         lateinit var fileItems: FileItemStore
             private set

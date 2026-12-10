@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.Window
@@ -14,10 +15,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.LogLevel
+import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.testing.Covers
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +45,7 @@ class ScreenBrightnessTest {
     private var brightness = ""
     private var mode = ""
     private var access = ""
+    private var appLog: M4Log? = null
 
     @Before
     fun grantWriteSettings() {
@@ -53,6 +60,7 @@ class ScreenBrightnessTest {
 
     @After
     fun putBack() {
+        appLog?.let { M4Application.log = it }
         try {
             device.stopServiceAndDeleteClips()
         } finally {
@@ -161,6 +169,16 @@ class ScreenBrightnessTest {
     @Test
     @Covers(28)
     fun aSwipeOnTheListsToolbarStepsTheBrightnessFrom8To21() {
+        val logged = Collections.synchronizedList(mutableListOf<String>())
+        appLog = M4Application.log
+        M4Application.log = M4Log({ level, tag, message, error ->
+            when (level) {
+                LogLevel.VERBOSE -> Log.v(tag, message, error)
+                LogLevel.WARN -> Log.w(tag, message, error)
+                LogLevel.ERROR -> Log.e(tag, message, error)
+            }
+            if (tag in SWIPE_LOG_TAGS) logged += "$tag $message"
+        }, true, ErrorReporter { _, _ -> }, SystemClock::elapsedRealtime)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }
@@ -182,6 +200,7 @@ class ScreenBrightnessTest {
                     "${contentPointOnMain(activity, startXDp, middleDp) ?: "without insets"}, window focus " +
                     "${activity.hasWindowFocus()}, finishing ${activity.isFinishing}, " +
                     "can write ${Settings.System.canWrite(activity)}, injected $injected, handed $handed, " +
+                    "logged $logged, " +
                     "after the swipe $inputAfterSwipe"
             }) { readBrightness() == 204 }
             swipe(right, start)
@@ -288,6 +307,7 @@ class ScreenBrightnessTest {
         const val SETTLE_MILLIS = 1_000L
         const val STEADY_MILLIS = 500L
         const val SETTINGS_PACKAGE = "com.android.settings"
+        val SWIPE_LOG_TAGS = setOf("M4ListToolbar", "M4Brightness")
         const val PAGE_TIMEOUT_MS = 10_000L
         val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
     }

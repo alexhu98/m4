@@ -47,7 +47,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
 import com.prettygoodcomputing.m4.core.store.FolderTotals
@@ -245,7 +247,7 @@ private fun Modifier.toolbarTaps(onTap: () -> Unit, onSwipe: (brighter: Boolean)
     val context = LocalContext.current
     val tap = rememberUpdatedState(onTap)
     val swipe = rememberUpdatedState(onSwipe)
-    val taps = remember(context) { ToolbarTaps(context, { tap.value() }, { swipe.value(it) }) }
+    val taps = remember(context) { ToolbarTaps(context, M4Application.log, { tap.value() }, { swipe.value(it) }) }
     DisposableEffect(taps) { onDispose(taps::cancel) }
     return pointerInteropFilter { taps.onTouch(it) }
 }
@@ -254,6 +256,7 @@ private fun Modifier.toolbarTaps(onTap: () -> Unit, onSwipe: (brighter: Boolean)
 // press or a swipe is no tap; a fling more than 48 dp sideways is a swipe, brighter to the right
 private class ToolbarTaps(
     context: Context,
+    private val log: M4Log,
     private val onTap: () -> Unit,
     private val onSwipe: (brighter: Boolean) -> Unit,
 ) : GestureDetector.SimpleOnGestureListener() {
@@ -261,6 +264,7 @@ private class ToolbarTaps(
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
 
     fun onTouch(event: MotionEvent): Boolean {
+        log.v(TAG, "onTouch() ${MotionEvent.actionToString(event.actionMasked)} x = ${event.x}, y = ${event.y}")
         detector.onTouchEvent(event)
         return true
     }
@@ -273,13 +277,24 @@ private class ToolbarTaps(
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+        log.v(TAG, "onSingleTapConfirmed()")
         onTap()
         return true
     }
 
+    override fun onLongPress(e: MotionEvent) {
+        log.v(TAG, "onLongPress()")
+    }
+
     override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+        val swiped = e1 != null && gestures.isToolbarSwipe(e1.x, e2.x)
+        log.v(TAG, "onFling() from x = ${e1?.x} to ${e2.x}, velocityX = $velocityX, swipe = $swiped")
         if (e1 == null) return false
-        if (gestures.isToolbarSwipe(e1.x, e2.x)) onSwipe(e1.x < e2.x)
+        if (swiped) onSwipe(e1.x < e2.x)
         return true
+    }
+
+    private companion object {
+        const val TAG = "M4ListToolbar"
     }
 }
