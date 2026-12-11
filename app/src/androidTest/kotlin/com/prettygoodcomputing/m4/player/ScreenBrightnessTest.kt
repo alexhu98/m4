@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
 import android.provider.Settings
-import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -24,16 +23,11 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
-import com.prettygoodcomputing.m4.core.ErrorReporter
-import com.prettygoodcomputing.m4.core.LogLevel
-import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.testing.Covers
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
-import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,7 +49,6 @@ class ScreenBrightnessTest {
     private var brightness = ""
     private var mode = ""
     private var access = ""
-    private var appLog: M4Log? = null
 
     @Before
     fun grantWriteSettings() {
@@ -70,7 +63,6 @@ class ScreenBrightnessTest {
 
     @After
     fun putBack() {
-        appLog?.let { M4Application.log = it }
         try {
             device.stopServiceAndDeleteClips()
         } finally {
@@ -221,16 +213,6 @@ class ScreenBrightnessTest {
     @Test
     @Covers(28)
     fun aSwipeOnTheListsToolbarStepsTheBrightnessFrom8To21() {
-        val logged = Collections.synchronizedList(mutableListOf<String>())
-        appLog = M4Application.log
-        M4Application.log = M4Log({ level, tag, message, error ->
-            when (level) {
-                LogLevel.VERBOSE -> Log.v(tag, message, error)
-                LogLevel.WARN -> Log.w(tag, message, error)
-                LogLevel.ERROR -> Log.e(tag, message, error)
-            }
-            if (tag in SWIPE_LOG_TAGS) logged += "$tag $message"
-        }, true, ErrorReporter { _, _ -> }, SystemClock::elapsedRealtime)
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }
@@ -251,17 +233,13 @@ class ScreenBrightnessTest {
             }
             val start = (icon.centerX() + 72 * density).toInt() to icon.centerY()
             val right = (icon.centerX() + 222 * density).toInt() to icon.centerY()
-            val insetsPoint = device.onMain { contentPointOnMain(activity, 100f, 24f) }
-            Log.i(TAG, "swipe from $start, the drawer icon at $icon, the window's insets put the start at $insetsPoint")
             val handed = device.onMain { HandedTouches(activity.window) }
             val injected = swipe(start, right)
             val inputAfterSwipe = device.inputDispatcherState()
             device.waitFor("brightness 204", {
-                "brightness ${readBrightness()}, swiped from $start, the drawer icon then at $icon, the window's " +
-                    "insets put the start at $insetsPoint then and ${contentPointOnMain(activity, 100f, 24f)} now, window focus " +
+                "brightness ${readBrightness()}, swiped from $start, the drawer icon then at $icon, window focus " +
                     "${activity.hasWindowFocus()}, finishing ${activity.isFinishing}, " +
                     "can write ${Settings.System.canWrite(activity)}, injected $injected, handed $handed, " +
-                    "logged $logged, " +
                     "after the swipe $inputAfterSwipe"
             }) { readBrightness() == 204 }
             swipe(right, start)
@@ -369,8 +347,6 @@ class ScreenBrightnessTest {
         const val STEADY_MILLIS = 500L
         const val MAX_NODES = 40
         const val SETTINGS_PACKAGE = "com.android.settings"
-        const val TAG = "ScreenBrightnessTest"
-        val SWIPE_LOG_TAGS = setOf("M4ListToolbar", "M4Brightness")
         const val PAGE_TIMEOUT_MS = 10_000L
         val APP_OP_MODES = setOf("allow", "ignore", "deny", "default", "foreground")
     }

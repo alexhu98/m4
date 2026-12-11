@@ -30,11 +30,8 @@ class SystemBrightness(
     private val resolver = context.contentResolver
 
     override fun step(brighter: Boolean) {
-        val current = read()
-        val next = Brightness.next(current, brighter)
-        val hour = hourOfDay()
-        log.v(TAG, "step() brighter = $brighter, $current to $next, hour = $hour")
-        if (!Brightness.allowed(hour)) return
+        val next = Brightness.next(read(), brighter)
+        if (!Brightness.allowed(hourOfDay())) return
         if (!canWrite()) {
             log.w(TAG, "screen brightness $next not written: no Modify system settings")
             if (askedForAccess.compareAndSet(false, true)) openAccessPage()
