@@ -186,6 +186,18 @@ class LabelsTest(Run):
         self.assertEqual(labels, {"remote (all tests)": "NEW"})
         self.assertEqual(not_run, [])
 
+    def test_a_failed_run_without_a_failed_test_is_new(self):
+        write_module(self.results, "app", [(LIFECYCLE, "passes", None, "")])
+        (Path(self.results) / "app/build/outputs/androidTest-results/connected/debug/test-result-exit-code.txt").write_text("1\n")
+        labels, not_run = self.labels(("app", "remote"))
+        self.assertEqual(labels, {"app (test run)": "NEW"})
+        self.assertEqual(not_run, ["remote"])
+
+    def test_a_failed_run_with_a_failed_test_has_only_the_tests_row(self):
+        write_module(self.results, "app", [(LIFECYCLE, "other", "java.lang.AssertionError: boom", "")])
+        (Path(self.results) / "app/build/outputs/androidTest-results/connected/debug/test-result-exit-code.txt").write_text("1\n")
+        self.assertEqual(self.labels()[0], {"player.PlayerLifecycleTest#other": "NEW"})
+
     def test_no_results_at_all_is_new(self):
         labels, _ = self.labels(("app", "remote"))
         self.assertEqual(labels, {"app (all tests)": "NEW", "remote (all tests)": "NEW"})

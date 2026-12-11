@@ -169,6 +169,16 @@ def cell(text):
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("|", "\\|")
 
 
+def failed_exit_code(xml_paths):
+    for folder in sorted({path.parent for path in xml_paths}):
+        code_file = folder / "test-result-exit-code.txt"
+        if code_file.is_file():
+            code = code_file.read_text(encoding="utf-8", errors="replace").strip()
+            if code not in ("", "0"):
+                return code
+    return None
+
+
 def label_run(results, modules):
     rows = []
     ran = []
@@ -179,8 +189,12 @@ def label_run(results, modules):
             missing.append(module)
             continue
         ran.append(module)
-        for test, label in label_tests(read_module(xml_paths)):
+        labelled = label_tests(read_module(xml_paths))
+        for test, label in labelled:
             rows.append((module, short_name(test), label, test["first"]))
+        code = failed_exit_code(xml_paths)
+        if not labelled and code is not None:
+            rows.append((module, f"{module} (test run)", NEW, f"the test run failed (exit code {code}) with no failed test in its results"))
     failed_modules = sorted({module for module, _, _, _ in rows})
     not_run = []
     for module in missing:
