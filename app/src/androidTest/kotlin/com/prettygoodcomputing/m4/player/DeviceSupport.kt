@@ -200,9 +200,9 @@ class DeviceSupport {
         private const val INPUT_DISPATCHER = "Input Dispatcher State"
         private val ROTATION = Regex("""^\s+transform \((ROT_\d+)\)""")
         private val INPUT_WINDOW = Regex(
-            """^\s+\d+: name=(.*?), id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\[[^\]]*\])+)""",
+            """^\s+\d+: name='?(.*?)'?, id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\|?\[[^\]]*\])+)""",
         )
         private val LOGICAL_SIZE = Regex("""^\s+logicalSize=(\d+)x(\d+)""")
-        private val TOUCHABLE_RECT =Regex("""\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]""")
+        private val TOUCHABLE_RECT = Regex("""\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]""")
     }
 }
