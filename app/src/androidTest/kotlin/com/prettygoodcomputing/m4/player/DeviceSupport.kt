@@ -137,10 +137,21 @@ class DeviceSupport {
         val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
         while (windowTakingTouchAt(x, y)?.endsWith(" $window") != true) {
             if (SystemClock.elapsedRealtime() >= end) {
-                throw AssertionError("timed out waiting for $window to take a touch at ($x, $y): ${inputDispatcherState()}")
+                throw AssertionError(
+                    "timed out waiting for $window to take a touch at ($x, $y): ${inputDispatcherState()}; " +
+                        "window manager: ${windowInsetsState()}",
+                )
             }
             SystemClock.sleep(100)
         }
+    }
+
+    fun windowInsetsState(): String {
+        val display = shell("dumpsys window displays").lines()
+        val focus = display.filter { WINDOW_FOCUS.containsMatchIn(it) }
+        val insets = display.dropWhile { it.trim() != INSETS_STATE_CONTROLLER }.takeWhile { !it.startsWith("  DisplayWindowSettings") }
+            .filter { INSETS_LINE.containsMatchIn(it) }
+        return (focus + insets).joinToString("; ") { it.trim() }
     }
 
     private fun windowTakingTouchAt(x: Float, y: Float): String? {
@@ -198,6 +209,11 @@ class DeviceSupport {
         private const val DEFAULT_NOTIFICATION_RATE = "5"
         private const val NOTIFICATION_RATE_DUMP = "mMaxPackageEnqueueRate="
         private const val INPUT_DISPATCHER = "Input Dispatcher State"
+        private const val INSETS_STATE_CONTROLLER = "WindowInsetsStateController"
+        private val WINDOW_FOCUS = Regex("""^\s+(mFocusedWindow|mTopFullscreenOpaqueWindowState|mRemoteInsetsControlTarget)=""")
+        private val INSETS_LINE = Regex(
+            """type=(statusBars|navigationBars) |mType=(statusBars|navigationBars)|^\s+Window\{.*\}:$|^\s+(mWin|mControlTarget|mFakeControlTarget)=|^\s+(status|nav): """,
+        )
         private val ROTATION = Regex("""^\s+transform \((ROT_\d+)\)""")
         private val INPUT_WINDOW = Regex(
             """^\s+\d+: name='?(.*?)'?, id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\|?\[[^\]]*\])+)""",
