@@ -184,6 +184,7 @@ class StallWatch(threading.Thread):
         self.watch = LogWatch(pattern)
         self.on_match = on_match
         self.stopping = threading.Event()
+        self.matched = None
 
     def run(self):
         offset = 0
@@ -194,6 +195,7 @@ class StallWatch(threading.Thread):
             offset += len(chunk)
             line = self.watch.feed(chunk.decode(errors="replace"))
             if line is not None:
+                self.matched = line
                 self.on_match(line)
                 return
 
@@ -209,6 +211,10 @@ class Hunt:
         self.package = package
         self.test_package = package + ".test"
         self.names = parse_tests(args.tests, package)
+        try:
+            re.compile(args.watch)
+        except re.error as error:
+            raise HarnessError(f"--watch isn't a regex: {error}")
         self.out = Path(args.out)
         self.out.mkdir(parents=True, exist_ok=True)
         serial = args.serial or os.environ.get("ANDROID_SERIAL")
@@ -348,13 +354,16 @@ class Hunt:
             except subprocess.TimeoutExpired:
                 logcat.kill()
             logcat_file.close()
+        stalled = watch.matched if watch else None
+        if stalled is not None:
+            record["stall"] = stalled.strip()[:500]
         record["order_run"] = [name for call in record["calls"] for name in call["ran"]]
         record["seconds"] = round(time.time() - record["started_at"], 1)
         listed_run = [name for name in record["order_run"] if name in self.names]
         if listed_run != [name for name in self.names if name in listed_run]:
             self.results["order_differs"] += 1
         self.results["iterations"].append(record)
-        if not failed:
+        if not failed and stalled is None:
             shutil.rmtree(folder)
         return failed, record
 

@@ -55,12 +55,17 @@ jobs:
         env:
           SHARDS: ${{ inputs.shards }}
           ITERATIONS: ${{ inputs.iterations }}
+          WATCH: ${{ inputs.watch }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import json, os, sys
+          import json, os, re, sys
           shards, iterations = int(os.environ["SHARDS"]), int(os.environ["ITERATIONS"])
           if not 1 <= shards <= 10 or iterations < 1:
               sys.exit(f"shards must be 1-10 and iterations at least 1, got {shards} and {iterations}")
+          try:
+              re.compile(os.environ["WATCH"])
+          except re.error as error:
+              sys.exit(f"watch isn't a regex: {error}")
           print("list=" + json.dumps(list(range(1, shards + 1))))
           EOF
 
