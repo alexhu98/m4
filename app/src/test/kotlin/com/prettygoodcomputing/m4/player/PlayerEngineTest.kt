@@ -123,7 +123,7 @@ class PlayerEngineTest {
 
     @Test
     @Covers(121)
-    fun theEngineIsMedia3PlayingThePlaylistOnRepeatWithoutAudioFocus() {
+    fun theEngineIsMedia3PlayingThePlaylistOnRepeatWithMedia3sOwnFocusHandlingOff() {
         val a = short("a.mp4")
         val b = short("b.mp4")
         engine.open(a, listOf(a, b))

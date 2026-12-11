@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.FocusRules
 import com.prettygoodcomputing.m4.core.playback.PlayItem
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.Playlist
@@ -91,8 +92,10 @@ interface PlayerHolder {
 }
 
 /**
- * K4's PlayerController on Media3: one ExoPlayer with a quarter of the heap as its buffer, the playlist repeating,
- * seeks to the next sync frame and no audio focus or "becoming noisy" handling (P2-D08). While it plays, a tick every
+ * K4's PlayerController on Media3: one ExoPlayer with a quarter of the heap as its buffer, the playlist repeating and
+ * seeks to the next sync frame. Media3's own audio focus and "becoming noisy" handling stay off; AudioFocus does K4's
+ * (P4-D07): nothing plays without the focus, its losses stop or pause as FocusRules says, and unplugged headphones
+ * pause while it plays (P4-D47). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
  * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next,
  * or only loads it while the playlist is preloaded.
@@ -141,6 +144,8 @@ class PlayerEngine(
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
+    private val focusRules = FocusRules(elapsedRealtime)
+    private val focus = AudioFocus(context, player.applicationLooper, ::focusChanged, ::pause)
 
     override var playbackSpeed = PlaybackRules.PLAYBACK_SPEED_NORMAL
         private set(value) {
@@ -261,33 +266,60 @@ class PlayerEngine(
 
     override fun resume() = resumePlayer()
 
-    // PlayerController.resumePlayer and playInternal
+    // PlayerController.resumePlayer and playInternal, with K4's debug toast when the focus is refused
     private fun resumePlayer() {
+        focusRules.clearResume()
         if (released) return
-        resumeInternal()
+        if (prepared) {
+            when (focus.request()) {
+                true -> resumeInternal()
+                false -> focus.showRefused()
+            }
+        }
         updatePosition()
         updateLastPlayItem()
     }
 
     private fun resumeInternal() {
-        if (prepared && !released) {
+        if (prepared && !released && focus.request()) {
             player.playWhenReady = true
             player.setPlaybackSpeed(playbackSpeed)
             setPlaybackState()
+            focus.registerNoisy()
         }
         files.save()
     }
 
+    // PlayerController.pausePlayer, also for unplugged headphones
     override fun pause() {
         pauseInternal()
         setPlaybackState()
+        focus.unregisterNoisy()
     }
 
     // PlayerFragment.stopPlayer also stops a repeat and the speed
     override fun stop() {
         cancelSpeed()
+        stopPlayer()
+    }
+
+    // PlayerController.stopPlayer, also for a full focus loss: paused, and the focus given up
+    private fun stopPlayer() {
+        focusRules.clearResume()
         pauseInternal()
         setPlaybackState()
+        focus.unregisterNoisy()
+        focus.abandon()
+    }
+
+    // PlayerController.onAudioFocusChange
+    private fun focusChanged(change: FocusRules.Change) {
+        when (focusRules.onChange(change, prepared && player.playWhenReady, !released)) {
+            FocusRules.Action.NONE -> {}
+            FocusRules.Action.STOP -> stopPlayer()
+            FocusRules.Action.PAUSE -> pause()
+            FocusRules.Action.RESUME -> resumePlayer()
+        }
     }
 
     private fun pauseInternal() {
@@ -407,6 +439,8 @@ class PlayerEngine(
         tick = null
         seeks.release()
         endCloser.cancel()
+        focus.unregisterNoisy()
+        focus.abandon()
         files.save()
     }
 
