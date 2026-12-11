@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Test the flake hunt's script
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Write the Firebase config from the GOOGLE_SERVICES_JSON secret
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}

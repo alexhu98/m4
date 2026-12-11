@@ -1,0 +1,103 @@
+import unittest
+
+from flake_hunt import HarnessError, outcomes, parse_instrumentation, parse_tests, summarize
+
+A = "com.prettygoodcomputing.m4.ListLandscapeTest#theListIsLockedToLandscapeEitherSide"
+B = "com.prettygoodcomputing.m4.player.ScreenBrightnessTest#aSwipe"
+
+
+def status(name, code, stack=None):
+    cls, test = name.split("#")
+    lines = [f"INSTRUMENTATION_STATUS: class={cls}", "INSTRUMENTATION_STATUS: current=1",
+             "INSTRUMENTATION_STATUS: id=AndroidJUnitRunner", "INSTRUMENTATION_STATUS: numtests=2"]
+    if stack:
+        lines += [f"INSTRUMENTATION_STATUS: stack={stack[0]}", *stack[1:]]
+    lines += ["INSTRUMENTATION_STATUS: stream=", f"INSTRUMENTATION_STATUS: test={test}",
+              f"INSTRUMENTATION_STATUS_CODE: {code}"]
+    return "\r\n".join(lines) + "\r\n"
+
+
+FINISHED = "INSTRUMENTATION_RESULT: stream=\r\n\r\nTime: 9.1\r\n\r\nOK (2 tests)\r\n\r\n\r\nINSTRUMENTATION_CODE: -1\r\n"
+
+
+class ParseTest(unittest.TestCase):
+    def test_passes_need_a_start_and_an_ok_in_a_finished_run(self):
+        output = status(A, 1) + status(A, 0) + status(B, 1) + status(B, 0) + FINISHED
+        parsed = parse_instrumentation(output)
+        self.assertTrue(parsed["complete"])
+        self.assertEqual([t["name"] for t in parsed["tests"]], [A, B])
+        self.assertEqual(outcomes(parsed, [A, B]), {A: ("pass", ""), B: ("pass", "")})
+
+    def test_a_failure_keeps_its_stack_across_lines(self):
+        stack = ["java.lang.AssertionError: timed out waiting for M4 to close", "\tat Foo.bar(Foo.kt:1)"]
+        output = status(A, 1) + status(A, -2, stack) + FINISHED
+        parsed = parse_instrumentation(output)
+        self.assertEqual(outcomes(parsed, [A])[A], ("failure", "java.lang.AssertionError: timed out waiting for M4 to close"))
+        self.assertIn("Foo.kt:1", parsed["tests"][0]["stack"])
+
+    def test_a_crash_fails_the_running_test_and_the_ones_never_started(self):
+        output = (status(A, 1) + "INSTRUMENTATION_RESULT: shortMsg=Process crashed.\r\n"
+                  "INSTRUMENTATION_RESULT: longMsg=boom\r\nINSTRUMENTATION_CODE: 0\r\n")
+        parsed = parse_instrumentation(output)
+        self.assertFalse(parsed["complete"])
+        result = outcomes(parsed, [A, B])
+        self.assertEqual(result[A][0], "crashed")
+        self.assertIn("Process crashed", result[A][1])
+        self.assertEqual(result[B][0], "not-run")
+
+    def test_a_cut_off_run_is_not_a_pass_even_after_an_ok(self):
+        parsed = parse_instrumentation(status(A, 1) + status(A, 0) + status(B, 1))
+        result = outcomes(parsed, [A, B])
+        self.assertEqual(result[A][0], "incomplete-run")
+        self.assertEqual(result[B][0], "crashed")
+        self.assertEqual(outcomes(parsed, [A, B], timed_out=True)[B][0], "timeout")
+
+    def test_an_unknown_class_is_not_run_and_names_the_runners_error(self):
+        unknown = "com.prettygoodcomputing.m4.NoSuchTest#nothing"
+        error = "com.prettygoodcomputing.m4.NoSuchTest#initializationError"
+        output = status(error, 1) + status(error, -2, ["java.lang.RuntimeException: Failed loading"]) + FINISHED
+        kind, detail = outcomes(parse_instrumentation(output), [unknown])[unknown]
+        self.assertEqual(kind, "not-run")
+        self.assertIn("Failed loading", detail)
+
+    def test_an_assumption_failure_or_ignored_test_is_not_a_pass(self):
+        output = status(A, 1) + status(A, -4) + status(B, -3) + FINISHED
+        result = outcomes(parse_instrumentation(output), [A, B])
+        self.assertEqual(result[A][0], "assumption-failure")
+        self.assertEqual(result[B][0], "not-run")
+
+    def test_instrumentation_failed_marks_the_run_incomplete(self):
+        parsed = parse_instrumentation("INSTRUMENTATION_FAILED: com.x.test/androidx.test.runner.AndroidJUnitRunner\r\n"
+                                       "INSTRUMENTATION_CODE: -1\r\n")
+        self.assertFalse(parsed["complete"])
+
+
+class TestListTest(unittest.TestCase):
+    def test_names_are_split_on_commas_and_spaces_and_a_leading_dot_takes_the_package(self):
+        self.assertEqual(parse_tests(" .ListLandscapeTest#theListIsLockedToLandscapeEitherSide,\n" + B, "com.prettygoodcomputing.m4"),
+                         [A, B])
+
+    def test_bad_or_repeated_names_are_refused(self):
+        for text in ["", "Foo", "Foo#bar;rm", f"{A} {A}"]:
+            with self.assertRaises(HarnessError):
+                parse_tests(text, "com.prettygoodcomputing.m4")
+
+
+class SummaryTest(unittest.TestCase):
+    def shard(self, number, counts, failures=(), done=2, asked=2):
+        return {"shard": number, "module": "app", "mode": "separate", "sdk": 36, "tests": [A],
+                "iterations_asked": asked, "counts": {A: counts}, "failures": list(failures),
+                "iterations": [{"seconds": 8.0}] * done, "order_differs": 0,
+                "job_started_at": 100.0, "first_iteration_at": 700.0, "stopped": None}
+
+    def test_shards_add_up_and_a_missing_shard_is_named(self):
+        failure = {"shard": 2, "iteration": 1, "test": A, "kind": "failure", "detail": "a|b", "evidence": "iteration-0001"}
+        text = summarize([self.shard(1, {"pass": 2}), self.shard(2, {"pass": 1, "failure": 1}, [failure])], 3)
+        self.assertIn(f"| `{A}` | 3 | 1 | failure 1 |", text)
+        self.assertIn("1 shard(s) left no results.json", text)
+        self.assertIn("setup 10.0 min", text)
+        self.assertIn("a\\|b", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

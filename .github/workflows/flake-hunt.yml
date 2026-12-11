@@ -1,0 +1,141 @@
+name: Flake hunt
+
+on:
+  workflow_dispatch:
+    inputs:
+      api-level:
+        description: API level, set up as the nightly's job for it
+        type: choice
+        options: ['36', '27']
+        default: '36'
+      tests:
+        description: 'Tests in run order, class#method, separated by commas or spaces; a leading dot stands for the module package (.player.ScreenBrightnessTest#x)'
+        type: string
+        required: true
+      iterations:
+        description: Iterations per shard
+        type: number
+        default: 50
+      shards:
+        description: Emulators running the iterations in parallel (1-10)
+        type: number
+        default: 1
+      mode:
+        description: 'separate: one am instrument call per test, so each test starts a fresh process; together: one call per iteration, in one process as the nightly runs them, JUnit sorting tests within a class'
+        type: choice
+        options: [separate, together]
+        default: separate
+      module:
+        description: Module whose tests run
+        type: choice
+        options: [app, remote]
+        default: app
+      stop-after-failures:
+        description: Stop a shard after this many failing iterations (0 runs them all)
+        type: number
+        default: 0
+
+run-name: Flake hunt API ${{ inputs.api-level }} ${{ inputs.mode }} ${{ inputs.iterations }}x${{ inputs.shards }} ${{ inputs.tests }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.list }}
+    steps:
+      - id: shards
+        env:
+          SHARDS: ${{ inputs.shards }}
+          ITERATIONS: ${{ inputs.iterations }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os, sys
+          shards, iterations = int(os.environ["SHARDS"]), int(os.environ["ITERATIONS"])
+          if not 1 <= shards <= 10 or iterations < 1:
+              sys.exit(f"shards must be 1-10 and iterations at least 1, got {shards} and {iterations}")
+          print("list=" + json.dumps(list(range(1, shards + 1))))
+          EOF
+
+  hunt:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - name: Note the job's start
+        run: |
+          start=$(date +%s)
+          echo "HUNT_JOB_START=$start" >> "$GITHUB_ENV"
+          echo "HUNT_DEADLINE=$((start + 320 * 60))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - name: Write the Firebase config from the GOOGLE_SERVICES_JSON secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::The GOOGLE_SERVICES_JSON secret is empty or not available to this run"
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the app and its tests
+        env:
+          MODULE: ${{ inputs.module }}
+        run: ./gradlew ":$MODULE:assembleDebug" ":$MODULE:assembleDebugAndroidTest" --console=plain
+      - name: Run the hunt on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 340
+        env:
+          HUNT_TESTS: ${{ inputs.tests }}
+          HUNT_ITERATIONS: ${{ inputs.iterations }}
+          HUNT_MODE: ${{ inputs.mode }}
+          HUNT_MODULE: ${{ inputs.module }}
+          HUNT_STOP_AFTER_FAILURES: ${{ inputs.stop-after-failures }}
+          HUNT_SHARD: ${{ matrix.shard }}
+          HUNT_OUT: hunt-out/shard-${{ matrix.shard }}
+        with:
+          api-level: ${{ inputs.api-level }}
+          target: google_apis
+          arch: ${{ inputs.api-level == '36' && 'x86_64' || 'x86' }}
+          profile: ${{ inputs.api-level == '36' && 'pixel_6' || '' }}
+          disable-animations: true
+          script: python3 .github/scripts/flake_hunt.py run
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flake-hunt-shard-${{ matrix.shard }}
+          path: hunt-out/
+          if-no-files-found: warn
+
+  merge:
+    needs: [plan, hunt]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: flake-hunt-shard-*
+          path: hunt-out
+      - name: Add up the shards
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: python3 .github/scripts/flake_hunt.py merge --inputs hunt-out --expect-shards "$SHARDS"
