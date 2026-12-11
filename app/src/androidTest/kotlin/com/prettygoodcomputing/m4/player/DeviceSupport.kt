@@ -148,10 +148,22 @@ class DeviceSupport {
 
     fun windowInsetsState(): String {
         val display = shell("dumpsys window displays").lines()
-        val focus = display.filter { WINDOW_FOCUS.containsMatchIn(it) }
+        val focus = display.filter { WINDOW_FOCUS.containsMatchIn(it) }.map { it.trim() }
+        var part = ""
+        var barProvider = false
         val insets = display.dropWhile { it.trim() != INSETS_STATE_CONTROLLER }.takeWhile { !it.startsWith("  DisplayWindowSettings") }
-            .filter { INSETS_LINE.containsMatchIn(it) }
-        return (focus + insets).joinToString("; ") { it.trim() }
+            .map { it.trim() }
+            .filter { line ->
+                if (line.isEmpty()) part = "" else INSETS_PARTS.firstOrNull { line.endsWith(it) }?.let { part = it }
+                if (line.startsWith("mSource=")) barProvider = BAR_TYPE.containsMatchIn(line)
+                INSETS_PARTS.any { line.endsWith(it) } || when (part) {
+                    CONTROL_MAP -> line.endsWith(":") || BAR_TYPE.containsMatchIn(line)
+                    SOURCE_PROVIDERS -> barProvider && PROVIDER_LINE.containsMatchIn(line)
+                    INSETS_POLICY -> true
+                    else -> BAR_TYPE.containsMatchIn(line)
+                }
+            }
+        return (focus + insets).joinToString("; ")
     }
 
     private fun windowTakingTouchAt(x: Float, y: Float): String? {
@@ -210,10 +222,15 @@ class DeviceSupport {
         private const val NOTIFICATION_RATE_DUMP = "mMaxPackageEnqueueRate="
         private const val INPUT_DISPATCHER = "Input Dispatcher State"
         private const val INSETS_STATE_CONTROLLER = "WindowInsetsStateController"
-        private val WINDOW_FOCUS = Regex("""^\s+(mFocusedWindow|mTopFullscreenOpaqueWindowState|mRemoteInsetsControlTarget)=""")
-        private val INSETS_LINE = Regex(
-            """type=(statusBars|navigationBars) |mType=(statusBars|navigationBars)|^\s+Window\{.*\}:$|^\s+(mWin|mControlTarget|mFakeControlTarget)=|^\s+(status|nav): """,
+        private const val CONTROL_MAP = "Control map:"
+        private const val SOURCE_PROVIDERS = "InsetsSourceProviders:"
+        private const val INSETS_POLICY = "InsetsPolicy"
+        private val INSETS_PARTS = listOf(CONTROL_MAP, SOURCE_PROVIDERS, INSETS_POLICY)
+        private val WINDOW_FOCUS = Regex(
+            """^\s+(mFocusedWindow|mTopFullscreenOpaqueWindowState|mSystemUiControllingWindow|mRemoteInsetsControlTarget)=""",
         )
+        private val BAR_TYPE = Regex("""\b(statusBars|navigationBars|ITYPE_STATUS_BAR|ITYPE_NAVIGATION_BAR)\b""")
+        private val PROVIDER_LINE = Regex("""^(mSource|mControl|mWin|mControlTarget|mPendingControlTarget|mFakeControlTarget)=""")
         private val ROTATION = Regex("""^\s+transform \((ROT_\d+)\)""")
         private val INPUT_WINDOW = Regex(
             """^\s+\d+: name='?(.*?)'?, id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\|?\[[^\]]*\])+)""",
