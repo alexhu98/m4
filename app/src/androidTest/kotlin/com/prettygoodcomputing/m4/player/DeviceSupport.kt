@@ -230,7 +230,7 @@ class DeviceSupport {
             """^\s+(mFocusedWindow|mTopFullscreenOpaqueWindowState|mSystemUiControllingWindow|mRemoteInsetsControlTarget)=""",
         )
         private val BAR_TYPE = Regex("""\b(statusBars|navigationBars|ITYPE_STATUS_BAR|ITYPE_NAVIGATION_BAR)\b""")
-        private val PROVIDER_LINE = Regex("""^(mSource|mControl|mWin|mControlTarget|mPendingControlTarget|mFakeControlTarget)=""")
+        private val PROVIDER_LINE = Regex("""^(mSource|mControl|mWin|mWindowContainer|mControlTarget|mPendingControlTarget|mFakeControlTarget)=""")
         private val ROTATION = Regex("""^\s+transform \((ROT_\d+)\)""")
         private val INPUT_WINDOW = Regex(
             """^\s+\d+: name='?(.*?)'?, id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\|?\[[^\]]*\])+)""",
