@@ -132,9 +132,46 @@ class DeviceSupport {
             it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
         }
 
-    fun inputDispatcherState(): String {
-        val dispatcher = shell("dumpsys input").lines().dropWhile { !it.startsWith(INPUT_DISPATCHER) }.drop(1)
+    fun waitForTouchesToReach(window: String, x: Float, y: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
+        while (windowTakingTouchAt(x, y)?.endsWith(" $window") != true) {
+            if (SystemClock.elapsedRealtime() >= end) {
+                throw AssertionError("timed out waiting for $window to take a touch at ($x, $y): ${inputDispatcherState()}")
+            }
+            SystemClock.sleep(100)
+        }
+    }
+
+    private fun windowTakingTouchAt(x: Float, y: Float): String? {
+        val dispatcher = inputDispatcherLines()
+        val (width, height) = dispatcher.firstNotNullOfOrNull { LOGICAL_SIZE.find(it)?.destructured }
+            ?.let { (width, height) -> width.toFloat() to height.toFloat() } ?: return null
+        val (physicalX, physicalY) = when (dispatcher.firstNotNullOfOrNull { ROTATION.find(it)?.groupValues?.get(1) }) {
+            "ROT_0" -> x to y
+            "ROT_90" -> y to width - x
+            "ROT_180" -> width - x to height - y
+            "ROT_270" -> height - y to x
+            else -> return null
+        }
+        return dispatcher.mapNotNull { INPUT_WINDOW.find(it)?.destructured }
+            .firstOrNull { (_, flags, _, touchable) ->
+                listOf("NOT_VISIBLE", "NOT_TOUCHABLE", "SPY").none { it in flags } &&
+                    TOUCHABLE_RECT.findAll(touchable).any {
+                        val (left, top, right, bottom) = it.destructured
+                        physicalX >= left.toFloat() && physicalX < right.toFloat() &&
+                            physicalY >= top.toFloat() && physicalY < bottom.toFloat()
+                    }
+            }
+            ?.component1()
+    }
+
+    private fun inputDispatcherLines(): List<String> =
+        shell("dumpsys input").lines().dropWhile { !it.startsWith(INPUT_DISPATCHER) }.drop(1)
             .takeWhile { it.isBlank() || it.startsWith(" ") }
+
+    fun inputDispatcherState(): String {
+        val dispatcher = inputDispatcherLines()
         val rotation = dispatcher.firstNotNullOfOrNull { ROTATION.find(it)?.groupValues?.get(1) }
         val windows = dispatcher.mapNotNull { INPUT_WINDOW.find(it)?.destructured }
             .filterNot { (_, flags, _, touchable) ->
@@ -165,5 +202,7 @@ class DeviceSupport {
         private val INPUT_WINDOW = Regex(
             """^\s+\d+: name=(.*?), id=\d+, displayId=\d+, inputConfig=(.*?), alpha=.*?, frame=(\S+?), .*?touchableRegion=(<empty>|(?:\[[^\]]*\])+)""",
         )
+        private val LOGICAL_SIZE = Regex("""^\s+logicalSize=(\d+)x(\d+)""")
+        private val TOUCHABLE_RECT =Regex("""\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]""")
     }
 }

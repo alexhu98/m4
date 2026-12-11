@@ -54,7 +54,6 @@ class PictureInPictureTest {
                 controller?.isPlaying == true && controller.videoSize.width > 0
             }
             device.waitFor("the open's zoom") { !activity.videoZoom.animating }
-            // the status bar would take the top strip's press
             device.waitFor("the system bars to hide") { !device.statusBarShown(activity) && !device.navigationBarShown(activity) }
             test(activity)
         }
@@ -67,6 +66,8 @@ class PictureInPictureTest {
             val location = IntArray(2).also(decor::getLocationOnScreen)
             (location[0] + decor.width / 2f) to (location[1] + 10 * activity.resources.displayMetrics.density)
         }
+        // the status bar would take the top strip's press
+        device.waitForTouchesToReach(activity.componentName.flattenToString(), x, y)
         val down = SystemClock.uptimeMillis()
         fun touch(action: Int, at: Long) {
             val event = MotionEvent.obtain(down, at, action, x, y, 0)
