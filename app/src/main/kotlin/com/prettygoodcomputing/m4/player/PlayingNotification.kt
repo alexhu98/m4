@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableList
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
+import java.util.WeakHashMap
 
 /**
  * PlayerService.buildNotification while a file plays or is paused: Next file, Seek back, Seek forward and Stop, with
@@ -59,7 +60,7 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
     }
 
     private class K4Buttons(private val context: Context, private val playingDuration: () -> Long) :
-        DefaultMediaNotificationProvider(context, { NOTIFICATION_ID }, CHANNEL_ID, R.string.channel_playing) {
+        DefaultMediaNotificationProvider(context, ::notificationId, CHANNEL_ID, R.string.channel_playing) {
 
         override fun getMediaButtons(
             session: MediaSession,
@@ -103,9 +104,14 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
     }
 
     companion object {
-        const val NOTIFICATION_ID = 201
         const val CHANNEL_ID = "com.prettygoodcomputing.m4.player_service_playing"
+        private const val FIRST_NOTIFICATION_ID = 201
         private const val REQUEST_LAUNCH_APP = 201
+        private val sessionNotificationIds = WeakHashMap<MediaSession, Int>()
+        private var nextNotificationId = FIRST_NOTIFICATION_ID
+
+        @Synchronized
+        fun notificationId(session: MediaSession): Int = sessionNotificationIds.getOrPut(session) { nextNotificationId++ }
 
         // PlayerService.startNotification's custom actions, which Android 13 and later show beside the previous and
         // next slots; K4's Brightness button there waits for row 256

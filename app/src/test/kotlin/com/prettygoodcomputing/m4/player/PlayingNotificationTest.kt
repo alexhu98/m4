@@ -46,6 +46,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -222,6 +223,21 @@ class PlayingNotificationTest {
         assertEquals(Intent.ACTION_VIEW, tap.savedIntent.action)
         assertEquals(Uri.parse(url), tap.savedIntent.data)
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK, tap.savedIntent.flags)
+    }
+
+    @Test
+    fun eachSessionPostsUnderItsOwnNotificationIdEvenFromTheNextService() {
+        val first = provider.createNotification(session, ImmutableList.of(), actionFactory) {}.notificationId
+        assertEquals(first, provider.createNotification(session, ImmutableList.of(), actionFactory) {}.notificationId)
+        session.release()
+
+        val next = MediaSession.Builder(context, session.player).setId("PlayingNotificationTest next").build()
+        val nextService = PlayingNotification(context) { engine.playingDuration }
+        try {
+            assertNotEquals(first, nextService.createNotification(next, ImmutableList.of(), actionFactory) {}.notificationId)
+        } finally {
+            next.release()
+        }
     }
 
     private fun anotherApp(trusted: Boolean): ControllerInfo = ControllerInfo.createTestOnlyControllerInfo(

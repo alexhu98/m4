@@ -150,7 +150,8 @@ class DeviceSupport {
 
     fun playingNotification(): Notification? =
         context.getSystemService(NotificationManager::class.java).activeNotifications
-            .firstOrNull { it.id == PlayingNotification.NOTIFICATION_ID }?.notification
+            .map { it.notification }
+            .firstOrNull { it.channelId == PlayingNotification.CHANNEL_ID && it.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) }
 
     companion object {
         const val TIMEOUT_MS = 20_000L
