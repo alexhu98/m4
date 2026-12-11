@@ -181,32 +181,23 @@ def failed_exit_code(xml_paths):
 
 def label_run(results, modules):
     rows = []
-    ran = []
-    missing = []
+    not_run = []
     for module in modules:
         xml_paths = sorted((Path(results) / module / RESULTS).rglob("TEST-*.xml"))
         if not xml_paths:
-            missing.append(module)
+            not_run.append(module)
+            rows.append((module, f"{module} (all tests)", NEW, "no test results: its tests didn't run"))
             continue
-        ran.append(module)
         labelled = label_tests(read_module(xml_paths))
         for test, label in labelled:
             rows.append((module, short_name(test), label, test["first"]))
         code = failed_exit_code(xml_paths)
         if not labelled and code is not None:
             rows.append((module, f"{module} (test run)", NEW, f"the test run failed (exit code {code}) with no failed test in its results"))
-    failed_modules = sorted({module for module, _, _, _ in rows})
-    not_run = []
-    for module in missing:
-        if failed_modules:
-            not_run.append(module)
-        else:
-            reason = "no test results: none of the modules ran" if not ran else "no test results, and no other module failed"
-            rows.append((module, f"{module} (all tests)", NEW, reason))
-    return rows, not_run, failed_modules
+    return rows, not_run
 
 
-def report(api_level, rows, not_run, failed_modules):
+def report(api_level, rows, not_run):
     counts = {}
     for _, _, label, _ in rows:
         counts[label] = counts.get(label, 0) + 1
@@ -221,8 +212,7 @@ def report(api_level, rows, not_run, failed_modules):
         lines += ["", "| Test | Label | First line of the message |", "|---|---|---|"]
         lines += [f"| {cell(test)} | {label} | {cell(message)} |" for _, test, label, message in rows]
     if not_run:
-        lines += ["", f"Didn't run: {', '.join(not_run)} (no test results: Gradle stops after a module with failing tests, "
-                      f"here {', '.join(failed_modules)})."]
+        lines += ["", f"Didn't run: {', '.join(not_run)} (no test results; each counts as NEW above)."]
     lines.append("")
     summary = ", ".join(f"{label} {count}" for label, count in known)
     note = f"{len(rows)} failed: {new} NEW" + (f", {summary}" if summary else "")
@@ -238,8 +228,8 @@ def main(argv=None):
     parser.add_argument("--root", default=".", help="the repo, to find the modules with androidTest sources")
     parser.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY"))
     args = parser.parse_args(argv)
-    rows, not_run, failed_modules = label_run(args.results, android_test_modules(args.root))
-    markdown, new, note = report(args.api_level, rows, not_run, failed_modules)
+    rows, not_run = label_run(args.results, android_test_modules(args.root))
+    markdown, new, note = report(args.api_level, rows, not_run)
     print(markdown)
     level = "error" if new else "notice"
     print(f"::{level} title=Nightly labels API {args.api_level}::{note}")

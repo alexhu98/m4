@@ -61,7 +61,7 @@ class Run(unittest.TestCase):
         self.dir.cleanup()
 
     def labels(self, modules=("app",)):
-        rows, not_run, _ = label_run(self.results, list(modules))
+        rows, not_run = label_run(self.results, list(modules))
         return {test: label for _, test, label, _ in rows}, not_run
 
 
@@ -174,23 +174,23 @@ class LabelsTest(Run):
         })
         self.assertEqual(not_run, [])
 
-    def test_a_module_after_a_failing_one_is_named_as_not_run(self):
-        write_module(self.results, "app", [(LIFECYCLE, "other", "java.lang.AssertionError: boom", "")])
+    def test_a_module_without_results_after_only_known_failures_is_new(self):
+        write_module(self.results, "app", [(LIFECYCLE, "stalls", PLAYING, CODEC_LINE)])
         labels, not_run = self.labels(("app", "remote"))
-        self.assertEqual(labels, {"player.PlayerLifecycleTest#other": "NEW"})
+        self.assertEqual(labels, {"player.PlayerLifecycleTest#stalls": "known: P4-D36", "remote (all tests)": "NEW"})
         self.assertEqual(not_run, ["remote"])
 
     def test_a_module_without_results_and_no_failure_is_new(self):
         write_module(self.results, "app", [(LIFECYCLE, "passes", None, "")])
         labels, not_run = self.labels(("app", "remote"))
         self.assertEqual(labels, {"remote (all tests)": "NEW"})
-        self.assertEqual(not_run, [])
+        self.assertEqual(not_run, ["remote"])
 
     def test_a_failed_run_without_a_failed_test_is_new(self):
         write_module(self.results, "app", [(LIFECYCLE, "passes", None, "")])
         (Path(self.results) / "app/build/outputs/androidTest-results/connected/debug/test-result-exit-code.txt").write_text("1\n")
         labels, not_run = self.labels(("app", "remote"))
-        self.assertEqual(labels, {"app (test run)": "NEW"})
+        self.assertEqual(labels, {"app (test run)": "NEW", "remote (all tests)": "NEW"})
         self.assertEqual(not_run, ["remote"])
 
     def test_a_failed_run_with_a_failed_test_has_only_the_tests_row(self):
@@ -212,7 +212,7 @@ class ReportTest(Run):
         self.assertEqual(len(cell("x" * 500)), MESSAGE_LIMIT)
 
     def test_a_green_run_has_no_rows(self):
-        markdown, new, note = report("27", [], [], [])
+        markdown, new, note = report("27", [], [])
         self.assertIn("No failed tests.", markdown)
         self.assertNotIn("| Test |", markdown)
         self.assertEqual((new, note), (0, "0 failed: 0 NEW"))
@@ -228,10 +228,11 @@ class ReportTest(Run):
             code = main(["--api-level", "36", "--results", self.results, "--root", str(root), "--summary", str(summary)])
         self.assertEqual(code, 0)
         text = summary.read_text()
-        self.assertIn("2 failed: 1 known: P4-D35, 1 NEW.", text)
+        self.assertIn("3 failed: 1 known: P4-D35, 2 NEW.", text)
         self.assertIn("| player.PlayerLifecycleTest#other | NEW | java.lang.AssertionError: boom |", text)
+        self.assertIn("| remote (all tests) | NEW | no test results: its tests didn't run |", text)
         self.assertIn("Didn't run: remote", text)
-        self.assertIn("::error title=Nightly labels API 36::2 failed: 1 NEW, known: P4-D35 1; didn't run: remote", out.getvalue())
+        self.assertIn("::error title=Nightly labels API 36::3 failed: 2 NEW, known: P4-D35 1; didn't run: remote", out.getvalue())
 
 
 if __name__ == "__main__":

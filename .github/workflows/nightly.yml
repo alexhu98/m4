@@ -52,7 +52,7 @@ jobs:
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --console=plain
+          script: ./gradlew connectedDebugAndroidTest --continue --console=plain
       - name: Label the failed tests (P4-D39)
         if: always()
         continue-on-error: true
