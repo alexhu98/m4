@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -16,6 +17,7 @@ import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.run
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.playback.FocusRules
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
@@ -118,6 +120,33 @@ class EngineFocusTest {
         assertEquals("the controller's stop keeps the speed", PlaybackRules.stepSpeed(PlaybackRules.PLAYBACK_SPEED_NORMAL), engine.playbackSpeed)
         focusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertFalse("a full loss never resumes", player.playWhenReady)
+    }
+
+    // K4's STATE_STOPPED, for which the session shows no file and the service its idle notification (P4-D48)
+    @Test
+    @Covers(228)
+    fun aFullLossStopsUntilItPlaysAgainAndTheSessionShowsNoFile() {
+        val a = playing()
+        var told = 0
+        engine.focusStopListener = { told++ }
+        val session = SessionPlayer(engine, files, { false }, {})
+        assertEquals(LibraryText.formatFileName(a), session.mediaMetadata.title.toString())
+        engine.pause()
+        assertFalse("a pause isn't a stop", engine.isStopped)
+
+        focusChange(AudioManager.AUDIOFOCUS_LOSS)
+
+        assertTrue(engine.isStopped)
+        assertEquals(1, told)
+        session.refresh()
+        assertEquals(MediaMetadata.EMPTY, session.mediaMetadata)
+
+        engine.resume()
+        assertTrue(player.playWhenReady)
+        assertFalse(engine.isStopped)
+        session.refresh()
+        assertEquals(LibraryText.formatFileName(a), session.mediaMetadata.title.toString())
+        session.release()
     }
 
     @Test

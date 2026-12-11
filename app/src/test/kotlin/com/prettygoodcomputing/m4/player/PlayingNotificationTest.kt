@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.Process
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.os.bundleOf
@@ -223,6 +224,39 @@ class PlayingNotificationTest {
         assertEquals(Intent.ACTION_VIEW, tap.savedIntent.action)
         assertEquals(Uri.parse(url), tap.savedIntent.data)
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK, tap.savedIntent.flags)
+    }
+
+    @Test
+    @Covers(247)
+    fun withNothingPlayingTheNotificationHasOnlyPlayAndStopAndNoTitle() {
+        val idle = PlayingNotification.idle(context, session, "")
+
+        assertEquals(listOf("Play", "Stop"), idle.actions.map { it.title.toString() })
+        assertEquals(listOf(R.drawable.ic_media_play, R.drawable.ic_media_stop), idle.actions.map { it.getIcon().resId })
+        val keys = idle.actions.map { shadowOf(it.actionIntent) }.onEach {
+            assertTrue("sent to the service", it.isService)
+            assertEquals(PlaybackService::class.java.name, it.savedIntent.component!!.className)
+            assertEquals(Intent.ACTION_MEDIA_BUTTON, it.savedIntent.action)
+        }.map {
+            @Suppress("DEPRECATION")
+            it.savedIntent.getParcelableExtra<KeyEvent>(Intent.EXTRA_KEY_EVENT)!!.keyCode
+        }
+        assertEquals(listOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP), keys)
+        assertArrayEquals("both in the compact view", intArrayOf(0, 1), idle.extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS))
+        assertTrue("no title", idle.extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrEmpty())
+        assertNull(idle.extras.getCharSequence(Notification.EXTRA_TEXT))
+        assertFalse(idle.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
+        assertFalse(idle.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertEquals(R.drawable.ic_notification_icon, idle.smallIcon.resId)
+        assertEquals(0xFF111111.toInt(), idle.color)
+        assertTrue("local only", idle.flags and Notification.FLAG_LOCAL_ONLY != 0)
+        @Suppress("DEPRECATION")
+        assertEquals(session.platformToken, idle.extras.getParcelable<android.media.session.MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION))
+        assertEquals(PlayingNotification.CHANNEL_ID, idle.channelId)
+        val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(idle.channelId)
+        assertEquals("Playing", channel.name.toString())
+        assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
+        assertEquals(MainActivity::class.java.name, shadowOf(idle.contentIntent).savedIntent.component!!.className)
     }
 
     @Test

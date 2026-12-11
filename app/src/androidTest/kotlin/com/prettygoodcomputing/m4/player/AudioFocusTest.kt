@@ -80,6 +80,9 @@ class AudioFocusTest {
         play { controller ->
             holdingFocus(AudioManager.AUDIOFOCUS_GAIN, AudioAttributes.USAGE_MEDIA) {
                 waitFor("paused by the loss", { state(controller) }) { !controller.playWhenReady }
+                waitFor("K4's stopped state: the idle notification in the foreground (P4-D48)") {
+                    device.idleNotification() != null && device.playingNotification() == null && device.serviceInForeground()
+                }
             }
             SystemClock.sleep(SETTLE_MS)
             assertFalse("the sound coming back resumes nothing", device.onMain { controller.playWhenReady })

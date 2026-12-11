@@ -9,6 +9,9 @@ import android.os.Bundle
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
 import androidx.annotation.StringRes
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -16,6 +19,8 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaStyleNotificationHelper
+import androidx.media3.session.PlaybackPendingIntentBuilder
 import androidx.media3.session.SessionCommand
 import com.google.common.collect.ImmutableList
 import com.prettygoodcomputing.m4.MainActivity
@@ -112,6 +117,45 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
 
         @Synchronized
         fun notificationId(session: MediaSession): Int = sessionNotificationIds.getOrPut(session) { nextNotificationId++ }
+
+        @Synchronized
+        fun notificationIdOrNull(session: MediaSession): Int? = sessionNotificationIds[session]
+
+        // PlayerService.buildNotification with nothing playing: Play and Stop, both in the compact view, and no title,
+        // under the session's own id, so the playing notification takes its place
+        fun idle(context: Context, session: MediaSession, tapUrl: String): Notification {
+            NotificationManagerCompat.from(context).createNotificationChannel(
+                NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+                    .setName(context.getString(R.string.channel_playing))
+                    .build(),
+            )
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setContentTitle("")
+                .setContentIntent(tapIntent(context, tapUrl))
+                .setSmallIcon(R.drawable.ic_notification_icon)
+                .setColor(context.getColor(R.color.color_primary_dark))
+                .addAction(mediaAction(context, session, R.drawable.ic_media_play, R.string.media_play, Player.COMMAND_PLAY_PAUSE))
+                .addAction(mediaAction(context, session, R.drawable.ic_media_stop, R.string.media_stop, Player.COMMAND_STOP))
+                .setLocalOnly(true)
+                .setShowWhen(false)
+                .setUsesChronometer(false)
+                .setSilent(true)
+                .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1))
+                .build()
+        }
+
+        // MediaButtonReceiver.buildMediaButtonPendingIntent: the button's key goes to the session through the service
+        private fun mediaAction(
+            context: Context,
+            session: MediaSession,
+            @DrawableRes icon: Int,
+            @StringRes name: Int,
+            command: @Player.Command Int,
+        ) = NotificationCompat.Action(
+            icon,
+            context.getString(name),
+            PlaybackPendingIntentBuilder(context, command, PlaybackService::class.java).setSessionId(session.id).build(),
+        )
 
         // PlayerService.startNotification's custom actions, which Android 13 and later show beside the previous and
         // next slots; K4's Brightness button there waits for row 256

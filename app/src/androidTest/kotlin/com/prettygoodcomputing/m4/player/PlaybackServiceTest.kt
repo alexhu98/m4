@@ -25,10 +25,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The media service on a device: MainActivity's controller opens a playlist of two local synthetic clips, then play,
- * pause, a voice "play" search through the platform session, and Stop, which shuts the service. The file that plays is
- * a minute of silence with no video track, since the emulator's hardware video decoder gives no frame without a
- * screen to draw on and the player would never leave buffering; the other is the unit tests' 5 s clip.
+ * The media service on a device: MainActivity starts it in the foreground with K4's idle notification, its controller
+ * opens a playlist of two local synthetic clips, then play, pause, a voice "play" search through the platform session,
+ * and Stop, which brings the idle notification back; an exit stops the service 2 s later. The file that plays is a
+ * minute of silence with no video track, since the emulator's hardware video decoder gives no frame without a screen
+ * to draw on and the player would never leave buffering; the other is the unit tests' 5 s clip.
  */
 @RunWith(AndroidJUnit4::class)
 class PlaybackServiceTest {
@@ -62,13 +63,13 @@ class PlaybackServiceTest {
 
     @Test
     @Covers(252)
-    fun playPauseAVoicePlaySearchResumesAndStopShutsTheService() {
+    fun playPauseAVoicePlaySearchResumesAndStopBringsBackTheIdleNotification() {
         val long = clip("silence-1min.mp4", "long.mp4")
         val short = clip("short-5s.mp4", "short.mp4")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }
-            assertFalse("no folder, so no preload: the service starts only with the player", serviceRunning())
+            waitFor("the idle notification: no folder, so no preload") { device.idleNotification() != null }
 
             onMain { activity.playback.open(long, listOf(short, long)) }
             waitFor("the controller to connect") { activity.playback.controller != null }
@@ -96,7 +97,8 @@ class PlaybackServiceTest {
 
             onMain { controller.stop() }
             waitFor("the connection to drop") { activity.playback.controller == null }
-            waitFor("the service to shut") { !serviceRunning() }
+            waitFor("the idle notification again") { device.idleNotification() != null && playingNotification() == null }
+            assertTrue("the service stays with M4 open", serviceRunning())
         }
     }
 
@@ -114,8 +116,8 @@ class PlaybackServiceTest {
             SystemClock.sleep(3_000)
 
             assertNull(onMain { activity.playback.controller })
-            assertFalse("the playlist never opened", serviceRunning())
-            assertNull(platformToken())
+            assertNull("the playlist never opened", playingNotification())
+            assertNotNull("only the idle notification", device.idleNotification())
         }
     }
 
@@ -132,8 +134,8 @@ class PlaybackServiceTest {
             val controller = onMain { activity.playback.controller!! }
             SystemClock.sleep(3_000)
             assertTrue(serviceRunning())
-            assertNull("no notification", playingNotification())
-            assertNull(platformToken())
+            assertNull("no playing notification", playingNotification())
+            assertNotNull("only the idle notification", device.idleNotification())
             assertNull("the session shows no file", onMain { controller.currentMediaItem })
 
             onMain { activity.playback.open(long, listOf(short, long)) }
@@ -143,7 +145,7 @@ class PlaybackServiceTest {
 
             onMain { controller.stop() }
             waitFor("the connection to drop") { activity.playback.controller == null }
-            waitFor("the service to shut") { !serviceRunning() }
+            waitFor("the idle notification again") { device.idleNotification() != null && playingNotification() == null }
         }
     }
 
@@ -216,8 +218,89 @@ class PlaybackServiceTest {
 
             onMain { playingNotification()!!.deleteIntent }.send()
             waitFor("the connection to drop") { activity.playback.controller == null }
+            waitFor("a Stop from outside to close M4") { activity.isFinishing || activity.isDestroyed }
             waitFor("the service to shut") { !serviceRunning() }
-            waitFor("the notification to go") { playingNotification() == null }
+            waitFor("the notification to go") { device.mediaNotifications().isEmpty() }
+        }
+    }
+
+    private fun foregroundState() =
+        "running ${serviceRunning()}, foreground ${device.serviceInForeground()}, " +
+            "notifications ${device.mediaNotifications().map { n -> n.actions.orEmpty().map { it.title } }}"
+
+    @Test
+    @Covers(247)
+    fun theServiceRunsInTheForegroundWithTheIdleNotificationWhenNoFileShows() {
+        val long = clip("silence-1min.mp4", "long.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            waitFor("the idle notification in the foreground", ::foregroundState) {
+                device.serviceInForeground() && device.idleNotification() != null
+            }
+            val idle = onMain { device.idleNotification()!! }
+            assertEquals(listOf("Play", "Stop"), idle.actions.map { it.title.toString() })
+            assertEquals(listOf(R.drawable.ic_media_play, R.drawable.ic_media_stop), idle.actions.map { it.getIcon().resId })
+            assertArrayEquals(intArrayOf(0, 1), idle.extras.getIntArray(Notification.EXTRA_COMPACT_ACTIONS))
+            assertTrue("no title", idle.extras.getCharSequence(Notification.EXTRA_TITLE).isNullOrEmpty())
+            assertEquals(R.drawable.ic_notification_icon, idle.smallIcon.resId)
+            assertEquals(0xFF111111.toInt(), idle.color)
+            assertTrue("local only", idle.flags and Notification.FLAG_LOCAL_ONLY != 0)
+            assertEquals(1, device.mediaNotifications().size)
+
+            onMain { activity.playback.open(long, listOf(long)) }
+            waitFor("the controller to connect") { activity.playback.controller != null }
+            val controller = onMain { activity.playback.controller!! }
+            waitFor("playing", { "state ${controller.playbackState}, error ${controller.playerError}" }) { controller.isPlaying }
+            waitFor("the playing notification in its place", ::foregroundState) {
+                device.mediaNotifications().size == 1 && playingNotification() != null
+            }
+            assertTrue(device.serviceInForeground())
+
+            onMain { activity.playback.stop() }
+            waitFor("the idle notification in the foreground again", ::foregroundState) {
+                device.serviceInForeground() && device.mediaNotifications().size == 1 && device.idleNotification() != null
+            }
+            assertFalse("M4 stays open", onMain { activity.isFinishing })
+        }
+    }
+
+    @Test
+    @Covers(245)
+    fun anExitStopsTheService2sLaterAndAStartWithinThemCancelsTheStop() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            waitFor("the idle notification in the foreground", ::foregroundState) {
+                device.serviceInForeground() && device.idleNotification() != null
+            }
+            val exitedAt = onMain {
+                activity.exitFromDrawer()
+                SystemClock.elapsedRealtime()
+            }
+            assertTrue("running right after the exit", serviceRunning())
+            waitFor("the service to stop") { !serviceRunning() }
+            val stoppedAfter = SystemClock.elapsedRealtime() - exitedAt
+            assertTrue("stopped $stoppedAfter ms after the exit", stoppedAfter in 2_000L until 8_000L)
+            waitFor("the idle notification to go") { device.mediaNotifications().isEmpty() }
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            waitFor("the idle notification in the foreground", ::foregroundState) {
+                device.serviceInForeground() && device.idleNotification() != null
+            }
+            val since = device.serviceActiveSince()
+            // what a screen reopened within the 2 s does first (MainActivity.onCreate)
+            onMain {
+                activity.exitFromDrawer()
+                PlaybackService.start(activity)
+            }
+            SystemClock.sleep(4_000)
+            assertTrue("still running: ${foregroundState()}", serviceRunning() && device.serviceInForeground())
+            assertEquals("the same service, never stopped", since, device.serviceActiveSince())
+            assertNotNull(device.idleNotification())
         }
     }
 }

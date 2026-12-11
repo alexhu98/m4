@@ -1,13 +1,17 @@
 package com.prettygoodcomputing.m4.player
 
+import android.app.NotificationManager
 import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import androidx.annotation.OptIn
+import androidx.core.app.ServiceCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -26,12 +30,17 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 
 /**
- * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 binds it
- * while the player is open, and from the list to preload the last played file, which nothing plays until the player
- * opens, so there is no background playback (P2-D07, P3-D04). Only M4 itself may open or preload a playlist.
+ * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 starts
+ * it when its screen is created and stops it 2 s after an exit (10 s if it never reached the foreground), and it runs
+ * in the foreground meanwhile: with K4's idle notification while the session shows no file, else with Media3's
+ * playing one (rows 240, 245, 247). M4 binds it while the player is open, and from the list to preload the last played
+ * file, which nothing plays until the player opens, so there is no background playback (P2-D07, P3-D04). Only M4
+ * itself may open or preload a playlist. A Stop releases the session and a new one takes its place; a Stop from
+ * outside M4 also closes M4's open screen, or with none stops the service.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -41,6 +50,9 @@ class PlaybackService : MediaSessionService() {
     private var sessionsBuilt = 0
     private val handler = Handler(Looper.getMainLooper())
     private var tapUrl = ""
+    private var foregroundStarted = false
+    private var stoppedFromOutside = false
+    private val pendingStop = Runnable { stopForegroundService() }
 
     override fun onCreate() {
         super.onCreate()
@@ -60,6 +72,83 @@ class PlaybackService : MediaSessionService() {
             override fun onEvents(player: Player, events: Player.Events) = updateTapIntent()
         })
         engine.seekRepeatListener = { session?.setSessionExtras(it.toBundle()) }
+        engine.focusStopListener = {
+            player.refresh()
+            showIdleIfNothingShows()
+        }
+        running = this
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val result = super.onStartCommand(intent, flags, startId)
+        if (intent?.action == ACTION_START) start()
+        return result
+    }
+
+    // PlayerService's START_SERVICE_ACTION; the screen's onStart decides whether a background player stays (P4-D03)
+    private fun start() {
+        handler.removeCallbacks(pendingStop)
+        if (session == null) session = newSession()
+        showIdleIfNothingShows()
+    }
+
+    // PlayerService's onStopBackgroundService
+    private fun stopLater() {
+        handler.removeCallbacks(pendingStop)
+        handler.postDelayed(pendingStop, PlaybackRules.serviceStopDelay(foregroundStarted))
+    }
+
+    // PlayerService.stopForegroundService
+    private fun stopForegroundService() {
+        handler.removeCallbacks(pendingStop)
+        engine.stop()
+        val released = session
+        session = null
+        foregroundStarted = false
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        released?.let(::release)
+        stopSelf()
+    }
+
+    // its notification is cancelled once it no longer holds the foreground, as Android keeps the foreground's
+    private fun release(session: MediaSession) {
+        session.release()
+        cancelNotification(session)
+    }
+
+    private fun cancelNotification(session: MediaSession) {
+        PlayingNotification.notificationIdOrNull(session)?.let { getSystemService(NotificationManager::class.java).cancel(it) }
+    }
+
+    private fun showsNothing(session: MediaSession): Boolean = session.player.currentTimeline.isEmpty || engine.isStopped
+
+    private fun showIdleIfNothingShows() {
+        val session = session ?: return
+        if (showsNothing(session)) showIdle(session)
+    }
+
+    // PlayerService.startNotification(STATE_NONE or STATE_STOPPED), in the foreground as K4's
+    private fun showIdle(session: MediaSession) {
+        val id = PlayingNotification.notificationId(session)
+        val notification = PlayingNotification.idle(this, session, tapUrl)
+        try {
+            ServiceCompat.startForeground(this, id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            foregroundStarted = true
+        } catch (e: IllegalStateException) {
+            M4Application.log.w(TAG, "the idle notification couldn't go to the foreground: $e")
+            getSystemService(NotificationManager::class.java).notify(id, notification)
+        }
+    }
+
+    // Media3 would take the service out of the foreground and the notification away while the session shows no file,
+    // so the idle notification is posted instead; a released session's notification goes
+    override fun onUpdateNotificationAsync(session: MediaSession, startInForegroundRequired: Boolean): ListenableFuture<Void?> {
+        when {
+            session !== this.session -> cancelNotification(session)
+            showsNothing(session) -> showIdle(session)
+            else -> return super.onUpdateNotificationAsync(session, startInForegroundRequired)
+        }
+        return Futures.immediateVoidFuture()
     }
 
     private fun newSession(): MediaSession = MediaSession.Builder(this, player)
@@ -70,6 +159,7 @@ class PlaybackService : MediaSessionService() {
                 M4Application.bluetoothPlayGuard,
                 M4Application.log,
                 PlayingNotification.platformButtons(this),
+                onStopFromOutside = { stoppedFromOutside = true },
             ),
         )
         .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
@@ -93,11 +183,13 @@ class PlaybackService : MediaSessionService() {
         return newSession().also { session = it }
     }
 
+    // K4's service has no onTaskRemoved: it stays, so an exit's stop still comes 2 s later (P4-D04)
     override fun onTaskRemoved(rootIntent: Intent?) {
         player.stop()
     }
 
     override fun onDestroy() {
+        if (running === this) running = null
         handler.removeCallbacksAndMessages(null)
         player.release()
         session?.release()
@@ -114,21 +206,55 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    // PlayerService.stopForegroundService: releasing the session disconnects every controller, so M4's own lets the
-    // service go, and the notification goes with the session
+    // PlayerService.onStop: releasing the session disconnects every controller, so M4's own lets it go and M4's screen
+    // closes the player. From outside M4, an open screen closes too, and with none the service stops; otherwise the
+    // idle notification shows on the next session
     private fun shutDown() {
         handler.post {
-            session?.release()
-            session = null
-            stopSelf()
+            val fromOutside = stoppedFromOutside
+            stoppedFromOutside = false
+            val screen = screen
+            if (fromOutside && screen == null) {
+                stopForegroundService()
+                return@post
+            }
+            val released = session
+            session = newSession().also(::showIdle)
+            released?.let(::release)
+            if (fromOutside) screen?.sessionStopped()
         }
     }
 
     private fun isCarUiMode(): Boolean =
         getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_CAR
 
-    private companion object {
-        const val TAG = "PlaybackService"
+    /** MainActivity from its onStart to its onStop, as K4's local broadcast receiver: told of a Stop from outside M4. */
+    fun interface Screen {
+        fun sessionStopped()
+    }
+
+    companion object {
+        private const val TAG = "PlaybackService"
+        private const val ACTION_START = "com.prettygoodcomputing.m4.player.START"
+
+        // K4's local broadcasts within M4's one process, on the main thread
+        private var running: PlaybackService? = null
+
+        var screen: Screen? = null
+
+        // PlayerService.startService, from the screen's onCreate
+        fun start(context: Context) {
+            try {
+                context.startService(Intent(context, PlaybackService::class.java).setAction(ACTION_START))
+            } catch (e: IllegalStateException) {
+                M4Application.log.w(TAG, "the service couldn't start: $e")
+            }
+        }
+
+        // MainActivity.stopBackgroundService, from its exitApp
+        fun stopLater() {
+            running?.stopLater()
+        }
     }
 }
 
@@ -143,6 +269,7 @@ class PlaybackSessionCallback(
     private val bluetoothGuard: BluetoothPlayGuard,
     private val log: M4Log,
     private val notificationButtons: List<CommandButton>,
+    private val onStopFromOutside: () -> Unit = {},
 ) : MediaSession.Callback {
     // The media notification controller's commands and buttons are the platform session's, which Android 13 and later
     // draw the controls from. Without seeking within the file, its seek bar can't be dragged, as K4's session has no
@@ -187,7 +314,7 @@ class PlaybackSessionCallback(
         args: Bundle,
     ): ListenableFuture<SessionResult> {
         val action = customCommand.customAction
-        if (engine.isPreloaded && action != PlaybackCommands.ACTION_OPEN && action != PlaybackCommands.ACTION_PREPARE) {
+        if (engine.isPreloaded && action !in PRELOADED_ACTIONS) {
             return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         when (action) {
@@ -196,7 +323,10 @@ class PlaybackSessionCallback(
                 markFinishedIfAsked(session, controller, args)
                 engine.playNext()
             }
-            PlaybackCommands.ACTION_STOP -> session.player.stop()
+            PlaybackCommands.ACTION_STOP -> {
+                if (!isM4(session, controller)) onStopFromOutside()
+                session.player.stop()
+            }
             PlaybackCommands.ACTION_OPEN -> return open(session, args)
             PlaybackCommands.ACTION_PREPARE -> return prepare(session, args)
             PlaybackCommands.ACTION_PLAY_ITEM -> return playItem(args)
@@ -312,6 +442,7 @@ class PlaybackSessionCallback(
     // unset when a Media3 controller's Play reaches the player, so only this callback sees who sent it
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onPlayerCommandRequest(session: MediaSession, controller: ControllerInfo, playerCommand: Int): Int {
+        if (playerCommand == Player.COMMAND_STOP && !isM4(session, controller)) onStopFromOutside()
         if (playerCommand == Player.COMMAND_PLAY_PAUSE && Util.shouldShowPlayButton(session.player) &&
             !isM4(session, controller) && bluetoothGuard.blocksPlay()
         ) {
@@ -323,6 +454,7 @@ class PlaybackSessionCallback(
 
     private companion object {
         const val TAG = "PlaybackSessionCallback"
+        val PRELOADED_ACTIONS = setOf(PlaybackCommands.ACTION_OPEN, PlaybackCommands.ACTION_PREPARE, PlaybackCommands.ACTION_STOP)
     }
 }
 
@@ -339,7 +471,7 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
  * previous file, jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the
  * notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's
  * onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on the way. While a
- * playlist is only preloaded, every command but open and preload is refused. Playlist ended goes the other way, from
+ * playlist is only preloaded, every command but open, preload and Stop is refused. Playlist ended goes the other way, from
  * the session to M4's controller.
  */
 object PlaybackCommands {

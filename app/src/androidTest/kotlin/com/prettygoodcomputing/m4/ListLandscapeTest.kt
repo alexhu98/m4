@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.prettygoodcomputing.m4.player.DeviceSupport
 import com.prettygoodcomputing.m4.testing.Covers
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
@@ -24,6 +25,9 @@ class ListLandscapeTest {
 
     @Before
     fun grantPermissions() = device.grantPermissions()
+
+    @After
+    fun stopService() = device.stopServiceAndDeleteClips()
 
     @Suppress("DEPRECATION")
     private fun rotation(activity: MainActivity): Int = activity.windowManager.defaultDisplay.rotation

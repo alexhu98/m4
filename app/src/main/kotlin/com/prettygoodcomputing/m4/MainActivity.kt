@@ -38,6 +38,7 @@ import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.player.InfoClock
 import com.prettygoodcomputing.m4.player.PictureInPictureWindow
 import com.prettygoodcomputing.m4.player.PlaybackConnection
+import com.prettygoodcomputing.m4.player.PlaybackService
 import com.prettygoodcomputing.m4.player.PlayerScreen
 import com.prettygoodcomputing.m4.player.PlayerScreenState
 import com.prettygoodcomputing.m4.player.SystemBrightness
@@ -158,6 +159,7 @@ class MainActivity : ComponentActivity() {
         }
         if (orientationListener.canDetectOrientation()) orientationListener.enable()
         if (savedInstanceState == null) requestStartupPermissions()
+        PlaybackService.start(this)
     }
 
     internal fun onOrientation(degrees: Int) = landscapeSide.onOrientation(degrees)
@@ -209,8 +211,8 @@ class MainActivity : ComponentActivity() {
     }
 
     // the drawer's Exit: MainActivity.exitApp(true), so deleted records go; nothing plays with the list, so there is
-    // nothing to stop here, and a preloaded service goes with the activity
-    private fun exitFromDrawer() {
+    // nothing to stop here
+    internal fun exitFromDrawer() {
         if (player == null) exitApp(removeDeleted = true)
     }
 
@@ -225,6 +227,17 @@ class MainActivity : ComponentActivity() {
     private fun leavePlayer() {
         playback.stop()
         exitApp(removeDeleted = true)
+    }
+
+    // the list branch of K4's onStop callback: a Stop from outside M4 closes it; with the player open, the session's
+    // release closes it through onPlaybackClosed
+    private val sessionScreen = PlaybackService.Screen {
+        if (player == null) exitApp(removeDeleted = true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PlaybackService.screen = sessionScreen
     }
 
     override fun onResume() {
@@ -252,6 +265,7 @@ class MainActivity : ComponentActivity() {
     // PlayerFragment.onStop: leaving the player stops it and closes M4
     override fun onStop() {
         super.onStop()
+        if (PlaybackService.screen === sessionScreen) PlaybackService.screen = null
         mediaButtons.cancel()
         if (player != null) {
             playback.stop()
@@ -296,9 +310,11 @@ class MainActivity : ComponentActivity() {
             .forEach { task -> runCatching { task.setExcludeFromRecents(exclude) } }
     }
 
-    // MainActivity.exitApp; an activity already finishing (a notification tap clears the task) leaves the task
+    // MainActivity.exitApp, which also stops the service shortly after, unless a newer screen took it; an activity
+    // already finishing (a notification tap clears the task) leaves the task
     private fun exitApp(removeDeleted: Boolean) {
         M4Application.fileItems.save(removeDeleted)
+        if (PlaybackService.screen.let { it == null || it === sessionScreen }) PlaybackService.stopLater()
         if (!isFinishing) finishAndRemoveTask()
     }
 

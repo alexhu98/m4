@@ -16,8 +16,9 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * The player the media session shows (PlayerService.MediaSessionCallback): Play, Pause and Stop go through the holder,
  * so its saves run as they do for M4's own buttons; Next and Previous seek forward and back, fast forward plays the next
  * file and rewind seeks back; Stop also shuts the service. Its metadata is K4's now-playing info, blank until a playlist
- * opens and after Stop. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
- * service: no file, so no notification, and no command but the screen's surface and release until it opens.
+ * opens and after a stop or a full focus loss. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
+ * service: no file, so only the idle notification, and no command but the screen's surface, Stop (the idle
+ * notification's) and release until it opens.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(
@@ -42,7 +43,7 @@ class SessionPlayer(
 
     private fun nowPlaying(): MediaMetadata {
         val url = holder.url
-        if (stopped || url.isEmpty()) return MediaMetadata.EMPTY
+        if (stopped || holder.isStopped || url.isEmpty()) return MediaMetadata.EMPTY
         return NowPlaying.metadata(url, holder.fileList, files[url].duration, isCarMode())
     }
 
@@ -59,6 +60,9 @@ class SessionPlayer(
         holder.open(url, files)
         invalidateState()
     }
+
+    // the holder's stop changed what the session shows
+    fun refresh() = invalidateState()
 
     fun prepare(url: String, files: List<String>) {
         holder.prepare(url, files)
@@ -100,7 +104,9 @@ class SessionPlayer(
 
     private companion object {
         val PRELOADED: State = State.Builder()
-            .setAvailableCommands(Player.Commands.Builder().addAll(Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_RELEASE).build())
+            .setAvailableCommands(
+                Player.Commands.Builder().addAll(Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_STOP, Player.COMMAND_RELEASE).build(),
+            )
             .build()
 
         val ENGINE_ONLY_COMMANDS = intArrayOf(

@@ -38,6 +38,8 @@ object PlaybackRules {
     const val PLAYBACK_SPEED_NORMAL = 1.0f
     const val PLAYBACK_SPEED_MULTIPLIER = 3.0f
     const val PLAYBACK_SPEED_MAX = 6.0f
+    const val STOP_FOREGROUND_SERVICE_DELAY_SHORT = 2_000L
+    const val STOP_FOREGROUND_SERVICE_DELAY_LONG = 10_000L
 
     fun isShort(playingDuration: Long): Boolean = playingDuration in 1..SHORT_DURATION
 
@@ -129,6 +131,10 @@ object PlaybackRules {
         }
         return position
     }
+
+    // PlayerService's stop after an exit: 2 s, or 10 s if the service never reached the foreground
+    fun serviceStopDelay(foregroundStarted: Boolean): Long =
+        if (foregroundStarted) STOP_FOREGROUND_SERVICE_DELAY_SHORT else STOP_FOREGROUND_SERVICE_DELAY_LONG
 
     // a playback error moves the position 5 min on, or marks the file finished near its end, and marks it errored
     fun afterError(item: FileItem, playingDuration: Long): FileItem {

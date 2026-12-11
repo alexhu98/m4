@@ -119,18 +119,23 @@ class DeviceSupport {
         return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.navigationBars()) != false
     }
 
-    fun serviceRunning(): Boolean {
-        @Suppress("DEPRECATION") // still lists the caller's own services
-        val running = context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
-        return running.any { it.service.className == PlaybackService::class.java.name }
-    }
+    fun serviceRunning(): Boolean = playbackService() != null
+
+    fun serviceInForeground(): Boolean = playbackService()?.foreground == true
+
+    // when the running service was started, which tells one service from the next
+    fun serviceActiveSince(): Long? = playbackService()?.activeSince
+
+    @Suppress("DEPRECATION") // still lists the caller's own services
+    private fun playbackService(): ActivityManager.RunningServiceInfo? =
+        context.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
+            .firstOrNull { it.service.className == PlaybackService::class.java.name }
 
     // the platform session's token, from the media notification Media3 posts while M4 plays
-    fun platformToken(): MediaSession.Token? =
-        context.getSystemService(NotificationManager::class.java).activeNotifications.firstNotNullOfOrNull {
-            @Suppress("DEPRECATION")
-            it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
-        }
+    fun platformToken(): MediaSession.Token? = playingNotification()?.let {
+        @Suppress("DEPRECATION")
+        it.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+    }
 
     fun waitForTouchesToReach(window: String, x: Float, y: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
@@ -208,10 +213,17 @@ class DeviceSupport {
     fun drawsWithGlesTranslatorOnSwiftShader(): Boolean =
         shell("dumpsys SurfaceFlinger").contains("OpenGL ES Translator (Google SwiftShader)")
 
-    fun playingNotification(): Notification? =
+    fun playingNotification(): Notification? = mediaNotifications().firstOrNull { !isIdle(it) }
+
+    // K4's idle notification: only Play and Stop
+    fun idleNotification(): Notification? = mediaNotifications().firstOrNull(::isIdle)
+
+    fun mediaNotifications(): List<Notification> =
         context.getSystemService(NotificationManager::class.java).activeNotifications
             .map { it.notification }
-            .firstOrNull { it.channelId == PlayingNotification.CHANNEL_ID && it.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) }
+            .filter { it.channelId == PlayingNotification.CHANNEL_ID && it.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) }
+
+    private fun isIdle(notification: Notification) = notification.actions.orEmpty().map { it.title.toString() } == listOf("Play", "Stop")
 
     companion object {
         const val TIMEOUT_MS = 20_000L

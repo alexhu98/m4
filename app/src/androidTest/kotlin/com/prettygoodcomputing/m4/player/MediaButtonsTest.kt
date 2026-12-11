@@ -21,14 +21,15 @@ import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * Media keys pressed on a device while M4 is in front, as a wired headset or keyboard sends them: in the player they
- * reach the session, where Next seeks forward, Previous seeks back and fast forward plays the next file; in the list,
- * with no session running, the screen takes them, and Stop closes M4. The clips are a minute of silence.
+ * reach the session, where Next seeks forward, Previous seeks back and fast forward plays the next file; in the list
+ * the screen takes them, nothing plays, and Stop closes M4. The clips are a minute of silence.
  */
 @RunWith(AndroidJUnit4::class)
 class MediaButtonsTest {
@@ -83,7 +84,6 @@ class MediaButtonsTest {
     @Test
     @Covers(251)
     fun inTheListNextDoesNothingAndStopClosesM4() {
-        device.waitFor("an earlier test's service to shut") { !device.serviceRunning() }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             lateinit var changes: FocusChanges
@@ -99,7 +99,7 @@ class MediaButtonsTest {
             keys.pressKeyCode(KeyEvent.KEYCODE_MEDIA_PAUSE)
             device.instrumentation.waitForIdleSync()
             assertFalse("M4 stays open", device.onMain { activity.isFinishing || activity.playerShown })
-            assertFalse("no service started", device.serviceRunning())
+            assertNull("nothing plays", device.playingNotification())
 
             keys.pressKeyCode(KeyEvent.KEYCODE_MEDIA_STOP)
             device.waitFor("M4 to close", { "${listState(activity)}, keys handed: $handed, since launch: $changes" }) {

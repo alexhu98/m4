@@ -128,7 +128,7 @@ class PlayerLifecycleTest {
     fun theEndOfThePlaylistClosesThePlayerToTheList() = play { activity ->
         device.onMain { activity.playback.seekTo(58_000L) }
         device.waitFor("the player to close") { !activity.playerShown }
-        device.waitFor("the service to shut") { !device.serviceRunning() }
+        device.waitFor("the idle notification") { device.idleNotification() != null && device.playingNotification() == null }
         assertFalse("M4 stays open", device.onMain { closedM4(activity) })
         device.waitFor("the screen allowed to time out") { !screenKeptOn(activity) }
         SystemClock.sleep(1_500)

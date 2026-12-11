@@ -46,6 +46,9 @@ interface PlayerHolder {
     // prepared by prepare and not opened since
     val isPreloaded: Boolean
 
+    // K4's STATE_STOPPED: a stop or a full focus loss gave up the focus, until it plays again
+    val isStopped: Boolean
+
     // plays url in the open playlist; false when it moved to another file
     fun playItem(url: String): Boolean
 
@@ -130,6 +133,9 @@ class PlayerEngine(
 
     var seekRepeatListener: ((SeekRepeatState) -> Unit)? = null
 
+    // a full focus loss stopped the player
+    var focusStopListener: (() -> Unit)? = null
+
     var seekRepeatState = SeekRepeatState()
         private set
 
@@ -140,6 +146,9 @@ class PlayerEngine(
     private var preparedFiles = emptyList<String>()
 
     override var isPreloaded = false
+        private set
+
+    override var isStopped = false
         private set
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
@@ -195,6 +204,7 @@ class PlayerEngine(
     // url's start point
     private fun load(url: String, files: List<String>) {
         player.playWhenReady = false
+        isStopped = false
         playlist = Playlist.startingAt(url, files)
         currentIndex = 0
         this.url = url
@@ -285,6 +295,7 @@ class PlayerEngine(
 
     private fun resumeInternal() {
         if (prepared && !released && focus.request()) {
+            isStopped = false
             player.playWhenReady = true
             player.setPlaybackSpeed(playbackSpeed)
             setPlaybackState()
@@ -314,6 +325,7 @@ class PlayerEngine(
 
     // PlayerController.stopPlayer, also for a full focus loss: paused, and the focus given up
     private fun stopPlayer() {
+        isStopped = true
         focusRules.clearResume()
         pauseInternal()
         setPlaybackState()
@@ -325,7 +337,10 @@ class PlayerEngine(
     private fun focusChanged(change: FocusRules.Change) {
         when (focusRules.onChange(change, prepared && player.playWhenReady, !released)) {
             FocusRules.Action.NONE -> {}
-            FocusRules.Action.STOP -> stopPlayer()
+            FocusRules.Action.STOP -> {
+                stopPlayer()
+                focusStopListener?.invoke()
+            }
             FocusRules.Action.PAUSE -> {
                 pauseInternal()
                 setPlaybackState()

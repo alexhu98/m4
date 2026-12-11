@@ -189,4 +189,11 @@ class PlaybackRulesTest {
         assertFalse("a file less", PlaybackRules.sameFiles(listOf("a", "b", "c"), listOf("a", "b")))
         assertFalse("another file", PlaybackRules.sameFiles(listOf("a", "b"), listOf("a", "c")))
     }
+
+    @Test
+    @Covers(245)
+    fun anExitStopsTheService2sLaterOr10sIfItNeverReachedTheForeground() {
+        assertEquals(2_000L, PlaybackRules.serviceStopDelay(foregroundStarted = true))
+        assertEquals(10_000L, PlaybackRules.serviceStopDelay(foregroundStarted = false))
+    }
 }
