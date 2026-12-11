@@ -51,6 +51,7 @@ jobs:
           target: google_apis
           arch: ${{ matrix.arch }}
           profile: ${{ matrix.profile }}
+          cores: ${{ matrix.api-level == 36 && '4' || '2' }}
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --continue --console=plain
       - name: Label the failed tests (P4-D39)

@@ -124,6 +124,7 @@ jobs:
           target: google_apis
           arch: ${{ inputs.api-level == '36' && 'x86_64' || 'x86' }}
           profile: ${{ inputs.api-level == '36' && 'pixel_6' || '' }}
+          cores: ${{ inputs.api-level == '36' && '4' || '2' }}
           disable-animations: true
           script: python3 .github/scripts/flake_hunt.py run
       - name: Keep the evidence
