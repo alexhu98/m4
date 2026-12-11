@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,8 @@ TEST_NAME = re.compile(r"^[A-Za-z_][\w.$]*#[A-Za-z_]\w*$")
 STATUS_START, STATUS_OK = 1, 0
 STATUS_KINDS = {-1: "error", -2: "failure", -3: "ignored", -4: "assumption-failure"}
 ADB_TIMEOUT = 120
+DEADLINE_GRACE = 10 * 60
+MIN_CALL_TIMEOUT = 60
 
 
 class HarnessError(Exception):
@@ -46,7 +49,7 @@ def parse_instrumentation(output):
     key = None
     result = {}
     code = None
-    failed_lines = []
+    problems = []
     target = current
     for line in output.split("\n"):
         if line.startswith("INSTRUMENTATION_STATUS: "):
@@ -54,9 +57,11 @@ def parse_instrumentation(output):
             current[key] = value
             target = current
         elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
-            status = int(line.split(": ", 1)[1].strip())
+            status = read_code(line)
             name = f"{current.get('class', '')}#{current.get('test', '')}"
-            if status == STATUS_START:
+            if status is None:
+                problems.append(f"unreadable line: {line.strip()}")
+            elif status == STATUS_START:
                 tests.append({"name": name, "codes": [status], "stack": ""})
             elif tests and tests[-1]["name"] == name:
                 tests[-1]["codes"].append(status)
@@ -71,14 +76,15 @@ def parse_instrumentation(output):
             result[key] = value
             target = result
         elif line.startswith("INSTRUMENTATION_CODE: "):
-            code = int(line.split(": ", 1)[1].strip())
+            code = read_code(line)
+            if code is None:
+                problems.append(f"unreadable line: {line.strip()}")
             key = None
         elif line.startswith("INSTRUMENTATION_FAILED") or line.startswith("INSTRUMENTATION_ABORTED"):
-            failed_lines.append(line)
+            problems.append(line)
             key = None
         elif key is not None:
             target[key] += "\n" + line
-    problems = list(failed_lines)
     if "shortMsg" in result:
         problems.append(f"shortMsg={result['shortMsg'].strip()}")
     if code is None:
@@ -87,6 +93,13 @@ def parse_instrumentation(output):
         problems.append(f"INSTRUMENTATION_CODE: {code}")
     return {"tests": tests, "complete": not problems, "problems": problems,
             "stream": result.get("stream", "").strip()}
+
+
+def read_code(line):
+    try:
+        return int(line.split(": ", 1)[1].strip())
+    except ValueError:
+        return None
 
 
 def outcomes(parsed, names, timed_out=False):
@@ -139,7 +152,10 @@ class Device:
         return done
 
     def shell(self, command, timeout=ADB_TIMEOUT):
-        return self.adb("shell", command, timeout=timeout).stdout.decode(errors="replace")
+        try:
+            return self.adb("shell", command, timeout=timeout).stdout.decode(errors="replace")
+        except subprocess.TimeoutExpired:
+            return f"adb shell {command} timed out after {timeout} s\n"
 
     def save(self, path, *args):
         try:
@@ -171,7 +187,10 @@ class Hunt:
         }
 
     def install(self):
-        sdk = int(self.device.shell("getprop ro.build.version.sdk").strip())
+        sdk_text = self.device.shell("getprop ro.build.version.sdk").strip()
+        if not sdk_text.isdigit():
+            raise HarnessError(f"couldn't read the device's API level: {sdk_text}")
+        sdk = int(sdk_text)
         self.results["sdk"] = sdk
         bypass = ["--bypass-low-target-sdk-block"] if sdk >= 34 else []
         for package in (self.test_package, self.package):
@@ -184,9 +203,12 @@ class Hunt:
         return f"/sdcard/Android/media/{self.package}/additional_test_output"
 
     def instrument(self, names):
-        call = ["shell", "am", "instrument", "-r", "-w", "-e", "class", ",".join(names),
+        call = ["shell", "am", "instrument", "-r", "-w", "-e", "class", shlex.quote(",".join(names)),
                 "-e", "additionalTestOutputDir", self.output_dir(), f"{self.test_package}/{RUNNER}"]
         timeout = max(self.args.call_timeout, self.args.call_timeout * len(names) // 2)
+        if self.args.deadline:
+            left = int(self.args.deadline + DEADLINE_GRACE - time.time())
+            timeout = max(MIN_CALL_TIMEOUT, min(timeout, left))
         started = time.time()
         timed_out = False
         try:
@@ -195,12 +217,18 @@ class Hunt:
         except subprocess.TimeoutExpired as expired:
             timed_out = True
             output = ((expired.stdout or b"") + (expired.stderr or b"")).decode(errors="replace")
-            output += f"\n[flake_hunt] am instrument timed out after {timeout} s; force-stopping both packages\n"
-            for package in (self.test_package, self.package):
-                self.device.shell(f"am force-stop {package}")
+            output += (f"\n[flake_hunt] am instrument timed out after {timeout} s; both packages are force-stopped "
+                       "once the evidence is kept\n")
         seconds = time.time() - started
         parsed = parse_instrumentation(output)
-        return output, parsed, outcomes(parsed, names, timed_out), seconds
+        return output, parsed, outcomes(parsed, names, timed_out), seconds, timed_out
+
+    def force_stop(self):
+        for package in (self.test_package, self.package):
+            self.device.shell(f"am force-stop {package}")
+
+    def past_deadline(self):
+        return bool(self.args.deadline) and time.time() > self.args.deadline
 
     def keep_evidence(self, folder, label):
         folder.mkdir(parents=True, exist_ok=True)
@@ -226,24 +254,28 @@ class Hunt:
         failed = False
         try:
             for index, names in enumerate(calls, start=1):
-                output, parsed, results, seconds = self.instrument(names)
+                if index > 1 and self.past_deadline():
+                    self.results["stopped"] = f"deadline reached during iteration {number}, before {names[0]}"
+                    break
+                output, parsed, results, seconds, timed_out = self.instrument(names)
                 (folder / f"instrumentation-{index}.txt").write_text(output)
                 record["calls"].append({
                     "tests": names, "seconds": round(seconds, 1),
                     "ran": [t["name"] for t in parsed["tests"] if t["codes"][0] == STATUS_START],
                     "results": {name: kind for name, (kind, _) in results.items()},
                 })
-                bad = {name: r for name, r in results.items() if r[0] != "pass"}
-                if bad:
-                    failed = True
-                    self.keep_evidence(folder, str(index))
                 for name, (kind, detail) in results.items():
                     counts = self.results["counts"][name]
                     counts[kind] = counts.get(kind, 0) + 1
                     if kind != "pass":
+                        failed = True
                         self.results["failures"].append(
                             {"shard": self.args.shard, "iteration": number, "test": name, "kind": kind,
                              "detail": detail[:500], "evidence": folder.name})
+                if any(kind != "pass" for kind, _ in results.values()):
+                    self.keep_evidence(folder, str(index))
+                if timed_out:
+                    self.force_stop()
         finally:
             time.sleep(1)
             logcat.terminate()
@@ -269,12 +301,11 @@ class Hunt:
 
     def run(self):
         self.install()
-        deadline = self.args.deadline
         failures = 0
         self.write_results()
         for number in range(1, self.args.iterations + 1):
-            if deadline and time.time() > deadline:
-                self.results["stopped"] = f"deadline reached before iteration {number}"
+            if self.past_deadline():
+                self.results["stopped"] = self.results["stopped"] or f"deadline reached before iteration {number}"
                 break
             if self.args.stop_after_failures and failures >= self.args.stop_after_failures:
                 self.results["stopped"] = f"{failures} failing iterations reached before iteration {number}"
@@ -289,14 +320,14 @@ class Hunt:
             self.write_results()
         self.results["finished_at"] = time.time()
         self.write_results()
-        for package in (self.test_package, self.package):
-            self.device.adb("uninstall", package)
         summary = summarize([self.results], expected_shards=1)
         (self.out / "summary.md").write_text(summary)
         print(summary, flush=True)
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as step_summary:
                 step_summary.write(summary)
+        for package in (self.test_package, self.package):
+            self.device.adb("uninstall", package)
 
 
 def summarize(shards, expected_shards):
@@ -357,7 +388,7 @@ def merge(args):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as step_summary:
             step_summary.write(summary)
     complete = len(shards) == args.expect_shards and all(
-        len(s["iterations"]) == s["iterations_asked"] for s in shards)
+        len(s["iterations"]) == s["iterations_asked"] and not s.get("stopped") for s in shards)
     return 0 if complete and not any(s["failures"] for s in shards) else 1
 
 
@@ -388,7 +419,7 @@ def main():
         return 2
     try:
         Hunt(args).run()
-    except HarnessError as error:
+    except (HarnessError, subprocess.TimeoutExpired) as error:
         print(f"[flake_hunt] {error}", file=sys.stderr)
         return 2
     return 0

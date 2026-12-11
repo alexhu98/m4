@@ -71,6 +71,11 @@ class ParseTest(unittest.TestCase):
                                        "INSTRUMENTATION_CODE: -1\r\n")
         self.assertFalse(parsed["complete"])
 
+    def test_a_cut_off_code_line_marks_the_run_incomplete(self):
+        parsed = parse_instrumentation(status(A, 1) + status(A, 0) + "INSTRUMENTATION_STATUS_CODE: \r\nINSTRUMENTATION_CODE: -")
+        self.assertFalse(parsed["complete"])
+        self.assertEqual(outcomes(parsed, [A])[A][0], "incomplete-run")
+
 
 class TestListTest(unittest.TestCase):
     def test_names_are_split_on_commas_and_spaces_and_a_leading_dot_takes_the_package(self):
