@@ -145,7 +145,7 @@ class PlayerEngine(
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
     private val focusRules = FocusRules(elapsedRealtime)
-    private val focus = AudioFocus(context, player.applicationLooper, ::focusChanged, ::pause)
+    private val focus = AudioFocus(context, player.applicationLooper, ::focusChanged, ::headphonesUnplugged)
 
     override var playbackSpeed = PlaybackRules.PLAYBACK_SPEED_NORMAL
         private set(value) {
@@ -273,7 +273,10 @@ class PlayerEngine(
         if (prepared) {
             when (focus.request()) {
                 true -> resumeInternal()
-                false -> focus.showRefused()
+                false -> {
+                    if (seeks.repeat) seeks.cancel()
+                    focus.showRefused()
+                }
             }
         }
         updatePosition()
@@ -290,7 +293,13 @@ class PlayerEngine(
         files.save()
     }
 
-    // PlayerController.pausePlayer, also for unplugged headphones
+    // unplugged while a focus loss had paused it, it stays paused when the sound comes back (P4-D51)
+    private fun headphonesUnplugged() {
+        focusRules.clearResume()
+        pause()
+    }
+
+    // PlayerController.pausePlayer
     override fun pause() {
         pauseInternal()
         setPlaybackState()
@@ -317,7 +326,10 @@ class PlayerEngine(
         when (focusRules.onChange(change, prepared && player.playWhenReady, !released)) {
             FocusRules.Action.NONE -> {}
             FocusRules.Action.STOP -> stopPlayer()
-            FocusRules.Action.PAUSE -> pause()
+            FocusRules.Action.PAUSE -> {
+                pauseInternal()
+                setPlaybackState()
+            }
             FocusRules.Action.RESUME -> resumePlayer()
         }
     }

@@ -19,6 +19,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.FocusRules
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -180,6 +181,25 @@ class EngineFocusTest {
     }
 
     @Test
+    @Covers(230)
+    fun aSeekRepeatWhileTheFocusIsRefusedStopsAtItsFirstToast() {
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        run(player).untilState(Player.STATE_READY)
+        ShadowToast.reset()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { !engine.isSeekRepeat }
+        val stoppedAt = clock.elapsedRealtime()
+        runMainLooperUntil { clock.elapsedRealtime() >= stoppedAt + SeekQueue.SEEK_REPEAT_DELAY_LONG * 4 }
+
+        assertEquals(1, ShadowToast.shownToastCount())
+        assertFalse(engine.isSeekRepeat)
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
     @Covers(231)
     fun unpluggedHeadphonesPauseWhilePlaying() {
         playing()
@@ -206,6 +226,21 @@ class EngineFocusTest {
         assertEquals(1, noisyReceivers())
         context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         runMainLooperUntil { !player.playWhenReady }
+    }
+
+    @Test
+    @Covers(231)
+    fun unpluggedDuringACallItStaysPausedWhenTheSoundComesBack() {
+        playing()
+        focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertFalse(player.playWhenReady)
+        assertEquals("still watched while the call may resume it", 1, noisyReceivers())
+
+        context.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        runMainLooperUntil { noisyReceivers() == 0 }
+        focusChange(AudioManager.AUDIOFOCUS_GAIN)
+
+        assertFalse("no resume on the speaker (P4-D51)", player.playWhenReady)
     }
 
     @Test
