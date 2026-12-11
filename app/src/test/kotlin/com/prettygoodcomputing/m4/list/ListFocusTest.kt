@@ -37,12 +37,13 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 /**
  * The list's focus on Robolectric, in touch mode as on a phone: when M4's view first lays out with no width, Android won't
- * focus it, so the list's first focus request fails; the list asks again as the window gains the focus, and the media
- * keys reach it.
+ * focus it, so the list's first focus request fails; the list asks again as the window gains the focus and once it has
+ * a width, whichever comes last, and the media keys reach it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -65,8 +66,7 @@ class ListFocusTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SETTLE_MILLIS))
 
-    @Test
-    fun aListFirstLaidOutWithNoWidthTakesTheMediaKeysOnceTheWindowHasTheFocus() {
+    private fun showWithNoWidth(): Pair<ActivityController<ComponentActivity>, ComposeView> {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         val model = FolderListModel(settings, files, lists, { false }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).create()
@@ -86,14 +86,38 @@ class ListFocusTest {
         controller.start().resume().visible()
         idle()
         assertFalse("a view with no width takes no focus", view.hasFocus())
+        return controller to view
+    }
+
+    private fun pressStop(activity: ComponentActivity) {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_STOP))
+        idle()
+    }
+
+    @Test
+    fun aListFirstLaidOutWithNoWidthTakesTheMediaKeysOnceTheWindowHasTheFocus() {
+        val (controller, view) = showWithNoWidth()
 
         view.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         idle()
         controller.windowFocusChanged(true)
         idle()
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_STOP))
-        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_STOP))
+        pressStop(controller.get())
+
+        assertEquals(listOf(MediaButton.STOP), pressed)
+    }
+
+    @Test
+    fun aListWhoseWindowHasTheFocusBeforeItsWidthTakesTheMediaKeysOnceItHasAWidth() {
+        val (controller, view) = showWithNoWidth()
+
+        controller.windowFocusChanged(true)
         idle()
+        assertFalse("a view with no width takes no focus", view.hasFocus())
+        view.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        idle()
+        pressStop(controller.get())
 
         assertEquals(listOf(MediaButton.STOP), pressed)
     }

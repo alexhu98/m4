@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,6 +63,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -179,15 +181,17 @@ fun ListScreen(
         }
     }
     // the drawer takes the focus as it opens; the list takes it back once it closes, unless the player is over it, and
-    // again each time the window gains the focus
+    // again each time the window gains the focus and once the list first has a size
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(drawer.isOpen, active, windowFocused) {
+    var sized by remember { mutableStateOf(false) }
+    LaunchedEffect(drawer.isOpen, active, windowFocused, sized) {
         if (!drawer.isOpen && active) focus.requestFocus()
     }
     Box(
         Modifier
             .fillMaxSize()
             .background(APP_BACKGROUND)
+            .onSizeChanged { sized = it.width > 0 && it.height > 0 }
             .focusRequester(focus)
             .onPreviewKeyEvent { listKey(it, model, volume, onMediaButton, onMediaButtonRelease) }
             .focusable(),
