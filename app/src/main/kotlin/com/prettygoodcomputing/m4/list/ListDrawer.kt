@@ -8,10 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -98,39 +100,43 @@ internal fun ListDrawer(
         scope.launch { state.close() }
         Unit
     }
-    ModalNavigationDrawer(
-        drawerContent = {
-            ModalDrawerSheet(
-                state,
-                Modifier
-                    .width(DRAWER_WIDTH + sheetInset)
-                    .testTag(DRAWER_TAG),
-                drawerShape = RectangleShape,
-                drawerContainerColor = APP_BACKGROUND,
-                drawerContentColor = TEXT_COLOR,
-                drawerTonalElevation = 0.dp,
-                windowInsets = sheetInsets,
-            ) {
-                DrawerItem(R.drawable.ic_menu_folders, R.string.drawer_folders) { pick(onFolders) }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(DRAWER_DIVIDER),
-                )
-                DrawerItem(R.drawable.ic_menu_settings, R.string.drawer_settings) { pick(onSettings) }
-                Spacer(Modifier.weight(1f))
-                DrawerItem(R.drawable.ic_menu_exit, R.string.drawer_exit) { pick(onExitApp) }
-            }
-        },
-        modifier = Modifier.edgeSwipeOpens(!state.isOpen, edgeInset, direction == LayoutDirection.Rtl) {
-            scope.launch { state.open() }
-        },
-        drawerState = state,
-        gesturesEnabled = state.isOpen,
-        scrimColor = DRAWER_SCRIM,
-        content = content,
-    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (constraints.maxWidth > 0) {
+            ModalNavigationDrawer(
+                drawerContent = {
+                    ModalDrawerSheet(
+                        state,
+                        Modifier
+                            .width(DRAWER_WIDTH + sheetInset)
+                            .testTag(DRAWER_TAG),
+                        drawerShape = RectangleShape,
+                        drawerContainerColor = APP_BACKGROUND,
+                        drawerContentColor = TEXT_COLOR,
+                        drawerTonalElevation = 0.dp,
+                        windowInsets = sheetInsets,
+                    ) {
+                        DrawerItem(R.drawable.ic_menu_folders, R.string.drawer_folders) { pick(onFolders) }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(DRAWER_DIVIDER),
+                        )
+                        DrawerItem(R.drawable.ic_menu_settings, R.string.drawer_settings) { pick(onSettings) }
+                        Spacer(Modifier.weight(1f))
+                        DrawerItem(R.drawable.ic_menu_exit, R.string.drawer_exit) { pick(onExitApp) }
+                    }
+                },
+                modifier = Modifier.edgeSwipeOpens(!state.isOpen, edgeInset, direction == LayoutDirection.Rtl) {
+                    scope.launch { state.open() }
+                },
+                drawerState = state,
+                gesturesEnabled = state.isOpen,
+                scrimColor = DRAWER_SCRIM,
+                content = content,
+            )
+        }
+    }
 }
 
 // K4's drawer_item.xml: a 24 dp icon and the text 8 dp after it (textAppearanceListItem, 16 sp, white), 4 dp in, at

@@ -5,7 +5,9 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +41,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
@@ -102,6 +106,7 @@ class ListDrawerTest {
     private val calls = mutableListOf<String>()
     private lateinit var model: FolderListModel
     private var active by mutableStateOf(true)
+    private var width by mutableStateOf<Dp?>(null)
 
     private val folderT = FakeLocalFolders.folder("Movies/t")
     private val folderU = FakeLocalFolders.folder("u")
@@ -121,17 +126,19 @@ class ListDrawerTest {
         model.onPlay = { _, _ -> calls += "play" }
         compose.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                ListScreen(
-                    model,
-                    { LibraryText.formatFolderName(it) { _, _ -> "" } },
-                    FolderTotals(files, lists, freeSpace),
-                    onExit = { calls += "exit" },
-                    onExitApp = { calls += "exit app" },
-                    onBack = { calls += "back" },
-                    onFolders = { calls += "folders" },
-                    onSettings = { calls += "settings" },
-                    active = active,
-                )
+                Box(width?.let { Modifier.width(it).fillMaxHeight() } ?: Modifier.fillMaxSize()) {
+                    ListScreen(
+                        model,
+                        { LibraryText.formatFolderName(it) { _, _ -> "" } },
+                        FolderTotals(files, lists, freeSpace),
+                        onExit = { calls += "exit" },
+                        onExitApp = { calls += "exit app" },
+                        onBack = { calls += "back" },
+                        onFolders = { calls += "folders" },
+                        onSettings = { calls += "settings" },
+                        active = active,
+                    )
+                }
                 if (!active) {
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(focus) { focus.requestFocus() }
@@ -188,6 +195,19 @@ class ListDrawerTest {
         // the icon is no part of the toolbar's tap, which closes M4
         idle(TAP_CONFIRM_MILLIS)
         assertEquals(listOf("folders", "settings"), calls)
+    }
+
+    @Test
+    @Covers(34)
+    fun aFirstLayoutWithNoWidthLeavesTheDrawerClosedOnceTheWindowHasItsWidth() {
+        list(folderT, "clip a.mp4" to GIB)
+        width = 0.dp
+        show(folderT)
+        width = 800.dp
+        idle(SETTLE_MILLIS)
+        drawerClosed()
+        compose.onNodeWithContentDescription("Open navigation drawer").assertIsDisplayed()
+        openDrawer()
     }
 
     @Test
