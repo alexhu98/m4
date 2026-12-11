@@ -34,6 +34,10 @@ on:
         description: Stop a shard after this many failing iterations (0 runs them all)
         type: number
         default: 0
+      watch:
+        description: 'Regex on the streamed logcat; at its first match in an iteration, keep stall-dump.txt (native stacks and binder state of M4 and media.swcodec, through su) while the tests still run (empty: off)'
+        type: string
+        default: ''
 
 run-name: Flake hunt API ${{ inputs.api-level }} ${{ inputs.mode }} ${{ inputs.iterations }}x${{ inputs.shards }} ${{ inputs.tests }}
 
@@ -107,6 +111,7 @@ jobs:
           HUNT_MODE: ${{ inputs.mode }}
           HUNT_MODULE: ${{ inputs.module }}
           HUNT_STOP_AFTER_FAILURES: ${{ inputs.stop-after-failures }}
+          HUNT_WATCH: ${{ inputs.watch }}
           HUNT_SHARD: ${{ matrix.shard }}
           HUNT_OUT: hunt-out/shard-${{ matrix.shard }}
         with:

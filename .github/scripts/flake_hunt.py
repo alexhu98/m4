@@ -7,6 +7,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -165,6 +166,42 @@ class Device:
             path.write_text(f"adb {' '.join(args)} timed out after {ADB_TIMEOUT} s\n")
 
 
+class LogWatch:
+    def __init__(self, pattern):
+        self.pattern = re.compile(pattern)
+        self.partial = ""
+
+    def feed(self, text):
+        lines = (self.partial + text).split("\n")
+        self.partial = lines.pop()
+        return next((line for line in lines if self.pattern.search(line)), None)
+
+
+class StallWatch(threading.Thread):
+    def __init__(self, log_path, pattern, on_match):
+        super().__init__(daemon=True)
+        self.log_path = log_path
+        self.watch = LogWatch(pattern)
+        self.on_match = on_match
+        self.stopping = threading.Event()
+
+    def run(self):
+        offset = 0
+        while not self.stopping.wait(2):
+            with self.log_path.open("rb") as log:
+                log.seek(offset)
+                chunk = log.read()
+            offset += len(chunk)
+            line = self.watch.feed(chunk.decode(errors="replace"))
+            if line is not None:
+                self.on_match(line)
+                return
+
+    def stop(self):
+        self.stopping.set()
+        self.join(timeout=ADB_TIMEOUT * 8)
+
+
 class Hunt:
     def __init__(self, args):
         self.args = args
@@ -242,6 +279,27 @@ class Hunt:
         for name, service in (("window", "window"), ("input", "input"), ("activities", "activity activities")):
             device.save(folder / f"{name}-{label}.txt", "shell", f"dumpsys {service}")
 
+    def dump_stall(self, folder, line):
+        device = self.device
+        app = device.shell(f"pidof {self.package}").strip()
+        codec = device.shell("pidof media.swcodec").strip()
+        sections = [("trigger", None, line), ("build type", "getprop ro.build.type", None),
+                    ("su", "su 0 id 2>&1", None), ("pids", None, f"{self.package} {app}, media.swcodec {codec}")]
+        for pid, name in ((app, "app"), (codec, "media.swcodec")):
+            if not pid.isdigit():
+                continue
+            sections += [(f"{name} native stacks", f"su 0 debuggerd -b {pid} 2>&1", None),
+                         (f"{name} binder state", f"su 0 cat /dev/binderfs/binder_logs/proc/{pid} 2>&1 || "
+                                                  f"su 0 cat /sys/kernel/debug/binder/proc/{pid} 2>&1", None)]
+        if app.isdigit():
+            sections.append(("app java stacks", f"su 0 debuggerd -j {app} 2>&1", None))
+        with (folder / "stall-dump.txt").open("w") as out:
+            for title, command, text in sections:
+                out.write(f"===== {title}" + (f": {command}" if command else "") + "\n")
+                out.write((text if command is None else device.shell(command)).rstrip("\n") + "\n")
+        print(f"[flake_hunt] shard {self.args.shard}: stall dump kept in {folder.name}, after: {line.strip()[:160]}",
+              flush=True)
+
     def iterate(self, number):
         folder = self.out / f"iteration-{number:04d}"
         folder.mkdir(parents=True, exist_ok=True)
@@ -249,6 +307,10 @@ class Hunt:
         logcat_file = (folder / "logcat.txt").open("wb")
         logcat = subprocess.Popen(self.device.command("logcat", "-b", "all", "-v", "threadtime"),
                                   stdout=logcat_file, stderr=subprocess.STDOUT)
+        watch = None
+        if self.args.watch:
+            watch = StallWatch(folder / "logcat.txt", self.args.watch, lambda line: self.dump_stall(folder, line))
+            watch.start()
         calls = [self.names] if self.args.mode == "together" else [[name] for name in self.names]
         record = {"iteration": number, "started_at": time.time(), "calls": []}
         failed = False
@@ -277,6 +339,8 @@ class Hunt:
                 if timed_out:
                     self.force_stop()
         finally:
+            if watch:
+                watch.stop()
             time.sleep(1)
             logcat.terminate()
             try:
@@ -406,6 +470,7 @@ def main():
     run.add_argument("--call-timeout", type=int, default=int(env("HUNT_CALL_TIMEOUT", "900")))
     run.add_argument("--job-start", type=float, default=float(env("HUNT_JOB_START", "0")))
     run.add_argument("--deadline", type=float, default=float(env("HUNT_DEADLINE", "0")))
+    run.add_argument("--watch", default=env("HUNT_WATCH", ""))
     run.add_argument("--out", default=env("HUNT_OUT", "hunt-out"))
     run.add_argument("--serial")
     merged = commands.add_parser("merge")

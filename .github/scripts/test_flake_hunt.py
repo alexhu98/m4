@@ -1,6 +1,6 @@
 import unittest
 
-from flake_hunt import HarnessError, outcomes, parse_instrumentation, parse_tests, summarize
+from flake_hunt import HarnessError, LogWatch, outcomes, parse_instrumentation, parse_tests, summarize
 
 A = "com.prettygoodcomputing.m4.ListLandscapeTest#theListIsLockedToLandscapeEitherSide"
 B = "com.prettygoodcomputing.m4.player.ScreenBrightnessTest#aSwipe"
@@ -102,6 +102,20 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("1 shard(s) left no results.json", text)
         self.assertIn("setup 10.0 min", text)
         self.assertIn("a\\|b", text)
+
+
+
+class LogWatchTest(unittest.TestCase):
+    def test_a_line_split_across_reads_matches_once_whole(self):
+        watch = LogWatch("flush exceeded timeout")
+        self.assertIsNone(watch.feed("12-11 W CCodec  : [c2] previous call to flush exc"))
+        self.assertEqual(watch.feed("eeded timeout\nnext"), "12-11 W CCodec  : [c2] previous call to flush exceeded timeout")
+        self.assertIsNone(watch.feed(" line\n"))
+
+    def test_a_line_still_being_written_waits_for_its_end(self):
+        watch = LogWatch("timed out waiting for playing")
+        self.assertIsNone(watch.feed("E TestRunner: java.lang.AssertionError: timed out waiting for playing"))
+        self.assertIsNotNone(watch.feed(" state 2\n"))
 
 
 if __name__ == "__main__":
