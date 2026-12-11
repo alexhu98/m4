@@ -8,8 +8,15 @@ import android.provider.Settings
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.Window
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
 import androidx.core.view.ViewCompat
+import androidx.core.view.children
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -126,6 +133,44 @@ class ScreenBrightnessTest {
         }
     }
 
+    private fun screenState(activity: MainActivity, points: List<Pair<Int, Int>>): String {
+        val m4 = device.onMain {
+            val decor = activity.window.decorView
+            val root = generateSequence(listOf(decor)) { level ->
+                level.flatMap { (it as? ViewGroup)?.children?.toList().orEmpty() }.ifEmpty { null }
+            }.flatten().filterIsInstance<ViewRootForTest>().firstOrNull()
+            val view = root?.view
+            val nodes = root?.semanticsOwner?.getAllSemanticsNodes(mergingEnabled = false).orEmpty().mapNotNull { node ->
+                val label = listOfNotNull(
+                    node.config.getOrNull(SemanticsProperties.TestTag),
+                    node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
+                    node.config.getOrNull(SemanticsProperties.Text)?.joinToString(),
+                ).joinToString(" ").ifEmpty { null } ?: return@mapNotNull null
+                "$label ${node.boundsInWindow} alpha ${node.computeEffectiveAlpha()}"
+            }
+            "player shown ${activity.playerShown}, selecting ${activity.list.selecting}, ${activity.lifecycle.currentState}, " +
+                "orientation ${activity.resources.configuration.orientation}, decor ${decor.width} x ${decor.height} at " +
+                "${IntArray(2).also(decor::getLocationOnScreen).toList()}, compose view ${view?.viewState()}, " +
+                "${nodes.size} labelled nodes ${nodes.take(MAX_NODES)}"
+        }
+        val automation = device.instrumentation.uiAutomation
+        val windows = automation.windows.joinToString("; ") { window ->
+            "${window.type} ${window.title} ${window.root?.packageName} active ${window.isActive} focused " +
+                "${window.isFocused} layer ${window.layer} ${Rect().also(window::getBoundsInScreen)}"
+        }
+        val shot = automation.takeScreenshot()
+        val colours = points.joinToString { (x, y) ->
+            "$x, $y " + (shot?.takeIf { x in 0 until it.width && y in 0 until it.height }
+                ?.let { "#%08x".format(it.getPixel(x, y)) } ?: "outside")
+        }
+        return "M4: $m4; accessibility windows: $windows; active root ${automation.rootInActiveWindow?.packageName}; " +
+            "screenshot ${shot?.width} x ${shot?.height}, colours at $colours"
+    }
+
+    private fun View.viewState() =
+        "${width} x $height laid out $isLaidOut layout requested $isLayoutRequested shown $isShown alpha $alpha " +
+            "translation $translationX, $translationY attached $isAttachedToWindow"
+
     // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
     // emulator takes them, as UiDevice.swipe's does; whether each touch was injected
     private fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>): List<Boolean> {
@@ -196,8 +241,14 @@ class ScreenBrightnessTest {
             setBrightness(102)
             // 100 dp into the toolbar where Compose put it, past the drawer's 56 dp button, whose icon is in its middle,
             // and halfway down the 48 dp toolbar, as the icon is
-            val icon = steadyMenuIcon(UiDevice.getInstance(device.instrumentation))
             val density = device.context.resources.displayMetrics.density
+            val icon = try {
+                steadyMenuIcon(UiDevice.getInstance(device.instrumentation))
+            } catch (e: AssertionError) {
+                val insetsStart = device.onMain { contentPointOnMain(activity, 100f, 24f) }
+                val iconCentre = device.onMain { contentPointOnMain(activity, 28f, 24f) }
+                throw AssertionError("${e.message}; ${screenState(activity, listOfNotNull(iconCentre, insetsStart))}", e)
+            }
             val start = (icon.centerX() + 72 * density).toInt() to icon.centerY()
             val right = (icon.centerX() + 222 * density).toInt() to icon.centerY()
             val insetsPoint = device.onMain { contentPointOnMain(activity, 100f, 24f) }
@@ -316,6 +367,7 @@ class ScreenBrightnessTest {
         const val STEP_MILLIS = 10L
         const val SETTLE_MILLIS = 1_000L
         const val STEADY_MILLIS = 500L
+        const val MAX_NODES = 40
         const val SETTINGS_PACKAGE = "com.android.settings"
         const val TAG = "ScreenBrightnessTest"
         val SWIPE_LOG_TAGS = setOf("M4ListToolbar", "M4Brightness")
