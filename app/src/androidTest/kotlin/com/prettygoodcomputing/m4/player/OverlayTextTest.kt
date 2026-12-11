@@ -137,9 +137,22 @@ class OverlayTextTest {
                 found = if (shot.width > shot.height) read(shot) else null
                 if (found == expected) break
             }
-            assertEquals("the info bar and the time panel, the last screenshot ${shot?.width} x ${shot?.height}", expected, found)
+            if (found != expected) {
+                val shown = "the last screenshot ${shot?.width} x ${shot?.height}, ${shownState(scenario, activity)}"
+                assertEquals("the info bar and the time panel, $shown", expected, found)
+            }
             return checkNotNull(shot)
         }
+    }
+
+    private fun shownState(scenario: ActivityScenario<MainActivity>, activity: MainActivity): String {
+        val window = device.onMain {
+            val controller = activity.playback.controller
+            "requested orientation ${activity.requestedOrientation}, configuration orientation " +
+                "${activity.resources.configuration.orientation}, finishing ${activity.isFinishing}, controller " +
+                "${controller?.let { "playback state ${it.playbackState}, playing ${it.isPlaying}" }}"
+        }
+        return "activity ${scenario.state}, $window, ${device.inputDispatcherState()}"
     }
 
     private data class Panels(val infoBarWhite: Boolean?, val timePanelWhite: Boolean?)
