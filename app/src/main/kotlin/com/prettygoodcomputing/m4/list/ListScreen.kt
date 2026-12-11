@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -177,8 +178,10 @@ fun ListScreen(
             drawer.snapTo(DrawerValue.Closed)
         }
     }
-    // the drawer takes the focus as it opens; the list takes it back once it closes, unless the player is over it
-    LaunchedEffect(drawer.isOpen, active) {
+    // the drawer takes the focus as it opens; the list takes it back once it closes, unless the player is over it, and
+    // again each time the window gains the focus
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(drawer.isOpen, active, windowFocused) {
         if (!drawer.isOpen && active) focus.requestFocus()
     }
     Box(
