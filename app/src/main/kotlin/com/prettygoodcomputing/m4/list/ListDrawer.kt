@@ -95,19 +95,22 @@ internal fun ListDrawer(
             LayoutDirection.Rtl -> sheetInsets.getRight(density, direction)
         }.toDp()
     }
+    val sheetWidth = DRAWER_WIDTH + sheetInset
+    val sheetWidthPx = with(density) { sheetWidth.roundToPx() }
     val pick = { action: () -> Unit ->
         action()
         scope.launch { state.close() }
         Unit
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (constraints.maxWidth > 0) {
+        val widerThanHalfTheSheet = constraints.maxWidth > sheetWidthPx / 2
+        if (widerThanHalfTheSheet) {
             ModalNavigationDrawer(
                 drawerContent = {
                     ModalDrawerSheet(
                         state,
                         Modifier
-                            .width(DRAWER_WIDTH + sheetInset)
+                            .width(sheetWidth)
                             .testTag(DRAWER_TAG),
                         drawerShape = RectangleShape,
                         drawerContainerColor = APP_BACKGROUND,

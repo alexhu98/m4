@@ -199,9 +199,15 @@ class ListDrawerTest {
 
     @Test
     @Covers(34)
-    fun aFirstLayoutWithNoWidthLeavesTheDrawerClosedOnceTheWindowHasItsWidth() {
+    fun aFirstLayoutWithNoWidthLeavesTheDrawerClosedOnceTheWindowHasItsWidth() = firstLayoutThenFullWidth(0.dp)
+
+    @Test
+    @Covers(34)
+    fun aFirstLayoutHalfTheDrawersWidthLeavesItClosedOnceTheWindowHasItsWidth() = firstLayoutThenFullWidth(140.dp)
+
+    private fun firstLayoutThenFullWidth(first: Dp) {
         list(folderT, "clip a.mp4" to GIB)
-        width = 0.dp
+        width = first
         show(folderT)
         width = 800.dp
         idle(SETTLE_MILLIS)
