@@ -29,6 +29,7 @@ INPUT_WINDOW = re.compile(
     r"^(?P<name>.*) \[(?P<flags>[^\]]*)\] frame \[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\] touchable (?P<touchable>.*)$"
 )
 RECT = re.compile(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]")
+PASSED_THROUGH = {"NOT_VISIBLE", "NOT_TOUCHABLE", "SPY"}
 STATUS_BAR_WINDOW = re.compile(r"[0-9a-f]+ StatusBar")
 STATUS_BAR_SOURCE = re.compile(r"type=statusBars [^;]*?visible=(true|false)")
 M4_FOCUSED = re.compile(r"mFocusedWindow=Window\{[0-9a-f]+ u\d+ " + re.escape(M4_WINDOW) + r"\}")
@@ -47,7 +48,10 @@ def window_taking_touch(x, y, rotation, windows_text):
         flags = {flag.strip() for flag in match["flags"].split("|")}
         frame = [int(match.group(i)) for i in range(3, 7)]
         windows.append((match["name"], flags, frame, match["touchable"]))
-    shown = [frame for _, flags, frame, _ in windows if "NOT_VISIBLE" not in flags]
+    shown = [
+        frame for _, flags, frame, _ in windows
+        if not flags & PASSED_THROUGH and frame[0] < frame[2] and frame[1] < frame[3]
+    ]
     if not shown:
         return None
     width = max(frame[2] for frame in shown)
@@ -62,7 +66,7 @@ def window_taking_touch(x, y, rotation, windows_text):
         return None
     px, py = physical
     for name, flags, _, touchable in windows:
-        if flags & {"NOT_VISIBLE", "NOT_TOUCHABLE", "SPY"}:
+        if flags & PASSED_THROUGH:
             continue
         for left, top, right, bottom in RECT.findall(touchable):
             if int(left) <= px < int(right) and int(top) <= py < int(bottom):

@@ -151,6 +151,11 @@ class StuckStatusBarTest(unittest.TestCase):
         self.assertTrue(is_stuck_status_bar(touch_wait(bar=upright, rotation="ROT_0", point="540.0, 26.25")))
         self.assertFalse(is_stuck_status_bar(touch_wait(bar=upright, rotation="ROT_0", point="540.0, 1200.0")))
 
+    def test_a_shown_window_framed_off_the_display_doesnt_move_the_point(self):
+        wallpaper = "37fbfb4 com.android.systemui.wallpapers.ImageWallpaper [NOT_FOCUSABLE | IS_WALLPAPER] frame [1200,-54][1200,-54] touchable <empty>; "
+        stylus = "stylus-handwriting-event-receiver-0 [NOT_FOCUSABLE | NOT_TOUCHABLE | SPY] frame [0,0][2400,1080] touchable [0,0][2400,1080]; "
+        self.assertTrue(is_stuck_status_bar(touch_wait(bar=wallpaper + stylus + STATUS_BAR)))
+
     def test_another_wait_naming_the_status_bar_is_new(self):
         self.assertFalse(is_stuck_status_bar("java.lang.AssertionError: timed out waiting for the system bars to hide " + STATUS_BAR))
 
