@@ -247,6 +247,34 @@ class EngineFocusTest {
     }
 
     @Test
+    fun aPushStopsASeekRepeatAndTheSpeed() {
+        playing()
+        engine.stepSpeed()
+        engine.seekForwardRepeat()
+        assertTrue(engine.isSeekRepeat)
+
+        engine.push()
+
+        assertFalse(engine.isSeekRepeat)
+        assertEquals(PlaybackRules.PLAYBACK_SPEED_NORMAL, engine.playbackSpeed)
+        assertEquals(PlaybackRules.PLAYBACK_SPEED_NORMAL, player.playbackParameters.speed)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    fun aPushDuringACallAsksForTheFocusAfreshAndStaysPaused() {
+        playing()
+        focusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        ShadowToast.reset()
+
+        engine.push()
+
+        assertFalse(player.playWhenReady)
+        assertEquals(AudioFocus.PUSHED_REFUSED_TOAST, ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
     @Covers(230)
     fun aSeekRepeatWhileTheFocusIsRefusedStopsAtItsFirstToast() {
         audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)

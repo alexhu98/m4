@@ -285,10 +285,15 @@ class PlayerEngine(
 
     override fun resume() = resumePlayer()
 
-    // PlayerService.pushToBackground: the playlist plays on, started again if paused, as adoptPlayer resumes it
+    // PlayerService.pushToBackground: the playlist plays on at 1x, started again if paused, as adoptPlayer resumes it
+    // once handOffPlayer stopped a repeat and pending seeks and gave up the focus, which is then asked for afresh
     fun push() {
         if (released) return
         isPushed = true
+        seeks.cancel()
+        cancelSpeed()
+        focus.unregisterNoisy()
+        focus.abandon()
         resumePlayer()
     }
 
