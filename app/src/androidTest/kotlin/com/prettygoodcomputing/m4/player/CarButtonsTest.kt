@@ -94,11 +94,15 @@ class CarButtonsTest {
         }
 
     private fun seeks(controller: MediaController, press: () -> Unit, forward: Boolean) {
+        val readAt = SystemClock.elapsedRealtime()
         val from = device.onMain { position(controller) }
         device.onMain(press)
         when (forward) {
-            true -> device.waitFor("a seek forward", { "at ${position(controller)} from $from" }) {
-                position(controller) >= from + SEEK_FORWARD_AT_LEAST
+            true -> {
+                device.waitFor("a seek forward", { "at ${position(controller)} from $from" }) {
+                    position(controller) >= from + SEEK_FORWARD_AT_LEAST
+                }
+                assertTrue("a seek, not playback", SystemClock.elapsedRealtime() - readAt < SEEK_FORWARD_AT_LEAST / 2)
             }
             false -> device.waitFor("a seek back", { "at ${position(controller)} from $from" }) {
                 position(controller) <= from - SEEK_BACK_AT_LEAST

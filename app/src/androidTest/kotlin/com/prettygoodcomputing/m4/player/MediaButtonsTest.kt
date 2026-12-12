@@ -69,11 +69,13 @@ class MediaButtonsTest {
                 activity.playback.controller?.isPlaying == true
             }
 
+            val readAt = SystemClock.elapsedRealtime()
             val start = device.onMain { position(activity) }
             keys.pressKeyCode(KeyEvent.KEYCODE_MEDIA_NEXT)
             device.waitFor("a seek forward", { "at ${position(activity)} from $start" }) {
                 position(activity) >= start + SEEK_FORWARD_AT_LEAST
             }
+            assertTrue("a seek, not playback", SystemClock.elapsedRealtime() - readAt < SEEK_FORWARD_AT_LEAST / 2)
             assertEquals(first, device.onMain { activity.playback.url })
 
             val forward = device.onMain { position(activity) }
