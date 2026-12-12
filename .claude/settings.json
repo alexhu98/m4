@@ -8,6 +8,11 @@
             "type": "command",
             "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/review-gate.py\"; [ -f \"$f\" ] || exit 0; python3 \"$f\"",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/capped-gate.py\"; [ -f \"$f\" ] || exit 0; python3 \"$f\"",
+            "timeout": 15
           }
         ]
       }

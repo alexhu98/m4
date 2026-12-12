@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+if command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/null 2>&1 \
+  && systemctl --user set-property --runtime m4.slice MemoryHigh=32G MemoryMax=40G 2>/dev/null; then
+  exec systemd-run --user --scope --quiet --collect --slice=m4.slice -- "$@"
+fi
+echo "scripts/capped: no user systemd session, running without the memory cap: $*" >&2
+exec "$@"
