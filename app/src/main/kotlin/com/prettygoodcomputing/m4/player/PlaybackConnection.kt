@@ -69,6 +69,12 @@ class PlaybackConnection(
         }
     }
 
+    // PlayerFragment.adoptItem: the playlist the service took back from the background plays on, so nothing opens
+    fun attach(url: String) {
+        openingUrl = url
+        withController {}
+    }
+
     // PlayerFragment.prepareItem: the session keeps it out of sight until a playlist opens
     fun prepare(url: String, files: List<String>) = withController {
         it.sendCustomCommand(PlaybackCommands.PREPARE, PlaybackCommands.openArgs(url, files))

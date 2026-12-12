@@ -152,7 +152,7 @@ class PlayerEngine(
         private set
 
     // PlayerService's controller: M4's screen pushed the open playlist to the background (row 241), until a Stop, a
-    // release, or M4 opening or preloading a playlist
+    // release, M4 opening or preloading a playlist, or M4's screen taking it back
     var isPushed = false
         private set
     private var closedByStop = false
@@ -295,6 +295,14 @@ class PlayerEngine(
         focus.unregisterNoisy()
         focus.abandon()
         resumePlayer()
+    }
+
+    // PlayerService.handOffBackgroundPlayer: the playing playlist goes back to M4's screen as it is, with a repeat and
+    // pending seeks stopped as handOffPlayer
+    fun takeBack() {
+        if (released) return
+        isPushed = false
+        seeks.cancel()
     }
 
     // PlayerController.resumePlayer and playInternal, with K4's debug toast when the focus is refused

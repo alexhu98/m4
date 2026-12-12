@@ -1,8 +1,10 @@
 package com.prettygoodcomputing.m4.player
 
 import android.app.ActivityManager
+import android.content.Intent
 import android.media.session.MediaController
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,6 +17,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.MediaFiles
 import com.prettygoodcomputing.m4.testing.Covers
 import java.util.Collections
 import org.junit.After
@@ -30,13 +34,20 @@ import org.junit.runner.RunWith
 /**
  * The push to the background on a device, through MainActivity's push, which the player's swipe up calls: the playing
  * file plays on in the service with no pause and M4 closes with K4's push up, and removing M4's task leaves it playing;
- * a push before the service shows the playlist stops it, and the list stays. The position is the engine's, which it stores
- * on the file's record every second. The clip is a minute of silence with no video track, as in PlaybackServiceTest.
+ * a push before the service shows the playlist stops it, and the list stays. Reopened from the notification, M4 takes a
+ * pushed file of the first folder back with no pause; opened any other way, or on another folder's file, it stops it.
+ * The position is the engine's, which it stores on the file's record every second. The clip is a minute of silence with
+ * no video track, as in PlaybackServiceTest; a first-folder file is a pointer under a folder of RecentsTest's kind, which
+ * lists nothing, that plays the clip.
  */
 @RunWith(AndroidJUnit4::class)
 class BackgroundPlaybackTest {
     private val device = DeviceSupport()
     private val context = device.context
+    private val settings = M4Application.folderSettings
+    private val savedFolders = settings.selectedFolders()
+    private val savedLastFolder = settings.lastSelectedFolder()
+    private val savedLastItems = settings.lastSelectedItems()
 
     @Before
     fun prepareDevice() {
@@ -48,6 +59,9 @@ class BackgroundPlaybackTest {
     @After
     fun stopService() {
         device.stopServiceAndDeleteClips()
+        settings.setSelectedFolders(savedFolders)
+        settings.setLastSelectedFolder(savedLastFolder)
+        settings.setLastSelectedItems(savedLastItems)
         device.waitFor("the service to stop") { !device.serviceRunning() && device.mediaNotifications().isEmpty() }
     }
 
@@ -58,6 +72,32 @@ class BackgroundPlaybackTest {
     private fun waitForPlayingOn(url: String, what: String) {
         val from = device.onMain { position(url) }
         device.waitFor(what, { "at ${position(url)} from $from" }) { position(url) >= from + 2_000L }
+    }
+
+    // played and pushed from M4's list, which then closes
+    private fun pushed(url: String) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.play(url, listOf(url)) }
+            device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                activity.playback.controller?.isPlaying == true
+            }
+            device.waitFor("the media notification") { device.platformToken() != null }
+            device.onMain { activity.pushToBackground() }
+            device.waitFor("M4 to close") { activity.isDestroyed }
+        }
+        assertTrue("pushed", device.onMain { PlaybackService.running?.isPushed == true })
+    }
+
+    // PlayingNotification.tapIntent's
+    private fun fromTheNotification(url: String): Intent =
+        Intent(context, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url))
+
+    private fun stoppedInTheBackground() {
+        device.waitFor("the idle notification") { device.playingNotification() == null && device.idleNotification() != null }
+        assertFalse("no longer pushed", device.onMain { PlaybackService.running!!.isPushed })
+        assertFalse("the service takes no push", device.onMain { PlaybackService.push() })
     }
 
     @Test
@@ -198,5 +238,85 @@ class BackgroundPlaybackTest {
             assertNotNull("only the idle notification", device.idleNotification())
             assertEquals("the file never played", 0L, device.onMain { position(long) })
         }
+    }
+
+    @Test
+    @Covers(242)
+    fun reopenedFromTheNotificationM4TakesAPushedFileOfTheFirstFolderBackWithNoPause() {
+        val clip = device.clip("silence-1min.mp4", "handback.mp4")
+        val pointer = "$FIRST_FOLDER/document/primary%3AM4HandBackTest%2Fhandback.mp4${MediaFiles.STREAMING_POINTER_EXTENSION}"
+        M4Application.fileItems.update(FileItem(pointer, streamingUrl = clip))
+        pushed(pointer)
+        settings.setSelectedFolders(listOf(FIRST_FOLDER))
+        val states = Collections.synchronizedList(mutableListOf<Int>())
+        device.onMain {
+            MediaController(context, device.platformToken()!!).registerCallback(
+                object : MediaController.Callback() {
+                    override fun onPlaybackStateChanged(state: PlaybackState?) {
+                        states += state?.state ?: PlaybackState.STATE_NONE
+                    }
+                },
+                Handler(Looper.getMainLooper()),
+            )
+        }
+
+        ActivityScenario.launch<MainActivity>(fromTheNotification(pointer)).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            assertTrue("the player shows", device.onMain { activity.playerShown })
+            assertEquals("on the first folder", 0, device.onMain { activity.list.folderIndex })
+            assertFalse("no longer pushed", device.onMain { PlaybackService.running!!.isPushed })
+            device.waitFor("the player to take the playing file", { activity.playback.url }) {
+                activity.playback.controller?.isPlaying == true && activity.playback.url == pointer
+            }
+            waitForPlayingOn(pointer, "the file to play on")
+            assertTrue("never paused on the way: $states", device.onMain { states.all { it == PlaybackState.STATE_PLAYING } })
+            assertNotNull("the playing notification stays", device.playingNotification())
+        }
+    }
+
+    // rows 240 and 278; and P4-D80: the session shows no playlist, so a file opened at once is never pushed in its place
+    @Test
+    @Covers(240, 278)
+    fun openingM4StopsAPushedFileAndAFileOpenedThenIsNeverPushedInItsPlace() {
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        val other = device.clip("silence-1min.mp4", "other.mp4")
+        pushed(long)
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            assertFalse("the list shows", device.onMain { activity.playerShown })
+            stoppedInTheBackground()
+            val stoppedAt = device.onMain { position(long) }
+
+            device.onMain {
+                activity.play(other, listOf(other))
+                activity.pushToBackground()
+            }
+            SystemClock.sleep(3_000)
+            assertFalse("M4 stays open", device.onMain { closedM4(activity) })
+            assertNull("nothing plays", device.playingNotification())
+            assertEquals("the pushed file stays stopped", stoppedAt, device.onMain { position(long) })
+            assertEquals("the file opened then never played", 0L, device.onMain { position(other) })
+        }
+    }
+
+    @Test
+    @Covers(242)
+    fun reopenedFromTheNotificationM4StopsAPushedFileOfAnotherFolder() {
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        pushed(long)
+
+        ActivityScenario.launch<MainActivity>(fromTheNotification(long)).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            assertFalse("the list shows", device.onMain { activity.playerShown })
+            stoppedInTheBackground()
+        }
+    }
+
+    private companion object {
+        const val FIRST_FOLDER = "content://com.android.externalstorage.documents/tree/primary%3AM4HandBackTest"
     }
 }

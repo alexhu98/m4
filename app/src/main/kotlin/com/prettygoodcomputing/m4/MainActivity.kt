@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4
 
 import android.app.ActivityManager
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
+import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.LandscapeSide
 import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
@@ -92,6 +94,9 @@ class MainActivity : ComponentActivity() {
     internal var quietMode: () -> Boolean = QuietMode::isOn
 
     private var inPictureInPicture by mutableStateOf(false)
+
+    // MainActivity.mAutoPlayCancelled, for the screen's lifetime
+    private var autoPlayCancelled = false
 
     // the animation M4 closed with after a push, K4's push up
     internal var pushCloseAnimation = 0
@@ -189,6 +194,7 @@ class MainActivity : ComponentActivity() {
             playback.playItem(url)
             return
         }
+        cancelAutoPlay()
         setExcludeFromRecents(list.folderIndex != 0)
         player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
         playback.open(url, files)
@@ -240,6 +246,7 @@ class MainActivity : ComponentActivity() {
     internal fun pushToBackground() {
         if (player == null) return
         player = null
+        cancelAutoPlay()
         list.playerClosed(M4Application.folderSettings.lastPlayItem())
         M4Application.fileItems.save()
         if (!PlaybackService.push()) {
@@ -269,9 +276,23 @@ class MainActivity : ComponentActivity() {
         override fun play() = list.playListedSelection()
     }
 
+    // MainActivity.onStart: with auto play, a playlist pushed to the background goes back to the player if the service
+    // gives it, else it stops (P4-D03); step 8's bar then plays the last file
     override fun onStart() {
         super.onStart()
         PlaybackService.screen = sessionScreen
+        val fromNotification = intent?.action == Intent.ACTION_VIEW && !intent?.dataString.isNullOrEmpty()
+        val autoPlay = AutoPlay.isOn(fromNotification, isInMultiWindowMode, autoPlayCancelled)
+        PlaybackService.takeBackground(autoPlay, M4Application.folderSettings.selectedFolderAt(0))?.let(::resumeFromBackground)
+    }
+
+    // MainActivity.resumeFromBackground: the first folder's page, and the player with its overlay on the playing file
+    private fun resumeFromBackground(url: String) {
+        list.selectFolder(0)
+        cancelAutoPlay()
+        setExcludeFromRecents(false)
+        player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
+        playback.attach(url)
     }
 
     override fun onResume() {
@@ -300,6 +321,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (PlaybackService.screen === sessionScreen) PlaybackService.screen = null
+        cancelAutoPlay()
         mediaButtons.cancel()
         if (player != null) {
             playback.stop()
@@ -327,6 +349,7 @@ class MainActivity : ComponentActivity() {
     internal fun closePlayer(exitApp: Boolean) {
         if (player == null) return
         player = null
+        cancelAutoPlay()
         if (exitApp) {
             exitApp(removeDeleted = true)
             return
@@ -334,6 +357,11 @@ class MainActivity : ComponentActivity() {
         M4Application.fileItems.save()
         list.playerClosed(M4Application.folderSettings.lastPlayItem())
         setExcludeFromRecents(false)
+    }
+
+    // MainActivity.cancelAutoPlay; step 8's bar goes with it
+    private fun cancelAutoPlay() {
+        autoPlayCancelled = true
     }
 
     // MainActivity.setExcludeFromRecents: playing from any folder but the first keeps M4 out of Recents until the player

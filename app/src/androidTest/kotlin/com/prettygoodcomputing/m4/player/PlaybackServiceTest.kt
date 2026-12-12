@@ -235,7 +235,7 @@ class PlaybackServiceTest {
             "notifications ${device.mediaNotifications().map { n -> n.actions.orEmpty().map { it.title } }}"
 
     @Test
-    @Covers(247)
+    @Covers(240, 247)
     fun theServiceRunsInTheForegroundWithTheIdleNotificationWhenNoFileShows() {
         val long = clip("silence-1min.mp4", "long.mp4")
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->

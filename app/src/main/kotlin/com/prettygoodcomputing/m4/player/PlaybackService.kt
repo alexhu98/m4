@@ -32,6 +32,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.player.AutoPlay
 
 /**
  * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 starts
@@ -40,7 +41,8 @@ import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
  * playing one (rows 240, 245, 247). M4 binds it while the player is open, and from the list to preload the last played
  * file, which nothing plays until the player opens (P2-D07, P3-D04). Only M4 itself may open or preload a playlist.
  * M4's player screen pushes its playlist here as it closes, and it plays on in the background with no gap, as its one
- * engine never stops (rows 241, 243, P4-D03); removing M4's task then leaves it playing (P4-D04). A Stop releases the session and a new one takes its place; a Stop from
+ * engine never stops (rows 241, 243, P4-D03); removing M4's task then leaves it playing (P4-D04). M4's screen, as it
+ * starts, takes a pushed playlist back or stops it (rows 242, 278). A Stop releases the session and a new one takes its place; a Stop from
  * outside M4 also closes M4's open screen, or with none stops the service. While the session shows no file, a Play or a
  * voice "play" from outside M4 goes to M4's started screen, whose list plays its saved selection, and with none started
  * nothing plays, as K4's background player is disabled until something is pushed (row 265).
@@ -206,6 +208,24 @@ class PlaybackService : MediaSessionService() {
         return true
     }
 
+    // PlayerService.onHandOffBackgroundPlayer and onStopBackgroundPlayer: a stop goes through the session's Stop, so the
+    // session shows no playlist and takes no push until M4 opens one
+    private fun takeBackground(autoPlay: Boolean, firstFolder: String): String? =
+        when (AutoPlay.background(engine.isPushed, autoPlay, engine.player.playWhenReady, engine.url, firstFolder)) {
+            AutoPlay.Background.NONE -> null
+            AutoPlay.Background.HAND_BACK -> {
+                engine.takeBack()
+                engine.url
+            }
+            AutoPlay.Background.STOP -> {
+                player.stop()
+                null
+            }
+        }
+
+    internal val isPushed: Boolean
+        get() = engine.isPushed
+
     override fun onDestroy() {
         if (running === this) running = null
         handler.removeCallbacksAndMessages(null)
@@ -291,6 +311,10 @@ class PlaybackService : MediaSessionService() {
 
         // MainActivity.startPushToBackground's local broadcast: true if the service took the playlist
         fun push(): Boolean = running?.push() ?: false
+
+        // MainActivity.handOffBackgroundPlayer or stopBackgroundPlayer, from its onStart: the url of the file a pushed
+        // playlist plays, if it goes back to the screen
+        fun takeBackground(autoPlay: Boolean, firstFolder: String): String? = running?.takeBackground(autoPlay, firstFolder)
     }
 }
 
