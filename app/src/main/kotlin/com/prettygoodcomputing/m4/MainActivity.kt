@@ -26,12 +26,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
+import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.LandscapeSide
 import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
 import com.prettygoodcomputing.m4.core.player.QuietMode
+import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.folders.FoldersActivity
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
@@ -98,6 +100,12 @@ class MainActivity : ComponentActivity() {
     // MainActivity.mAutoPlayCancelled, for the screen's lifetime
     private var autoPlayCancelled = false
 
+    // MainActivity.mAutoPlaySnackbar: the file name the auto-play bar shows, kept through its slide out, and its time
+    private var autoPlayBarName by mutableStateOf("")
+    private var autoPlayBarShown by mutableStateOf(false)
+    private var autoPlayBarTime: Cancelable? = null
+    private val autoPlayTimers by lazy { ClockTimers() }
+
     // the animation M4 closed with after a push, K4's push up
     internal var pushCloseAnimation = 0
         private set
@@ -144,6 +152,9 @@ class MainActivity : ComponentActivity() {
                             onMediaButtonRelease = mediaButtons::release,
                             brightness = brightness,
                             active = state == null,
+                            autoPlayBar = autoPlayBarName,
+                            autoPlayBarShown = autoPlayBarShown,
+                            onCancelAutoPlay = ::cancelAutoPlay,
                         )
                     },
                 ) {
@@ -277,13 +288,41 @@ class MainActivity : ComponentActivity() {
     }
 
     // MainActivity.onStart: with auto play, a playlist pushed to the background goes back to the player if the service
-    // gives it, else it stops (P4-D03); step 8's bar then plays the last file
+    // gives it, else it stops (P4-D03) and the auto-play bar plays the last file
     override fun onStart() {
         super.onStart()
         PlaybackService.screen = sessionScreen
         val fromNotification = intent?.action == Intent.ACTION_VIEW && !intent?.dataString.isNullOrEmpty()
         val autoPlay = AutoPlay.isOn(fromNotification, isInMultiWindowMode, autoPlayCancelled)
-        PlaybackService.takeBackground(autoPlay, M4Application.folderSettings.selectedFolderAt(0))?.let(::resumeFromBackground)
+        val handedBack = PlaybackService.takeBackground(autoPlay, M4Application.folderSettings.selectedFolderAt(0))
+        when {
+            handedBack != null -> resumeFromBackground(handedBack)
+            autoPlay -> autoPlay(fromNotification)
+        }
+    }
+
+    // MainActivity.autoPlay: the last played file of the first folder, named in a bar with Cancel; the bar leaving
+    // without a Cancel plays it if its folder's list has it
+    private fun autoPlay(fromNotification: Boolean) {
+        val settings = M4Application.folderSettings
+        val folder = settings.lastSelectedFolder()
+        val item = AutoPlay.lastItem(folder, settings.selectedFolderAt(0), settings.lastPlayItem()) ?: return
+        autoPlayBarTime?.cancel()
+        autoPlayBarName = LibraryText.formatFileName(item)
+        autoPlayBarShown = true
+        autoPlayBarTime = autoPlayTimers.post(AutoPlay.BAR_SLIDE_MILLIS + AutoPlay.barMillis(fromNotification)) {
+            autoPlayBarShown = false
+            autoPlayBarTime = autoPlayTimers.post(AutoPlay.BAR_SLIDE_MILLIS) { autoPlayBarDismissed(folder, item) }
+        }
+    }
+
+    // the auto-play snackbar's onDismissed
+    private fun autoPlayBarDismissed(folder: String, item: String) {
+        autoPlayBarTime = null
+        val files = list.fileList(folder)
+        val plays = AutoPlay.playsAfterBar(autoPlayCancelled, files, item)
+        autoPlayCancelled = true
+        if (plays) list.onPlay(item, files)
     }
 
     // MainActivity.resumeFromBackground: the first folder's page, and the player with its overlay on the playing file
@@ -359,9 +398,12 @@ class MainActivity : ComponentActivity() {
         setExcludeFromRecents(false)
     }
 
-    // MainActivity.cancelAutoPlay; step 8's bar goes with it
+    // MainActivity.cancelAutoPlay, which dismisses the auto-play bar
     private fun cancelAutoPlay() {
         autoPlayCancelled = true
+        autoPlayBarTime?.cancel()
+        autoPlayBarTime = null
+        autoPlayBarShown = false
     }
 
     // MainActivity.setExcludeFromRecents: playing from any folder but the first keeps M4 out of Recents until the player

@@ -4,10 +4,14 @@ import com.prettygoodcomputing.m4.core.player.AutoPlay.Background
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** K4's MainActivity.onStart and PlayerService.handOffBackgroundPlayer: when M4 auto plays, and the pushed player's fate. */
+/**
+ * K4's MainActivity.onStart, autoPlay and PlayerService.handOffBackgroundPlayer: when M4 auto plays, the pushed player's
+ * fate, and the auto-play bar's file, time and play.
+ */
 class AutoPlayTest {
     private val first = "content://com.android.externalstorage.documents/tree/primary%3AFirst"
     private val second = "content://com.android.externalstorage.documents/tree/primary%3ASecond"
@@ -23,6 +27,7 @@ class AutoPlayTest {
     ) = AutoPlay.background(pushed, autoPlay, playing, url, firstFolder)
 
     @Test
+    @Covers(276)
     fun autoPlayFromTheNotificationOrInSplitScreenUnlessCancelled() {
         assertTrue(AutoPlay.isOn(fromNotification = true, inMultiWindow = false, cancelled = false))
         assertTrue(AutoPlay.isOn(fromNotification = false, inMultiWindow = true, cancelled = false))
@@ -58,5 +63,30 @@ class AutoPlayTest {
     fun withNothingPushedNothingStops() {
         assertEquals(Background.NONE, background(pushed = false, autoPlay = false))
         assertEquals(Background.NONE, background(pushed = false))
+    }
+
+    @Test
+    @Covers(276)
+    fun theBarNamesTheLastPlayedFileOnlyWhenItsFolderIsTheFirstAndWasTheLastShown() {
+        assertEquals(inFirst, AutoPlay.lastItem(lastSelectedFolder = first, firstFolder = first, lastPlayItem = inFirst))
+        assertNull(AutoPlay.lastItem(lastSelectedFolder = second, firstFolder = first, lastPlayItem = inSecond))
+        assertNull(AutoPlay.lastItem(lastSelectedFolder = first, firstFolder = first, lastPlayItem = inSecond))
+        assertNull(AutoPlay.lastItem(lastSelectedFolder = first, firstFolder = first, lastPlayItem = ""))
+    }
+
+    @Test
+    @Covers(276)
+    fun theBarShows500MsFromTheNotificationAndASnackbarsShortTimeOtherwiseBetween250MsSlides() {
+        assertEquals(500L, AutoPlay.barMillis(fromNotification = true))
+        assertEquals(1_500L, AutoPlay.barMillis(fromNotification = false))
+        assertEquals(250L, AutoPlay.BAR_SLIDE_MILLIS)
+    }
+
+    @Test
+    @Covers(276)
+    fun theBarLeavingWithoutACancelPlaysTheFileIfItsFolderStillListsIt() {
+        assertTrue(AutoPlay.playsAfterBar(cancelled = false, listed = listOf(inFirst), item = inFirst))
+        assertFalse(AutoPlay.playsAfterBar(cancelled = true, listed = listOf(inFirst), item = inFirst))
+        assertFalse(AutoPlay.playsAfterBar(cancelled = false, listed = emptyList(), item = inFirst))
     }
 }

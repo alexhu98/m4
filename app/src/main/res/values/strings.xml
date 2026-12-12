@@ -18,6 +18,8 @@
     <string name="action_sort_by_date">Sort by Date</string>
     <string name="action_sort_by_size">Sort by Size</string>
     <string name="action_sort_by_duration">Sort by Duration</string>
+    <string name="auto_play">Auto Play:</string>
+    <string name="auto_play_cancel">Cancel</string>
     <string name="channel_playing">Playing</string>
     <string name="drag_handle">Drag handle</string>
     <string name="drawer_exit">Exit</string>

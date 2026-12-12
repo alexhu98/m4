@@ -2,12 +2,18 @@ package com.prettygoodcomputing.m4.list
 
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -86,6 +93,7 @@ import com.prettygoodcomputing.m4.core.library.FolderPager
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
+import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.store.FolderTotals
@@ -94,6 +102,7 @@ import com.prettygoodcomputing.m4.player.PlayerVolume
 import com.prettygoodcomputing.m4.player.ScreenBrightness
 import com.prettygoodcomputing.m4.player.StreamVolume
 import com.prettygoodcomputing.m4.player.SystemBrightness
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -101,6 +110,7 @@ import kotlinx.coroutines.launch
 const val FOLDER_PAGE_TAG = "folder-page"
 const val REFRESH_INDICATOR_TAG = "refresh-indicator"
 const val PLAY_BUTTON_TAG = "play-button"
+const val AUTO_PLAY_BAR_TAG = "auto-play-bar"
 
 val Refreshing = SemanticsPropertyKey<Boolean>("Refreshing")
 private var SemanticsPropertyReceiver.refreshing by Refreshing
@@ -130,11 +140,23 @@ private val PLAY_BUTTON_ELEVATION = 6.dp
 private val PLAY_BUTTON_PRESSED_ELEVATION = 12.dp
 private const val PLAY_BUTTON_ELEVATION_MILLIS = 100
 
+// Material 1.9's design snackbar (design_layout_snackbar_include), which Snackbar.make inflates under K4's AppCompat
+// theme: #323232 at 6 dp, 14 sp white text in up to 2 lines, the action an AppCompat borderless button in capitals and
+// K4's colorAccent
+private val AUTO_PLAY_BAR_BACKGROUND = Color(0xFF323232)
+private val AUTO_PLAY_BAR_ACTION = Color(0xFFAAAAAA)
+private val AUTO_PLAY_BAR_ELEVATION = 6.dp
+private const val AUTO_PLAY_BAR_SLIDE_MILLIS = AutoPlay.BAR_SLIDE_MILLIS.toInt()
+
+// MainActivity.ANIMATION_DURATION
+private const val PLAY_BUTTON_RETURN_MILLIS = 200L
+
 /**
  * K4's list screen (MainActivity's activity_main, app_bar_main and content_main): the toolbar with the folder's name
  * and totals, a page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment),
  * under a pull-to-refresh that is off while the pages move, the play button while the folder has files, and the
- * navigation drawer over them all. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch,
+ * navigation drawer over them all. While autoPlayBarShown, MainActivity.autoPlay's bar naming autoPlayBar slides up
+ * over them in the play button's place, which comes back 200 ms after it slid out; its Cancel calls onCancelAutoPlay. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch,
  * and so do the media keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to
  * MainActivity's list branch.
  * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
@@ -163,8 +185,14 @@ fun ListScreen(
         remember(context) { SystemBrightness(context.applicationContext, M4Application.log) }
     },
     active: Boolean = true,
+    autoPlayBar: String = "",
+    autoPlayBarShown: Boolean = false,
+    onCancelAutoPlay: () -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
+    val autoPlayBarState = remember { MutableTransitionState(false) }
+    autoPlayBarState.targetState = autoPlayBarShown
+    val playButtonHidden = autoPlayBarHoldsPlayButton(autoPlayBarState)
     val scope = rememberCoroutineScope()
     BackHandler {
         when {
@@ -224,7 +252,7 @@ fun ListScreen(
                     }
                     FolderPages(model, active)
                 }
-                if (model.fileList(folder).isNotEmpty()) {
+                if (!playButtonHidden && model.fileList(folder).isNotEmpty()) {
                     PlayButton(
                         onClick = { model.playSelected() },
                         onLongClick = onExit,
@@ -232,6 +260,73 @@ fun ListScreen(
                     )
                 }
             }
+        }
+        AnimatedVisibility(
+            autoPlayBarState,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            enter = slideInVertically(tween(AUTO_PLAY_BAR_SLIDE_MILLIS, easing = FastOutSlowInEasing)) { it },
+            exit = slideOutVertically(tween(AUTO_PLAY_BAR_SLIDE_MILLIS, easing = FastOutSlowInEasing)) { it },
+        ) {
+            AutoPlayBar(autoPlayBar, onCancelAutoPlay)
+        }
+    }
+}
+
+// getFloatingActionButtonVisibility and updateFloatingActionButton: the play button goes as the bar comes, and comes
+// back ANIMATION_DURATION after the bar's slide out ended
+@Composable
+private fun autoPlayBarHoldsPlayButton(bar: MutableTransitionState<Boolean>): Boolean {
+    val barUp = bar.currentState || bar.targetState
+    var held by remember { mutableStateOf(false) }
+    LaunchedEffect(barUp) {
+        if (barUp) {
+            held = true
+        } else {
+            delay(PLAY_BUTTON_RETURN_MILLIS)
+            held = false
+        }
+    }
+    return barUp || held
+}
+
+// MainActivity.autoPlay's snackbar: "Auto Play: <file name>" with Cancel, at the window's bottom over the list and the
+// drawer
+@Composable
+private fun AutoPlayBar(name: String, onCancel: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .shadow(AUTO_PLAY_BAR_ELEVATION)
+            .background(AUTO_PLAY_BAR_BACKGROUND)
+            .testTag(AUTO_PLAY_BAR_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "${stringResource(R.string.auto_play)} $name",
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            color = TEXT_COLOR,
+            fontSize = 14.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier
+                .heightIn(min = 48.dp)
+                .widthIn(min = 48.dp)
+                .clickable(onClick = onCancel)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(R.string.auto_play_cancel).uppercase(),
+                color = AUTO_PLAY_BAR_ACTION,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }
