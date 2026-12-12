@@ -212,7 +212,6 @@ class PlayerEngine(
         log.v(TAG, "open() url = $url, files = ${files.size}")
         if (released) return
         isPushed = false
-        lastVolume = 1
         val preloaded = isPreloaded
         isPreloaded = false
         if (preloaded && player.playerError == null && PlaybackRules.sameFiles(preparedFiles, files)) {
@@ -384,6 +383,7 @@ class PlayerEngine(
     // PlayerFragment.stopPlayer also stops a repeat and the speed
     override fun stop() {
         isPushed = false
+        lastVolume = 1
         cancelSpeed()
         stopPlayer()
         closedByStop = true
@@ -651,9 +651,10 @@ class PlayerEngine(
         playlistChangeListener?.invoke(url)
     }
 
-    // PlayerController.recoverStreamingServer: the servers probed again; if the file still plays and another server
-    // answers now than the one it loaded from, it loads again from that one at its saved position, else the plain
-    // error skip. A Stop meanwhile wins, and a preloaded playlist stays paused, as recoverPlayerError's (P3-D118)
+    // PlayerController.recoverStreamingServer: the servers probed again; if the player still holds the error and another
+    // server answers now than the one it loaded from, or it moved to another file meanwhile, the file it is on loads
+    // again at its saved position, else the plain error skip. A load or a Stop meanwhile wins, and a preloaded playlist
+    // stays paused, as recoverPlayerError's (P3-D118, P4-D97)
     private fun recoverStreamingServer(error: PlaybackException, servers: StreamingServer) {
         val url = url
         log.v(TAG, "recoverStreamingServer()")
@@ -666,15 +667,16 @@ class PlayerEngine(
                 log.logException(TAG, e)
                 loadedServer
             }
-            if (released || !prepared || closedByStop || this@PlayerEngine.url != url) return@launch
-            if (server == loadedServer) {
+            if (released || !prepared || closedByStop || player.playerError == null) return@launch
+            val current = this@PlayerEngine.url
+            if (current == url && server == loadedServer) {
                 recoverPlayerError(error)
                 return@launch
             }
-            log.v(TAG, "recoverStreamingServer() the server moved")
-            load(url, playlist.urls)
+            log.v(TAG, "recoverStreamingServer() loads again")
+            load(current, playlist.urls)
             if (isPreloaded) updateLastPlayItem() else resumeInternal()
-            playlistChangeListener?.invoke(url)
+            playlistChangeListener?.invoke(current)
         }
     }
 

@@ -587,6 +587,46 @@ class PlayerEngineTest {
 
     @Test
     @Covers(133)
+    fun inSplitScreenAtVolume0TheOpenOfThePreloadedFilePlaysOnAsK4sOneScreenController() {
+        var exits = 0
+        engine.windowedScreen = { true }
+        engine.zeroVolumeListener = { exits++ }
+        setVolume(0)
+        val a = long("a.mp4")
+        engine.prepare(a, listOf(a))
+        runFor(2_000L)
+
+        engine.open(a, listOf(a))
+        runFor(3_000L)
+
+        assertTrue(player.playWhenReady)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    @Covers(133)
+    fun afterAStopAVolumeStill0WhenSplitScreenBeginsPausesAsK4sNextScreenController() {
+        var windowed = false
+        engine.windowedScreen = { windowed }
+        setVolume(5)
+        val a = playLong()
+        engine.push()
+        setVolume(0)
+        runFor(2_000L)
+        assertFalse(player.playWhenReady)
+
+        engine.stop()
+        engine.open(a, listOf(a))
+        runFor(2_000L)
+        assertTrue(player.playWhenReady)
+        windowed = true
+        runFor(2_000L)
+
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(133)
     fun playedAgainAtVolume0AfterThePauseItPlaysOn() {
         setVolume(5)
         playLong()

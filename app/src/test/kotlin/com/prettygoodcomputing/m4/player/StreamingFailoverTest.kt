@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.player
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.Clock
 import androidx.media3.exoplayer.ExoPlayer
@@ -61,13 +62,19 @@ class StreamingFailoverTest {
     }
     private val clip = checkNotNull(javaClass.getResourceAsStream("/clips/long-16min.mp4")).use { it.readBytes() }
     private val backupTargets = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    private var probeDelayMillis = 0L
     private val backup = MockWebServer().also { server ->
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 backupTargets += request.target
                 return when (request.target) {
-                    MEDIA -> MockResponse.Builder().body(Buffer().write(clip)).build()
-                    "/api/media" -> MockResponse.Builder().body("[]").build()
+                    MEDIA, MEDIA_B -> MockResponse.Builder().body(Buffer().write(clip)).build()
+                    PROBE -> {
+                        Thread.sleep(probeDelayMillis)
+                        MockResponse.Builder().body("[]").build()
+                    }
                     else -> MockResponse.Builder().code(404).build()
                 }
             }
@@ -187,8 +194,57 @@ class StreamingFailoverTest {
         assertFalse(files[url].error)
     }
 
+    @Test
+    @Covers(109)
+    fun aMoveToAnotherFileDuringTheProbePlaysThatFileFromTheServerThatAnswers() {
+        val url = "${downPath}media/a.mp4"
+        val next = "${downPath}media/b.mp4"
+        engine.open(url, listOf(url, next))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.playNext()
+        runMainLooperUntil { playingUri.startsWith(backupPath) && player.playbackState == Player.STATE_READY }
+
+        assertEquals(next, engine.url)
+        assertEquals("${backupPath}media/b.mp4", playingUri)
+        assertTrue(player.playWhenReady)
+        assertFalse(files[next].error)
+    }
+
+    @Test
+    @Covers(109)
+    fun anOpenOfThePreloadedFileDuringItsProbeIsntSkippedWhenThatProbeEnds() {
+        probeDelayMillis = PROBE_DELAY_MILLIS
+        var errors = 0
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errors++
+            }
+        })
+        val url = "${downPath}media/a.mp4"
+        val next = local("next.mp4")
+        files.update(url) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.prepare(url, listOf(url, next))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.open(url, listOf(url, next))
+        runMainLooperUntil { backupTargets.count { it == PROBE } >= 2 && playingUri.startsWith(backupPath) }
+        engine.pause()
+        val until = System.currentTimeMillis() + PROBE_DELAY_MILLIS + SETTLE_MILLIS
+        runMainLooperUntil { System.currentTimeMillis() >= until }
+
+        assertEquals("the open's load failed too", 2, errors)
+        assertEquals(url, engine.url)
+        assertEquals("${backupPath}media/a.mp4", playingUri)
+        assertFalse(files[url].error)
+        assertEquals(listOf(url), changes)
+    }
+
     private companion object {
         const val MEDIA = "/media/a.mp4"
+        const val MEDIA_B = "/media/b.mp4"
+        const val PROBE = "/api/media"
+        const val PROBE_DELAY_MILLIS = 500L
         const val WAIT_MILLIS = 30_000L
         const val SETTLE_MILLIS = 1_000L
     }
