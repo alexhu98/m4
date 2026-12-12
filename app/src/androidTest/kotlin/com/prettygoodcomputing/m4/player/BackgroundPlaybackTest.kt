@@ -108,6 +108,33 @@ class BackgroundPlaybackTest {
         }
     }
 
+    // K4's pushToBackground runs in the foreground until a Stop, where Media3 leaves it 10 min after a pause, here at once
+    @Test
+    @Covers(241)
+    fun aPushedFilePausedFromOutsideStaysInTheForeground() {
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.play(long, listOf(long)) }
+            device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                activity.playback.controller?.isPlaying == true
+            }
+            device.waitFor("the media notification") { device.platformToken() != null }
+            device.onMain { activity.pushToBackground() }
+            device.waitFor("M4 to close") { activity.isDestroyed }
+
+            val session = device.onMain {
+                PlaybackService.running!!.setForegroundServiceTimeoutMs(0)
+                MediaController(context, device.platformToken()!!).also { it.transportControls.pause() }
+            }
+            device.waitFor("paused") { session.playbackState?.state == PlaybackState.STATE_PAUSED }
+            SystemClock.sleep(2_000)
+            assertTrue("the service stays in the foreground", device.serviceInForeground())
+            assertNotNull("the paused file's notification stays", device.playingNotification())
+        }
+    }
+
     @Test
     @Covers(244)
     fun thePushUpIsK4s() {

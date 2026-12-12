@@ -146,12 +146,13 @@ class PlaybackService : MediaSessionService() {
     }
 
     // Media3 would take the service out of the foreground and the notification away while the session shows no file,
-    // so the idle notification is posted instead; a released session's notification goes
+    // so the idle notification is posted instead; a released session's notification goes. A pushed file stays in the
+    // foreground while paused, as K4's pushToBackground, where Media3 leaves it 10 min after a pause
     override fun onUpdateNotificationAsync(session: MediaSession, startInForegroundRequired: Boolean): ListenableFuture<Void?> {
         when {
             session !== this.session -> cancelNotification(session)
             showsNothing(session) -> showIdle(session)
-            else -> return super.onUpdateNotificationAsync(session, startInForegroundRequired)
+            else -> return super.onUpdateNotificationAsync(session, startInForegroundRequired || engine.isPushed)
         }
         return Futures.immediateVoidFuture()
     }
@@ -268,7 +269,8 @@ class PlaybackService : MediaSessionService() {
         private const val ACTION_START = "com.prettygoodcomputing.m4.player.START"
 
         // K4's local broadcasts within M4's one process, on the main thread
-        private var running: PlaybackService? = null
+        internal var running: PlaybackService? = null
+            private set
 
         var screen: Screen? = null
 
