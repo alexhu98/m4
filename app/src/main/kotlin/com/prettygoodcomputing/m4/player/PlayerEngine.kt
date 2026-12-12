@@ -179,6 +179,7 @@ class PlayerEngine(
     var isPushed = false
         private set
     private var closedByStop = false
+    private var pausedInError = false
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
@@ -244,6 +245,7 @@ class PlayerEngine(
         player.playWhenReady = false
         isStopped = false
         closedByStop = false
+        pausedInError = false
         playlist = Playlist.startingAt(url, files)
         currentIndex = 0
         this.url = url
@@ -358,6 +360,7 @@ class PlayerEngine(
         if (prepared && !released && focus.request()) {
             isStopped = false
             closedByStop = false
+            pausedInError = false
             player.playWhenReady = true
             player.setPlaybackSpeed(playbackSpeed)
             setPlaybackState()
@@ -417,6 +420,7 @@ class PlayerEngine(
     private fun pauseInternal() {
         seeks.cancel()
         if (prepared && player.playWhenReady) {
+            if (player.playerError != null) pausedInError = true
             player.playWhenReady = false
             files.save()
         }
@@ -651,7 +655,8 @@ class PlayerEngine(
     }
 
     // PlayerController's new player for url: it plays, unless the playlist is only preloaded (P3-D118) or a pause, an
-    // unplug or a focus loss came during a probe, which keeps it paused, and stopped if it was (P4-D100)
+    // unplug or a focus loss paused it while it held an error, which keeps it paused through the files that error and
+    // are skipped after it, and stopped if it was (P4-D100)
     private fun reload(url: String, resume: Boolean) {
         val stopped = isStopped
         load(url, playlist.urls)
@@ -660,6 +665,7 @@ class PlayerEngine(
             resume -> resumeInternal()
             else -> {
                 isStopped = stopped
+                pausedInError = true
                 updateLastPlayItem()
             }
         }
@@ -671,7 +677,6 @@ class PlayerEngine(
     // stays paused, as recoverPlayerError's (P3-D118, P4-D97); one paused during the probe stays paused (P4-D100)
     private fun recoverStreamingServer(error: PlaybackException, servers: StreamingServer) {
         val url = url
-        val playing = player.playWhenReady
         log.v(TAG, "recoverStreamingServer()")
         probes.launch {
             val server = try {
@@ -684,7 +689,7 @@ class PlayerEngine(
             }
             if (released || !prepared || closedByStop || player.playerError == null) return@launch
             val current = this@PlayerEngine.url
-            val resume = !playing || (player.playWhenReady && !isStopped)
+            val resume = !pausedInError
             if (current == url && server == loadedServer) {
                 recoverPlayerError(error, resume)
                 return@launch
@@ -696,7 +701,7 @@ class PlayerEngine(
     }
 
     // PlayerController.recoverPlayerError
-    private fun recoverPlayerError(error: PlaybackException, resume: Boolean = true) {
+    private fun recoverPlayerError(error: PlaybackException, resume: Boolean) {
         val duration = playingDuration
         files.update(url) { PlaybackRules.afterError(it, duration) }
         files.save()
@@ -732,7 +737,7 @@ class PlayerEngine(
                 if (servers != null && FolderUrls.isStreamingLink(url) && error.errorCode in NETWORK_ERRORS) {
                     recoverStreamingServer(error, servers)
                 } else {
-                    recoverPlayerError(error)
+                    recoverPlayerError(error, !pausedInError)
                 }
             }
         }

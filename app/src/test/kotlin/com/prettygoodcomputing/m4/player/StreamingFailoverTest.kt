@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.PlaybackException
@@ -38,6 +39,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /**
  * The engine's streaming failover (K4's recoverStreamingServer) on Robolectric with Media3's fake renderers, against
@@ -51,6 +53,7 @@ class StreamingFailoverTest {
     val folder = TemporaryFolder()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val audio = shadowOf(context.getSystemService(AudioManager::class.java))
     private val stores = SharedPreferencesStores(context)
     private val files = FileItemStore(stores, { 1_000L })
     private val settings = FolderSettings(stores)
@@ -276,6 +279,65 @@ class StreamingFailoverTest {
         runMainLooperUntil { engine.url == next && player.playbackState == Player.STATE_READY }
 
         assertTrue(files[url].error)
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(109)
+    fun aPauseDuringTheProbeKeepsTheFilesSkippedAfterItPaused() {
+        probeDelayMillis = PROBE_DELAY_MILLIS
+        probeCode = 503
+        val url = "${downPath}media/a.mp4"
+        val second = "${downPath}media/b.mp4"
+        val third = local("third.mp4")
+        engine.open(url, listOf(url, second, third))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.pause()
+        runMainLooperUntil { engine.url == third && player.playbackState == Player.STATE_READY }
+
+        assertTrue(files[second].error)
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(109)
+    fun aFullFocusLossDuringTheProbeLeavesTheFileLoadedFromTheServerThatAnswersStopped() {
+        probeDelayMillis = PROBE_DELAY_MILLIS
+        val url = "${downPath}media/a.mp4"
+        files.update(url) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(url, listOf(url))
+        runMainLooperUntil { player.playerError != null }
+
+        audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        runMainLooperUntil { playingUri.startsWith(backupPath) && player.playbackState == Player.STATE_READY }
+
+        assertFalse(player.playWhenReady)
+        assertTrue(engine.isStopped)
+    }
+
+    @Test
+    @Covers(109)
+    fun aPauseAfterAnOpenOfThePreloadedFileDuringItsProbeKeepsItPaused() {
+        probeDelayMillis = PROBE_DELAY_MILLIS
+        var errors = 0
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errors++
+            }
+        })
+        val url = "${downPath}media/a.mp4"
+        val next = local("next.mp4")
+        files.update(url) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.prepare(url, listOf(url, next))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.open(url, listOf(url, next))
+        runMainLooperUntil { errors == 2 }
+        engine.pause()
+        runMainLooperUntil { playingUri.startsWith(backupPath) && player.playbackState == Player.STATE_READY }
+
+        assertEquals(url, engine.url)
         assertFalse(player.playWhenReady)
     }
 
