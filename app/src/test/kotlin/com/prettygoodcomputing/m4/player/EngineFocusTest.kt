@@ -73,6 +73,7 @@ class EngineFocusTest {
         timers = ClockTimers(clock, Looper.getMainLooper()),
         elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+        musicVolume = { PUSH_VOLUME },
     )
     private val player get() = engine.player
 
@@ -352,5 +353,9 @@ class EngineFocusTest {
         engine.release()
         assertEquals(0, noisyReceivers())
         assertSame(request, audio.lastAbandonedAudioFocusRequest)
+    }
+
+    private companion object {
+        const val PUSH_VOLUME = 5
     }
 }

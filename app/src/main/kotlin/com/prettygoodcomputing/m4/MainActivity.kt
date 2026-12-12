@@ -283,13 +283,19 @@ class MainActivity : ComponentActivity() {
 
     // the list branch of K4's onStop and onPlay callbacks: a Stop from outside M4 closes it, with the player open
     // through the session's release and onPlaybackClosed; a Play from outside M4 plays the list's saved selection, as
-    // the session shows no file only with the list
+    // the session shows no file only with the list. In split screen or picture-in-picture, the volume turned down to 0
+    // paused the player's file: PlayerController.updatePosition's exitApp(), whose onStop then stops and closes the player
     private val sessionScreen = object : PlaybackService.Screen {
         override fun sessionStopped() {
             if (player == null) exitApp(removeDeleted = true)
         }
 
         override fun play() = list.playListedSelection()
+
+        override val isWindowed: Boolean
+            get() = isInMultiWindowMode || isInPictureInPictureMode
+
+        override fun zeroVolume() = exitApp(removeDeleted = false)
     }
 
     // MainActivity.onStart: with auto play, a playlist pushed to the background goes back to the player if the service

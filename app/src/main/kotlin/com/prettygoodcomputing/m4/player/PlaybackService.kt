@@ -45,7 +45,9 @@ import com.prettygoodcomputing.m4.core.player.AutoPlay
  * starts, takes a pushed playlist back or stops it (rows 242, 278). A Stop releases the session and a new one takes its place; a Stop from
  * outside M4 also closes M4's open screen, or with none stops the service. While the session shows no file, a Play or a
  * voice "play" from outside M4 goes to M4's started screen, whose list plays its saved selection, and with none started
- * nothing plays, as K4's background player is disabled until something is pushed (row 265).
+ * nothing plays, as K4's background player is disabled until something is pushed (row 265). Pushed, or with M4's
+ * screen in split screen or picture-in-picture, the volume turned down to 0 pauses the file, and the screen then exits
+ * (row 133).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -70,6 +72,7 @@ class PlaybackService : MediaSessionService() {
             M4Application.streamingServer::resolve,
             log,
             PlaylistEndCloser(ClockTimers(), ::playlistEnded),
+            servers = M4Application.streamingServer,
         )
         player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown)
         setMediaNotificationProvider(PlayingNotification(this) { engine.playingDuration })
@@ -82,6 +85,8 @@ class PlaybackService : MediaSessionService() {
             player.refresh()
             showIdleIfNothingShows()
         }
+        engine.windowedScreen = { screen?.isWindowed == true }
+        engine.zeroVolumeListener = { handler.post { screen?.zeroVolume() } }
         bluetoothWatch.register(this)
         running = this
     }
@@ -277,12 +282,19 @@ class PlaybackService : MediaSessionService() {
 
     /**
      * MainActivity from its onStart to its onStop, as K4's local broadcast receiver: told of a Stop from outside M4, and
-     * of a Play from outside M4 while the session shows no file.
+     * of a Play from outside M4 while the session shows no file. Asked whether it is in split screen or
+     * picture-in-picture, and told when the volume turned down to 0 paused the file its player plays there, as K4's
+     * controller in the activity reads the window and exits M4 itself.
      */
     interface Screen {
         fun sessionStopped()
 
         fun play()
+
+        val isWindowed: Boolean
+            get() = false
+
+        fun zeroVolume() {}
     }
 
     companion object {

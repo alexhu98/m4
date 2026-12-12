@@ -1,6 +1,8 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.Context
+import android.media.AudioManager
+import android.os.Handler
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -26,6 +28,14 @@ import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.remote.Timers
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FolderUrls
+import com.prettygoodcomputing.m4.core.streaming.StreamingServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The player and the playlist it plays, with no Android lifecycle of its own, so a service or a screen can host it. */
 interface PlayerHolder {
@@ -101,7 +111,10 @@ interface PlayerHolder {
  * pause while it plays (P4-D47). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
  * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next,
- * or only loads it while the playlist is preloaded.
+ * or only loads it while the playlist is preloaded. A network error on a streaming link first probes the servers, and
+ * if another one answers now, the same file loads again from it at its saved position (row 109). Pushed to the
+ * background, or with M4's screen in split screen or picture-in-picture, the volume turned down to 0 while it plays
+ * pauses it, and for the screen, zeroVolumeListener is told (row 133).
  * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
  * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
@@ -119,6 +132,10 @@ class PlayerEngine(
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     maxMemory: Long = Runtime.getRuntime().maxMemory(),
     builder: ExoPlayer.Builder = ExoPlayer.Builder(context),
+    private val servers: StreamingServer? = null,
+    private val musicVolume: () -> Int = {
+        context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
+    },
 ) : PlayerHolder {
 
     override val player: ExoPlayer = builder
@@ -135,6 +152,12 @@ class PlayerEngine(
 
     // a full focus loss stopped the player
     var focusStopListener: (() -> Unit)? = null
+
+    // PlayerController.pauseWhenZeroVolume's activity check: M4's screen is in split screen or picture-in-picture
+    var windowedScreen: () -> Boolean = { false }
+
+    // a drop to volume 0 paused a file that wasn't pushed, so M4's screen exits
+    var zeroVolumeListener: (() -> Unit)? = null
 
     var seekRepeatState = SeekRepeatState()
         private set
@@ -161,6 +184,13 @@ class PlayerEngine(
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
     private val focusRules = FocusRules(elapsedRealtime)
     private val focus = AudioFocus(context, player.applicationLooper, ::focusChanged, ::headphonesUnplugged)
+    private val probes = CoroutineScope(SupervisorJob() + Handler(player.applicationLooper).asCoroutineDispatcher())
+
+    // PlayerController.mStreamingServer: the server the playlist was loaded from
+    private var loadedServer = ""
+
+    // PlayerController.mLastVolume, which each of K4's controllers starts at 1
+    private var lastVolume = 1
 
     override var playbackSpeed = PlaybackRules.PLAYBACK_SPEED_NORMAL
         private set(value) {
@@ -182,6 +212,7 @@ class PlayerEngine(
         log.v(TAG, "open() url = $url, files = ${files.size}")
         if (released) return
         isPushed = false
+        lastVolume = 1
         val preloaded = isPreloaded
         isPreloaded = false
         if (preloaded && player.playerError == null && PlaybackRules.sameFiles(preparedFiles, files)) {
@@ -217,6 +248,7 @@ class PlayerEngine(
         playlist = Playlist.startingAt(url, files)
         currentIndex = 0
         this.url = url
+        loadedServer = servers?.getActive().orEmpty()
         player.setMediaItems(playlist.urls.map { MediaSources.mediaItem(PlayItem.of(this.files[it], resolve)) })
         player.prepare()
         prepared = true
@@ -290,6 +322,7 @@ class PlayerEngine(
     fun push() {
         if (released) return
         isPushed = true
+        lastVolume = 1
         seeks.cancel()
         cancelSpeed()
         focus.unregisterNoisy()
@@ -302,6 +335,7 @@ class PlayerEngine(
     fun takeBack() {
         if (released) return
         isPushed = false
+        lastVolume = 1
         seeks.cancel()
     }
 
@@ -497,6 +531,7 @@ class PlayerEngine(
         prepared = false
         tick?.cancel()
         tick = null
+        probes.cancel()
         seeks.release()
         endCloser.cancel()
         focus.unregisterNoisy()
@@ -569,8 +604,23 @@ class PlayerEngine(
                 }
             }
         }
+        pauseAtZeroVolume()
         tick?.cancel()
         tick = if (released) null else timers.post(PlaybackRules.UPDATE_POSITION_INTERVAL) { updatePosition() }
+    }
+
+    // PlayerController.updatePosition's pauseWhenZeroVolume: every second while pushed or in a windowed screen, the
+    // volume turned down to 0 while playing pauses, and the screen's controller exits M4; a volume already 0 when the
+    // check began counts as turned down, and one 0 since then doesn't
+    private fun pauseAtZeroVolume() {
+        if (released || !(isPushed || windowedScreen())) return
+        val volume = musicVolume()
+        if (volume == 0 && lastVolume != volume && prepared && player.playWhenReady) {
+            log.v(TAG, "pauseAtZeroVolume() pushed = $isPushed")
+            pause()
+            if (!isPushed) zeroVolumeListener?.invoke()
+        }
+        lastVolume = volume
     }
 
     // PlayerController.isNextVideoReady: whether the player's own repeat can carry on into the next file. As in K4, it
@@ -601,7 +651,34 @@ class PlayerEngine(
         playlistChangeListener?.invoke(url)
     }
 
-    // PlayerController.recoverPlayerError; the network error failover for streaming files waits for row 109
+    // PlayerController.recoverStreamingServer: the servers probed again; if the file still plays and another server
+    // answers now than the one it loaded from, it loads again from that one at its saved position, else the plain
+    // error skip. A Stop meanwhile wins, and a preloaded playlist stays paused, as recoverPlayerError's (P3-D118)
+    private fun recoverStreamingServer(error: PlaybackException, servers: StreamingServer) {
+        val url = url
+        log.v(TAG, "recoverStreamingServer()")
+        probes.launch {
+            val server = try {
+                servers.refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.logException(TAG, e)
+                loadedServer
+            }
+            if (released || !prepared || closedByStop || this@PlayerEngine.url != url) return@launch
+            if (server == loadedServer) {
+                recoverPlayerError(error)
+                return@launch
+            }
+            log.v(TAG, "recoverStreamingServer() the server moved")
+            load(url, playlist.urls)
+            if (isPreloaded) updateLastPlayItem() else resumeInternal()
+            playlistChangeListener?.invoke(url)
+        }
+    }
+
+    // PlayerController.recoverPlayerError
     private fun recoverPlayerError(error: PlaybackException) {
         val duration = playingDuration
         files.update(url) { PlaybackRules.afterError(it, duration) }
@@ -634,12 +711,24 @@ class PlayerEngine(
 
         override fun onPlayerError(error: PlaybackException) {
             if (prepared && !released && !closedByStop) {
-                recoverPlayerError(error)
+                val servers = servers
+                if (servers != null && FolderUrls.isStreamingLink(url) && error.errorCode in NETWORK_ERRORS) {
+                    recoverStreamingServer(error, servers)
+                } else {
+                    recoverPlayerError(error)
+                }
             }
         }
     }
 
     companion object {
         private const val TAG = "PlayerEngine"
+
+        // PlayerController.isNetworkError
+        private val NETWORK_ERRORS = setOf(
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        )
     }
 }

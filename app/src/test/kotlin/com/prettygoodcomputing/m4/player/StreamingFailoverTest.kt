@@ -1,0 +1,195 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.Context
+import android.net.Uri
+import android.os.Looper
+import androidx.media3.common.Player
+import androidx.media3.common.util.Clock
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.test.utils.FakeAudioRenderer
+import androidx.media3.test.utils.FakeClock
+import androidx.media3.test.utils.FakeVideoRenderer
+import androidx.media3.test.utils.robolectric.RobolectricUtil
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.streaming.StreamingServer
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeTimers
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * The engine's streaming failover (K4's recoverStreamingServer) on Robolectric with Media3's fake renderers, against
+ * streaming servers on localhost only: a main server whose port is closed, so its loads fail with a connection error,
+ * and a backup that answers K4's probe and serves the synthetic 16 min clip (a grey 16x16 frame at 1 fps). The file's
+ * link is saved with the main server, as K4 saves them.
+ */
+@RunWith(RobolectricTestRunner::class)
+class StreamingFailoverTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val stores = SharedPreferencesStores(context)
+    private val files = FileItemStore(stores, { 1_000L })
+    private val settings = FolderSettings(stores)
+    private val clock = FakeClock(true)
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+    private val renderers = RenderersFactory { handler, video, audio, _, _ ->
+        val clockHandler = clock.createHandler(handler.looper, null)
+        arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
+    }
+    private val clip = checkNotNull(javaClass.getResourceAsStream("/clips/long-16min.mp4")).use { it.readBytes() }
+    private val backupTargets = CopyOnWriteArrayList<String>()
+    private val backup = MockWebServer().also { server ->
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                backupTargets += request.target
+                return when (request.target) {
+                    MEDIA -> MockResponse.Builder().body(Buffer().write(clip)).build()
+                    "/api/media" -> MockResponse.Builder().body("[]").build()
+                    else -> MockResponse.Builder().code(404).build()
+                }
+            }
+        }
+        server.start()
+    }
+    private val backupPath = backup.url("/").toString()
+
+    // a port that refuses connections: a server started and closed again
+    private val downPath = MockWebServer().let { server ->
+        server.start()
+        server.url("/").toString().also { server.close() }
+    }
+
+    private var setting = "$downPath,$backupPath"
+    private val servers = StreamingServer({ setting }, log)
+    private val engine = PlayerEngine(
+        context,
+        files,
+        settings,
+        resolve = servers::resolve,
+        log = log,
+        endCloser = PlaylistEndCloser(FakeTimers()) {},
+        timers = ClockTimers(clock, Looper.getMainLooper()),
+        elapsedRealtime = clock::elapsedRealtime,
+        builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+        servers = servers,
+    )
+    private val player get() = engine.player
+    private val changes = mutableListOf<String>()
+
+    init {
+        engine.playlistChangeListener = { changes += it }
+    }
+
+    @After
+    fun tearDown() {
+        engine.release()
+        backup.close()
+    }
+
+    private fun runMainLooperUntil(condition: () -> Boolean) =
+        RobolectricUtil.runMainLooperUntil({ condition() }, WAIT_MILLIS, Clock.DEFAULT)
+
+    private fun local(name: String): String {
+        val file = File(folder.root, name)
+        javaClass.getResourceAsStream("/clips/long-16min.mp4")!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        return Uri.fromFile(file).toString()
+    }
+
+    private val playingUri get() = player.currentMediaItem?.localConfiguration?.uri.toString()
+
+    @Test
+    @Covers(109)
+    fun aNetworkErrorPlaysTheSameFileFromTheServerThatAnswersAtItsSavedPosition() {
+        val url = "${downPath}media/a.mp4"
+        files.update(url) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(url, listOf(url))
+
+        runMainLooperUntil { playingUri.startsWith(backupPath) && player.playbackState == Player.STATE_READY }
+
+        assertEquals(url, engine.url)
+        assertEquals(listOf(url), engine.fileList)
+        assertEquals("${backupPath}media/a.mp4", playingUri)
+        assertTrue(player.playWhenReady)
+        assertTrue("from the saved position: ${player.currentPosition}", player.currentPosition >= 120_000L)
+        assertFalse(files[url].error)
+        assertEquals(listOf(url), changes)
+        assertTrue(backupTargets.contains(MEDIA))
+    }
+
+    @Test
+    @Covers(109)
+    fun withNoOtherServerAnsweringTheErrorSkipsToTheNextFile() {
+        setting = "$downPath,http://127.0.0.1:1/"
+        val url = "${downPath}media/a.mp4"
+        val next = local("next.mp4")
+        files.update(url) { it.copy(position = 120_000L, duration = 3_600_000L) }
+        engine.open(url, listOf(url, next))
+
+        runMainLooperUntil { engine.url == next && player.playbackState == Player.STATE_READY }
+
+        assertTrue(files[url].error)
+        assertEquals(420_000L, files[url].position)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(109)
+    fun anErrorThatIsntTheNetworksSkipsToTheNextFileWithoutAProbe() {
+        setting = "$backupPath,$downPath"
+        val url = "${backupPath}media/missing.mp4"
+        val next = local("next.mp4")
+        engine.open(url, listOf(url, next))
+
+        runMainLooperUntil { engine.url == next && player.playbackState == Player.STATE_READY }
+
+        assertTrue(files[url].error)
+        assertFalse("no probe: $backupTargets", backupTargets.contains("/api/media"))
+    }
+
+    @Test
+    @Covers(109)
+    fun aStopDuringTheProbeLeavesTheFileStopped() {
+        val url = "${downPath}media/a.mp4"
+        files.update(url) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(url, listOf(url))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.stop()
+        runMainLooperUntil { servers.getActive() == backupPath }
+        val until = System.currentTimeMillis() + SETTLE_MILLIS
+        runMainLooperUntil { System.currentTimeMillis() >= until }
+
+        assertFalse(player.playWhenReady)
+        assertFalse(playingUri.startsWith(backupPath))
+        assertFalse(files[url].error)
+    }
+
+    private companion object {
+        const val MEDIA = "/media/a.mp4"
+        const val WAIT_MILLIS = 30_000L
+        const val SETTLE_MILLIS = 1_000L
+    }
+}

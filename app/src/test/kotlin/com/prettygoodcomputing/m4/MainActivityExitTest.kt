@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.list.DRAWER_TAG
+import com.prettygoodcomputing.m4.player.PlaybackService
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
 import org.junit.Assert.assertFalse
@@ -26,7 +27,8 @@ import org.robolectric.annotation.Config
 
 /**
  * MainActivity's list with no folder on Robolectric, over M4Application's saved data: the drawer's Exit saves with
- * deleted records dropped and closes M4, Back closes the open drawer and then the screen. File names are synthetic.
+ * deleted records dropped and closes M4, Back closes the open drawer and then the screen, and in split screen the
+ * service's zero-volume pause closes M4 keeping deleted records. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -77,6 +79,24 @@ class MainActivityExitTest {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         idle()
         assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test
+    @Covers(133)
+    fun inSplitScreenTheScreenSaysSoAndAZeroVolumePauseClosesM4KeepingDeletedRecords() {
+        val files = M4Application.fileItems
+        files.update(FileItem(GONE, deleted = true))
+        files.save()
+        val screen = checkNotNull(PlaybackService.screen)
+        assertFalse(screen.isWindowed)
+        compose.runOnUiThread { shadowOf(compose.activity).setInMultiWindowMode(true) }
+        assertTrue(screen.isWindowed)
+
+        compose.runOnUiThread { screen.zeroVolume() }
+        idle()
+
+        assertTrue("M4 closes", compose.activity.isFinishing)
+        assertTrue("as K4's exitApp()", saved.contains(GONE))
     }
 
     private companion object {

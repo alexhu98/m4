@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
 import android.content.Context
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.C
@@ -496,5 +497,107 @@ class PlayerEngineTest {
 
         assertTrue(engine.isSeekRepeat)
         assertFalse(engine.isSeekRepeatFast)
+    }
+
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    private fun setVolume(volume: Int) = audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+
+    private fun runFor(millis: Long) {
+        val start = clock.elapsedRealtime()
+        runMainLooperUntil { clock.elapsedRealtime() >= start + millis }
+    }
+
+    private fun playLong(): String {
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        ready()
+        return a
+    }
+
+    @Test
+    @Covers(133)
+    fun pushedToTheBackgroundTheVolumeTurnedDownTo0PausesWithNoExit() {
+        var exits = 0
+        engine.zeroVolumeListener = { exits++ }
+        setVolume(5)
+        playLong()
+        engine.push()
+        runFor(2_000L)
+        assertTrue(player.playWhenReady)
+
+        setVolume(0)
+        runFor(2_000L)
+
+        assertFalse(player.playWhenReady)
+        assertTrue(engine.isPushed)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    @Covers(133)
+    fun inSplitScreenOrPictureInPictureTheVolumeTurnedDownTo0PausesAndTheScreenExits() {
+        var exits = 0
+        var windowed = false
+        engine.windowedScreen = { windowed }
+        engine.zeroVolumeListener = { exits++ }
+        setVolume(5)
+        playLong()
+        windowed = true
+        runFor(2_000L)
+        assertTrue(player.playWhenReady)
+
+        setVolume(0)
+        runFor(3_000L)
+
+        assertFalse(player.playWhenReady)
+        assertEquals(1, exits)
+    }
+
+    @Test
+    @Covers(133)
+    fun withTheScreenFullAndNothingPushedVolume0KeepsPlaying() {
+        var exits = 0
+        engine.zeroVolumeListener = { exits++ }
+        setVolume(5)
+        playLong()
+
+        setVolume(0)
+        runFor(3_000L)
+
+        assertTrue(player.playWhenReady)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    @Covers(133)
+    fun volume0AlreadyWhenSplitScreenBeginsPausesAsK4sFirstCheckCountsItTurnedDown() {
+        var windowed = false
+        engine.windowedScreen = { windowed }
+        setVolume(0)
+        playLong()
+        runFor(2_000L)
+        assertTrue(player.playWhenReady)
+
+        windowed = true
+        runFor(2_000L)
+
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(133)
+    fun playedAgainAtVolume0AfterThePauseItPlaysOn() {
+        setVolume(5)
+        playLong()
+        engine.push()
+        setVolume(0)
+        runFor(2_000L)
+        assertFalse(player.playWhenReady)
+
+        engine.resume()
+        runFor(3_000L)
+
+        assertTrue(player.playWhenReady)
     }
 }
