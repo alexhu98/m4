@@ -119,7 +119,11 @@ class DeviceSupport {
         return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.navigationBars()) != false
     }
 
-    fun serviceRunning(): Boolean = playbackService() != null
+    // started and not stopped since: once M4's session has played, SystemUI's media resumption binds the exported
+    // service, and that binding can keep a stopped service alive with no notification
+    fun serviceRunning(): Boolean = playbackService()?.started == true
+
+    fun serviceBound(): Boolean = playbackService()?.let { !it.started } == true
 
     fun serviceInForeground(): Boolean = playbackService()?.foreground == true
 

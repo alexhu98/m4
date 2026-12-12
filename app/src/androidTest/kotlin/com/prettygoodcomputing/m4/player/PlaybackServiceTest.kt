@@ -2,6 +2,8 @@ package com.prettygoodcomputing.m4.player
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.Build
@@ -14,7 +16,10 @@ import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.playback.CarBrowseTree
 import com.prettygoodcomputing.m4.testing.Covers
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import org.junit.After
@@ -35,7 +40,7 @@ import org.junit.runner.RunWith
  * minute of silence with no video track, since the emulator's hardware video decoder gives no frame without a screen
  * to draw on and the player would never leave buffering; the other is the unit tests' 5 s clip. While no file shows,
  * a Play from outside M4 reaches M4's started list, and with M4 in the background play, seek and skip from outside play
- * nothing.
+ * nothing. A media browser from outside M4, as Android Auto's, browses the service with M4 closed.
  */
 @RunWith(AndroidJUnit4::class)
 class PlaybackServiceTest {
@@ -227,6 +232,84 @@ class PlaybackServiceTest {
             waitFor("a Stop from outside to close M4") { activity.isFinishing || activity.isDestroyed }
             waitFor("the service to shut") { !serviceRunning() }
             waitFor("the notification to go") { device.mediaNotifications().isEmpty() }
+        }
+    }
+
+    private class Browsed(val root: String, val extras: Map<String, Any?>, val children: List<MediaBrowser.MediaItem>?)
+
+    // a platform media browser, as Android Auto's: the service's root and its children, read before it disconnects
+    private fun browse(whileConnected: () -> Unit): Browsed {
+        val connected = CountDownLatch(1)
+        val loaded = CountDownLatch(1)
+        var children: List<MediaBrowser.MediaItem>? = null
+        lateinit var browser: MediaBrowser
+        onMain {
+            browser = MediaBrowser(
+                context,
+                ComponentName(context, PlaybackService::class.java),
+                object : MediaBrowser.ConnectionCallback() {
+                    override fun onConnected() = connected.countDown()
+                },
+                null,
+            )
+            browser.connect()
+        }
+        try {
+            assertTrue("the browser connects", connected.await(10, TimeUnit.SECONDS))
+            val root = onMain { browser.root }
+            val extras = onMain { browser.extras!!.let { e -> e.keySet().associateWith { @Suppress("DEPRECATION") e.get(it) } } }
+            onMain {
+                browser.subscribe(
+                    root,
+                    object : MediaBrowser.SubscriptionCallback() {
+                        override fun onChildrenLoaded(parentId: String, items: MutableList<MediaBrowser.MediaItem>) {
+                            children = items.toList()
+                            loaded.countDown()
+                        }
+
+                        override fun onError(parentId: String) = loaded.countDown()
+                    },
+                )
+            }
+            assertTrue("the root's children load or fail", loaded.await(10, TimeUnit.SECONDS))
+            whileConnected()
+            return Browsed(root, extras, children)
+        } finally {
+            onMain { browser.disconnect() }
+        }
+    }
+
+    @Test
+    fun withM4ClosedABrowserFromOutsideGetsK4sRootAndFoldersAndTheServicePostsNothing() {
+        val settings = M4Application.folderSettings
+        val saved = settings.selectedFolders()
+        val folders = listOf("A", "B", "C").map { "content://com.android.externalstorage.documents/tree/primary%3AM4Car$it" }
+        settings.setSelectedFolders(folders)
+        try {
+            assertFalse("M4 is closed", serviceRunning())
+            val browsed = browse {
+                SystemClock.sleep(1_000)
+                assertTrue("the service runs for the browser, not started", device.serviceBound())
+                assertEquals("no notification", 0, device.mediaNotifications().size)
+                assertFalse("not in the foreground", device.serviceInForeground())
+            }
+
+            assertEquals(CarBrowseTree.ROOT_ID, browsed.root)
+            assertEquals(true, browsed.extras["android.media.browse.AUTO_TABS_OPT_IN_HINT"])
+            assertEquals(true, browsed.extras["android.media.browse.CONTENT_STYLE_SUPPORTED"])
+            assertEquals(1, browsed.extras["android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"])
+            assertEquals(1, browsed.extras["android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"])
+            assertEquals("no search, as K4", false, browsed.extras["android.media.browse.SEARCH_SUPPORTED"])
+            // below Android 9 Media3's legacy service can't tell a platform browser's later calls apart, so it answers
+            // only a MediaBrowserCompat's, as Android Auto's
+            if (Build.VERSION.SDK_INT >= 28) {
+                val children = browsed.children!!
+                assertEquals(folders.drop(1), children.map { it.mediaId })
+                assertEquals(listOf("M4CarB", "M4CarC"), children.map { it.description.title.toString() })
+                assertTrue("folders open", children.all { it.isBrowsable && !it.isPlayable })
+            }
+        } finally {
+            settings.setSelectedFolders(saved)
         }
     }
 

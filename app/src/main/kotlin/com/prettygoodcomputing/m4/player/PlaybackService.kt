@@ -18,19 +18,25 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.ControllerInfo
 import androidx.media3.session.MediaSession.ConnectionResult
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.playback.CarBrowseTree
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.player.AutoPlay
@@ -48,13 +54,15 @@ import com.prettygoodcomputing.m4.core.player.AutoPlay
  * voice "play" from outside M4 goes to M4's started screen, whose list plays its saved selection, and with none started
  * nothing plays, as K4's background player is disabled until something is pushed (row 265). Pushed, or with M4's
  * screen in split screen or picture-in-picture, the volume turned down to 0 pauses the file, and the screen then exits
- * (row 133).
+ * (row 133). Media browsers, Android Auto's among them, browse K4's tree of the selected folders and their cached lists
+ * (rows 260, 262, 263).
  */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     private lateinit var engine: PlayerEngine
     private lateinit var player: SessionPlayer
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
+    private lateinit var library: CarLibrary
     private var sessionsBuilt = 0
     private val handler = Handler(Looper.getMainLooper())
     private var tapUrl = ""
@@ -74,6 +82,10 @@ class PlaybackService : MediaSessionService() {
             log,
             PlaylistEndCloser(ClockTimers(), ::playlistEnded),
             servers = M4Application.streamingServer,
+        )
+        library = CarLibrary(
+            CarBrowseTree(M4Application.folderSettings::selectedFolders, M4Application.fileLists::cachedByName, M4Application::folderName),
+            ::isCarUiMode,
         )
         player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown, ::toast, ::brightnessOnScreen)
         setMediaNotificationProvider(PlayingNotification(this) { engine.playingDuration })
@@ -165,18 +177,20 @@ class PlaybackService : MediaSessionService() {
         return Futures.immediateVoidFuture()
     }
 
-    private fun newSession(): MediaSession = MediaSession.Builder(this, player)
+    private fun newSession(): MediaLibrarySession = MediaLibrarySession.Builder(
+        this,
+        player,
+        PlaybackSessionCallback(
+            engine,
+            M4Application.bluetoothPlayGuard,
+            M4Application.log,
+            PlayingNotification.platformButtons(this),
+            onStopFromOutside = { stoppedFromOutside = true },
+            onPlayWithNoFile = { handler.post(::playFromScreen) },
+            library = library,
+        ),
+    )
         .setId("${sessionsBuilt++}")
-        .setCallback(
-            PlaybackSessionCallback(
-                engine,
-                M4Application.bluetoothPlayGuard,
-                M4Application.log,
-                PlayingNotification.platformButtons(this),
-                onStopFromOutside = { stoppedFromOutside = true },
-                onPlayWithNoFile = { handler.post(::playFromScreen) },
-            ),
-        )
         .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
         .setSessionExtras(engine.seekRepeatState.toBundle())
         .build()
@@ -190,7 +204,7 @@ class PlaybackService : MediaSessionService() {
 
     // M4's own controller binding after a Stop released the session, before the service went, gets a new one: M4's
     // screen opening a playlist right after it closed the player to the list
-    override fun onGetSession(controllerInfo: ControllerInfo): MediaSession? {
+    override fun onGetSession(controllerInfo: ControllerInfo): MediaLibrarySession? {
         session?.let { return it }
         if (controllerInfo.uid != Process.myUid() || controllerInfo.controllerVersion == ControllerInfo.LEGACY_CONTROLLER_VERSION) {
             return null
@@ -358,15 +372,18 @@ class PlaybackSessionCallback(
     private val notificationButtons: List<CommandButton>,
     private val onStopFromOutside: () -> Unit = {},
     private val onPlayWithNoFile: () -> Unit = {},
-) : MediaSession.Callback {
+    private val library: CarLibrary? = null,
+) : MediaLibrarySession.Callback {
     // The media notification controller's commands and buttons are the platform session's, which Android 13 and later
     // draw the controls from. Without seeking within the file, its seek bar can't be dragged, as K4's session has no
     // seek-to action
     override fun onConnect(session: MediaSession, controller: ControllerInfo): ConnectionResult {
         if (controller.uid != Process.myUid() && !controller.isTrusted) {
-            return ConnectionResult.AcceptedResultBuilder(session, controller).build()
+            return ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(defaultCommands(session, trusted = false))
+                .build()
         }
-        val sessionCommands = ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+        val sessionCommands = defaultCommands(session, trusted = true).buildUpon()
             .add(PlaybackCommands.NEXT_FILE)
             .add(PlaybackCommands.STOP)
             .add(PlaybackCommands.SEEK_REPEAT)
@@ -394,6 +411,63 @@ class PlaybackSessionCallback(
         }
         return result.setAvailableSessionCommands(sessionCommands.build()).build()
     }
+
+    // Media3's defaults for the controller, with the library's but for search, as K4's browser root offers none
+    private fun defaultCommands(session: MediaSession, trusted: Boolean): SessionCommands = when {
+        session !is MediaLibrarySession -> when (trusted) {
+            true -> ConnectionResult.DEFAULT_SESSION_COMMANDS
+            false -> ConnectionResult.DEFAULT_UNTRUSTED_SESSION_COMMANDS
+        }
+        else -> when (trusted) {
+            true -> ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+            false -> ConnectionResult.DEFAULT_UNTRUSTED_SESSION_AND_LIBRARY_COMMANDS
+        }.buildUpon()
+            .remove(SessionCommand.COMMAND_CODE_LIBRARY_SEARCH)
+            .remove(SessionCommand.COMMAND_CODE_LIBRARY_GET_SEARCH_RESULT)
+            .build()
+    }
+
+    // PlayerService.onGetRoot: one root for every browser, with no caller check (P4-D09)
+    override fun onGetLibraryRoot(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<MediaItem>> {
+        val library = library ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED))
+        return Futures.immediateFuture(LibraryResult.ofItem(library.root, library.rootParams))
+    }
+
+    // PlayerService.onLoadChildren, a page at a time for a browser that asks for pages
+    override fun onGetChildren(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        parentId: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+        val library = library ?: return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED))
+        val children = library.children(parentId)
+        val from = page.toLong() * pageSize
+        val pageItems = when {
+            page < 0 || pageSize <= 0 || from >= children.size -> emptyList()
+            else -> children.subList(from.toInt(), minOf(children.size.toLong(), from + pageSize).toInt())
+        }
+        return Futures.immediateFuture(LibraryResult.ofItemList(pageItems, params))
+    }
+
+    // K4's MediaBrowserServiceCompat took every subscription, which Media3's default refuses for an item it can't get
+    override fun onSubscribe(
+        session: MediaLibrarySession,
+        browser: ControllerInfo,
+        parentId: String,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<Void>> = Futures.immediateFuture(
+        when (library) {
+            null -> LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
+            else -> LibraryResult.ofVoid()
+        },
+    )
 
     override fun onCustomCommand(
         session: MediaSession,

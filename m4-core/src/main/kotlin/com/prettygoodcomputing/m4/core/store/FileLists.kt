@@ -4,6 +4,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.MediaFiles
+import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.library.StreamingPointer
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -41,6 +42,10 @@ class FileLists(
             return justRemoved.filter(list).also { if (it.size != list.size) cache[folder] = it }
         }
     }
+
+    // PlayerService.addFolderToMediaItems: the cached list sorted by name, portrait videos first, as K4's
+    // sortFileList(fileList, OPTIONS_SORT_BY_NAME) whatever the folder's own options
+    fun cachedByName(folder: String): List<String> = sorter.sort(cached(folder).map { files[it] }, SortBy.NAME).map { it.url }
 
     // addJustRemovedList: the files a list action takes off its list
     fun hide(urls: List<String>) {
