@@ -281,8 +281,9 @@ class PlaybackServiceTest {
                 device.serviceInForeground() && device.idleNotification() != null
             }
             val exitedAt = onMain {
+                val exitStart = SystemClock.elapsedRealtime()
                 activity.exitFromDrawer()
-                SystemClock.elapsedRealtime()
+                exitStart
             }
             assertTrue("running right after the exit", serviceRunning())
             waitFor("the service to stop") { !serviceRunning() }
