@@ -17,8 +17,8 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * so its saves run as they do for M4's own buttons; Next and Previous seek forward and back, fast forward plays the next
  * file and rewind seeks back; Stop also shuts the service. Its metadata is K4's now-playing info, blank until a playlist
  * opens and after a stop or a full focus loss. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
- * service: no file, so only the idle notification, and no command but the screen's surface, Stop (the idle
- * notification's) and release until it opens.
+ * service, and so does one a Stop closed, which only an open plays again: no file, so only the idle notification, and
+ * no command but the screen's surface, Stop (the idle notification's) and release until a playlist opens.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(
@@ -29,8 +29,11 @@ class SessionPlayer(
 ) : ForwardingSimpleBasePlayer(holder.player) {
     private var stopped = false
 
+    val showsNoPlaylist: Boolean
+        get() = holder.isPreloaded || stopped
+
     override fun getState(): State {
-        if (holder.isPreloaded) return PRELOADED
+        if (showsNoPlaylist) return NO_PLAYLIST
         val state = super.getState()
         val commands = state.availableCommands.buildUpon()
             .removeAll(*ENGINE_ONLY_COMMANDS)
@@ -43,7 +46,7 @@ class SessionPlayer(
 
     private fun nowPlaying(): MediaMetadata {
         val url = holder.url
-        if (stopped || holder.isStopped || url.isEmpty()) return MediaMetadata.EMPTY
+        if (holder.isStopped || url.isEmpty()) return MediaMetadata.EMPTY
         return NowPlaying.metadata(url, holder.fileList, files[url].duration, isCarMode())
     }
 
@@ -103,7 +106,7 @@ class SessionPlayer(
     }
 
     private companion object {
-        val PRELOADED: State = State.Builder()
+        val NO_PLAYLIST: State = State.Builder()
             .setAvailableCommands(
                 Player.Commands.Builder().addAll(Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_STOP, Player.COMMAND_RELEASE).build(),
             )

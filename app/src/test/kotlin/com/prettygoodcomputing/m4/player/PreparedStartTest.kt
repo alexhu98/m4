@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -208,6 +209,26 @@ class PreparedStartTest {
 
     @Test
     @Covers(136)
+    fun aStopThatClosedThePlayerLetsTheListPrepareAgain() {
+        val a = clip("long-16min.mp4", "a.mp4")
+        val b = clip("long-16min.mp4", "b.mp4")
+        val m4 = connect()
+        open(m4, b, listOf(a, b))
+        until { m4.isPlaying }
+        m4.stop()
+        until { !player.playWhenReady }
+
+        prepare(m4, a, listOf(a, b))
+        until { player.playbackState == Player.STATE_READY }
+
+        assertTrue(engine.isPreloaded)
+        assertEquals(a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertNull(m4.currentMediaItem)
+    }
+
+    @Test
+    @Covers(136)
     fun otherFilesThanThePreparedOnesLoadAfresh() {
         val a = clip("long-16min.mp4", "a.mp4")
         val b = clip("short-5s.mp4", "b.mp4")
@@ -267,6 +288,27 @@ class PreparedStartTest {
 
         open(m4, good, listOf(bad, good))
         until { m4.isPlaying && m4.currentMediaItem?.mediaId == good }
+    }
+
+    @Test
+    @Covers(247)
+    fun anErrorAfterAStopPlaysNothing() {
+        val bad = junk("bad.mp4")
+        val good = clip("long-16min.mp4", "good.mp4")
+
+        var errored = false
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                errored = true
+            }
+        })
+
+        engine.open(bad, listOf(bad, good))
+        engine.stop()
+        until { errored }
+
+        assertFalse("no recovery plays the next file with the player closed", player.playWhenReady)
+        assertEquals(bad, engine.url)
     }
 
     @Test

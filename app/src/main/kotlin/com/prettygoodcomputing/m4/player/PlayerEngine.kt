@@ -150,6 +150,7 @@ class PlayerEngine(
 
     override var isStopped = false
         private set
+    private var closedByStop = false
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
@@ -189,11 +190,11 @@ class PlayerEngine(
         resumePlayer()
     }
 
-    // nothing once a playlist was opened, as K4 prepares only with the player closed; the same file and files again
-    // keep the prepared player
+    // nothing once a playlist was opened, until a stop, as K4 prepares only with the player closed; the same file and
+    // files again keep the prepared player
     override fun prepare(url: String, files: List<String>) {
         log.v(TAG, "prepare() url = $url, files = ${files.size}")
-        if (released || (prepared && !isPreloaded)) return
+        if (released || (prepared && !isPreloaded && !isStopped)) return
         if (isPreloaded && url == this.url && PlaybackRules.sameFiles(preparedFiles, files)) return
         preparedFiles = files.toList()
         isPreloaded = true
@@ -205,6 +206,7 @@ class PlayerEngine(
     private fun load(url: String, files: List<String>) {
         player.playWhenReady = false
         isStopped = false
+        closedByStop = false
         playlist = Playlist.startingAt(url, files)
         currentIndex = 0
         this.url = url
@@ -296,6 +298,7 @@ class PlayerEngine(
     private fun resumeInternal() {
         if (prepared && !released && focus.request()) {
             isStopped = false
+            closedByStop = false
             player.playWhenReady = true
             player.setPlaybackSpeed(playbackSpeed)
             setPlaybackState()
@@ -321,6 +324,7 @@ class PlayerEngine(
     override fun stop() {
         cancelSpeed()
         stopPlayer()
+        closedByStop = true
     }
 
     // PlayerController.stopPlayer, also for a full focus loss: paused, and the focus given up
@@ -600,7 +604,7 @@ class PlayerEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (prepared && !released) {
+            if (prepared && !released && !closedByStop) {
                 recoverPlayerError(error)
             }
         }

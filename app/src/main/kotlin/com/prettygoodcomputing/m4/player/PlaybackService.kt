@@ -192,7 +192,7 @@ class PlaybackService : MediaSessionService() {
         if (running === this) running = null
         handler.removeCallbacksAndMessages(null)
         player.release()
-        session?.release()
+        session?.let(::release)
         session = null
         super.onDestroy()
     }
@@ -314,7 +314,7 @@ class PlaybackSessionCallback(
         args: Bundle,
     ): ListenableFuture<SessionResult> {
         val action = customCommand.customAction
-        if (engine.isPreloaded && action !in PRELOADED_ACTIONS) {
+        if (showsNoPlaylist(session) && action !in NO_PLAYLIST_ACTIONS) {
             return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         when (action) {
@@ -362,6 +362,9 @@ class PlaybackSessionCallback(
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
+
+    private fun showsNoPlaylist(session: MediaSession): Boolean =
+        (session.player as? SessionPlayer)?.showsNoPlaylist ?: engine.isPreloaded
 
     // PlayerFragment.seekForwardRepeat: a forward repeat, or fast toggled while forward seeks are counted
     private fun seekForwardRepeat() {
@@ -454,7 +457,7 @@ class PlaybackSessionCallback(
 
     private companion object {
         const val TAG = "PlaybackSessionCallback"
-        val PRELOADED_ACTIONS = setOf(PlaybackCommands.ACTION_OPEN, PlaybackCommands.ACTION_PREPARE, PlaybackCommands.ACTION_STOP)
+        val NO_PLAYLIST_ACTIONS = setOf(PlaybackCommands.ACTION_OPEN, PlaybackCommands.ACTION_PREPARE, PlaybackCommands.ACTION_STOP)
     }
 }
 
@@ -471,8 +474,8 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
  * previous file, jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the
  * notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's
  * onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on the way. While a
- * playlist is only preloaded, every command but open, preload and Stop is refused. Playlist ended goes the other way, from
- * the session to M4's controller.
+ * playlist is only preloaded, or a Stop closed it, every command but open, preload and Stop is refused until a playlist
+ * opens. Playlist ended goes the other way, from the session to M4's controller.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"

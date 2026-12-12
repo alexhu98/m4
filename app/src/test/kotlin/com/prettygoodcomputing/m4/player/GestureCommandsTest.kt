@@ -203,6 +203,28 @@ class GestureCommandsTest {
     }
 
     @Test
+    @Covers(247)
+    fun afterAStopNothingFromOutsideM4PlaysUntilAPlaylistOpens() {
+        val m4 = connect()
+        m4.stop()
+        settle()
+        val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
+
+        assertFalse("the idle notification's Play", notification.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+        assertFalse("a voice play", notification.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM))
+        assertFalse("a headset's Next", notification.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertEquals(SessionError.ERROR_NOT_SUPPORTED, send(notification, PlaybackCommands.SEEK_REPEAT, Bundle.EMPTY))
+        assertEquals(SessionError.ERROR_NOT_SUPPORTED, send(notification, PlaybackCommands.NEXT_FILE, Bundle.EMPTY))
+        assertTrue(notification.isCommandAvailable(Player.COMMAND_STOP))
+        assertFalse(engine.player.playWhenReady)
+        assertEquals(urls[1], engine.url)
+
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.OPEN, PlaybackCommands.openArgs(urls[2], urls)))
+        assertTrue(engine.player.playWhenReady)
+        assertTrue(notification.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+    }
+
+    @Test
     fun onlyM4CanSendThePreviousFileJumpAndTheColumnsSeeks() {
         val commands = listOf(
             PlaybackCommands.PREVIOUS_FILE,

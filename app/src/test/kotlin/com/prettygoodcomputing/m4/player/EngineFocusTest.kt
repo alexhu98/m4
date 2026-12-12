@@ -140,6 +140,7 @@ class EngineFocusTest {
         assertEquals(1, told)
         session.refresh()
         assertEquals(MediaMetadata.EMPTY, session.mediaMetadata)
+        assertTrue("the open player's Play still resumes it", session.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
 
         engine.resume()
         assertTrue(player.playWhenReady)
