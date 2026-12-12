@@ -34,9 +34,10 @@ import org.robolectric.annotation.Config
  * MainActivity's auto-play bar on Robolectric (K4's MainActivity.autoPlay), with a documents provider backed by a
  * temporary folder whose list is cached before M4 opens: opened from the notification, the bar names the last played
  * file of the first folder with the play button hidden, and the file plays with its folder's list once the bar has slid
- * in, shown 500 ms and slid out, 1 s in all, the play button back 200 ms later; its Cancel, or the screen stopping,
- * dismisses it and nothing plays; opened from the launcher there is no bar. Each play the bar asks for is recorded
- * instead of opening the player. File names are synthetic.
+ * in, shown 500 ms from the slide in's end however late its first frame comes, and slid out, the play button back
+ * 200 ms later; its Cancel, or the screen stopping, dismisses it and nothing plays; a tap on its message reaches no row
+ * under it; opened from the launcher there is no bar. Each play the bar asks for is recorded instead of opening the
+ * player. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -90,20 +91,21 @@ class MainActivityAutoPlayTest {
 
     @Test
     @Covers(276)
-    fun fromTheNotificationTheBarNamesTheLastFileAndItPlays1sLater() {
+    fun fromTheNotificationTheBarNamesTheLastFileAndItPlaysOnceShown500MsAndSlidOut() {
         val a = write("a.mp4")
         val b = write("b.mp4")
         launch(b, fromNotification = true, a, b)
 
         compose.onNodeWithText("Auto Play: b").assertIsDisplayed()
         compose.onNodeWithTag(PLAY_BUTTON_TAG).assertDoesNotExist()
-        advance(900)
+        advance(400)
+        bar().assertIsDisplayed()
         assertEquals(emptyList<Pair<String, List<String>>>(), plays)
 
-        advance(100)
+        advance(200)
+        bar().assertDoesNotExist()
 
         assertEquals(listOf(b to listOf(a, b)), plays)
-        bar().assertDoesNotExist()
         compose.onNodeWithTag(PLAY_BUTTON_TAG).assertDoesNotExist()
         compose.mainClock.advanceTimeBy(200)
         compose.onNodeWithTag(PLAY_BUTTON_TAG).assertIsDisplayed()
@@ -145,5 +147,38 @@ class MainActivityAutoPlayTest {
         advance(2_000)
 
         assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+    }
+
+    @Test
+    @Covers(276)
+    fun theBarsTimeStartsOnceItHasSlidIn() {
+        val a = write("a.mp4")
+        compose.mainClock.autoAdvance = false
+        launch(a, fromNotification = true, a)
+
+        advance(2_000)
+        assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+
+        compose.mainClock.autoAdvance = true
+        bar().assertIsDisplayed()
+        advance(400)
+        bar().assertIsDisplayed()
+        assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+        advance(200)
+        bar().assertDoesNotExist()
+
+        assertEquals(listOf(a to listOf(a)), plays)
+    }
+
+    @Test
+    @Covers(276)
+    fun aTapOnTheBarsMessagePlaysNoRowUnderIt() {
+        val files = (1..12).map { write("f%02d.mp4".format(it)) }
+        launch(files.last(), fromNotification = true, *files.toTypedArray())
+
+        compose.onNodeWithText("Auto Play: f12").performClick()
+
+        assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+        bar().assertIsDisplayed()
     }
 }

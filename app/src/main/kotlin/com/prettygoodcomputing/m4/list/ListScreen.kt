@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -156,9 +158,10 @@ private const val PLAY_BUTTON_RETURN_MILLIS = 200L
  * and totals, a page per folder that swipes round in laps (FolderPager), each page a list of rows (FileItemsFragment),
  * under a pull-to-refresh that is off while the pages move, the play button while the folder has files, and the
  * navigation drawer over them all. While autoPlayBarShown, MainActivity.autoPlay's bar naming autoPlayBar slides up
- * over them in the play button's place, which comes back 200 ms after it slid out; its Cancel calls onCancelAutoPlay. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch,
- * and so do the media keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to
- * MainActivity's list branch.
+ * over them in the play button's place, which comes back 200 ms after it slid out; its Cancel calls onCancelAutoPlay,
+ * the end of each slide calls onAutoPlayBarSlid with whether it slid in, and it takes every touch on it, as the
+ * snackbar's. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch, and so do the media
+ * keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to MainActivity's list branch.
  * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
  * Back closes the drawer, or else ends selection mode, or else calls onBack (MainActivity's onBackPressedCallback).
  * onExit is the list's own exits, which keep deleted records; onExitApp is the drawer's Exit. While active is false, as
@@ -188,11 +191,22 @@ fun ListScreen(
     autoPlayBar: String = "",
     autoPlayBarShown: Boolean = false,
     onCancelAutoPlay: () -> Unit = {},
+    onAutoPlayBarSlid: (slidIn: Boolean) -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val autoPlayBarState = remember { MutableTransitionState(false) }
     autoPlayBarState.targetState = autoPlayBarShown
     val playButtonHidden = autoPlayBarHoldsPlayButton(autoPlayBarState)
+    val autoPlayBarSlid by rememberUpdatedState(onAutoPlayBarSlid)
+    LaunchedEffect(autoPlayBarState) {
+        var slidIn = false
+        snapshotFlow { autoPlayBarState.isIdle to autoPlayBarState.currentState }.collect { (idle, shown) ->
+            if (idle && shown != slidIn) {
+                slidIn = shown
+                autoPlayBarSlid(shown)
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     BackHandler {
         when {
@@ -292,7 +306,7 @@ private fun autoPlayBarHoldsPlayButton(bar: MutableTransitionState<Boolean>): Bo
 }
 
 // MainActivity.autoPlay's snackbar: "Auto Play: <file name>" with Cancel, at the window's bottom over the list and the
-// drawer
+// drawer, none of which a touch on it reaches, as SnackbarBaseLayout's consumeAllTouchListener
 @Composable
 private fun AutoPlayBar(name: String, onCancel: () -> Unit) {
     Row(
@@ -300,6 +314,7 @@ private fun AutoPlayBar(name: String, onCancel: () -> Unit) {
             .fillMaxWidth()
             .shadow(AUTO_PLAY_BAR_ELEVATION)
             .background(AUTO_PLAY_BAR_BACKGROUND)
+            .pointerInput(Unit) {}
             .testTag(AUTO_PLAY_BAR_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {

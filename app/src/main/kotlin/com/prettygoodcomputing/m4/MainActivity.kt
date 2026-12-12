@@ -100,9 +100,12 @@ class MainActivity : ComponentActivity() {
     // MainActivity.mAutoPlayCancelled, for the screen's lifetime
     private var autoPlayCancelled = false
 
-    // MainActivity.mAutoPlaySnackbar: the file name the auto-play bar shows, kept through its slide out, and its time
+    // MainActivity.mAutoPlaySnackbar: the file name the auto-play bar shows, kept through its slide out, the file it
+    // plays with its folder, how long it shows and its time
     private var autoPlayBarName by mutableStateOf("")
     private var autoPlayBarShown by mutableStateOf(false)
+    private var autoPlayBarItem: Pair<String, String>? = null
+    private var autoPlayBarMillis = 0L
     private var autoPlayBarTime: Cancelable? = null
     private val autoPlayTimers by lazy { ClockTimers() }
 
@@ -155,6 +158,7 @@ class MainActivity : ComponentActivity() {
                             autoPlayBar = autoPlayBarName,
                             autoPlayBarShown = autoPlayBarShown,
                             onCancelAutoPlay = ::cancelAutoPlay,
+                            onAutoPlayBarSlid = ::autoPlayBarSlid,
                         )
                     },
                 ) {
@@ -308,17 +312,28 @@ class MainActivity : ComponentActivity() {
         val folder = settings.lastSelectedFolder()
         val item = AutoPlay.lastItem(folder, settings.selectedFolderAt(0), settings.lastPlayItem()) ?: return
         autoPlayBarTime?.cancel()
+        autoPlayBarTime = null
+        autoPlayBarItem = folder to item
+        autoPlayBarMillis = AutoPlay.barMillis(fromNotification)
         autoPlayBarName = LibraryText.formatFileName(item)
         autoPlayBarShown = true
-        autoPlayBarTime = autoPlayTimers.post(AutoPlay.BAR_SLIDE_MILLIS + AutoPlay.barMillis(fromNotification)) {
-            autoPlayBarShown = false
-            autoPlayBarTime = autoPlayTimers.post(AutoPlay.BAR_SLIDE_MILLIS) { autoPlayBarDismissed(folder, item) }
-        }
     }
 
-    // the auto-play snackbar's onDismissed
-    private fun autoPlayBarDismissed(folder: String, item: String) {
-        autoPlayBarTime = null
+    // the auto-play snackbar's onViewShown, at its slide in's end, which starts its time, and its onDismissed, at its
+    // slide out's end
+    private fun autoPlayBarSlid(slidIn: Boolean) {
+        if (slidIn) {
+            if (autoPlayBarShown) {
+                autoPlayBarTime?.cancel()
+                autoPlayBarTime = autoPlayTimers.post(autoPlayBarMillis) {
+                    autoPlayBarTime = null
+                    autoPlayBarShown = false
+                }
+            }
+            return
+        }
+        val (folder, item) = autoPlayBarItem ?: return
+        autoPlayBarItem = null
         val files = list.fileList(folder)
         val plays = AutoPlay.playsAfterBar(autoPlayCancelled, files, item)
         autoPlayCancelled = true
