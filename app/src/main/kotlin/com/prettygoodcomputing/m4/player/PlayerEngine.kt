@@ -274,7 +274,7 @@ class PlayerEngine(
 
     override fun playNext() = playNext(recreate = false)
 
-    private fun playNext(recreate: Boolean) {
+    private fun playNext(recreate: Boolean, resume: Boolean = true) {
         if (released) return
         val index = playlist.findNext(currentIndex, files::get)
         if (index == Playlist.PLAYLIST_ENDED) {
@@ -283,8 +283,7 @@ class PlayerEngine(
         }
         val next = playlist.urls[index]
         if (recreate) {
-            load(next, playlist.urls)
-            if (isPreloaded) updateLastPlayItem() else resumeInternal()
+            reload(next, resume)
             playlistChangeListener?.invoke(next)
         } else {
             val start = applyStartPoint(next)
@@ -651,12 +650,28 @@ class PlayerEngine(
         playlistChangeListener?.invoke(url)
     }
 
+    // PlayerController's new player for url: it plays, unless the playlist is only preloaded (P3-D118) or a pause, an
+    // unplug or a focus loss came during a probe, which keeps it paused, and stopped if it was (P4-D100)
+    private fun reload(url: String, resume: Boolean) {
+        val stopped = isStopped
+        load(url, playlist.urls)
+        when {
+            isPreloaded -> updateLastPlayItem()
+            resume -> resumeInternal()
+            else -> {
+                isStopped = stopped
+                updateLastPlayItem()
+            }
+        }
+    }
+
     // PlayerController.recoverStreamingServer: the servers probed again; if the player still holds the error and another
     // server answers now than the one it loaded from, or it moved to another file meanwhile, the file it is on loads
     // again at its saved position, else the plain error skip. A load or a Stop meanwhile wins, and a preloaded playlist
-    // stays paused, as recoverPlayerError's (P3-D118, P4-D97)
+    // stays paused, as recoverPlayerError's (P3-D118, P4-D97); one paused during the probe stays paused (P4-D100)
     private fun recoverStreamingServer(error: PlaybackException, servers: StreamingServer) {
         val url = url
+        val playing = player.playWhenReady
         log.v(TAG, "recoverStreamingServer()")
         probes.launch {
             val server = try {
@@ -669,19 +684,19 @@ class PlayerEngine(
             }
             if (released || !prepared || closedByStop || player.playerError == null) return@launch
             val current = this@PlayerEngine.url
+            val resume = !playing || (player.playWhenReady && !isStopped)
             if (current == url && server == loadedServer) {
-                recoverPlayerError(error)
+                recoverPlayerError(error, resume)
                 return@launch
             }
             log.v(TAG, "recoverStreamingServer() loads again")
-            load(current, playlist.urls)
-            if (isPreloaded) updateLastPlayItem() else resumeInternal()
+            reload(current, resume)
             playlistChangeListener?.invoke(current)
         }
     }
 
     // PlayerController.recoverPlayerError
-    private fun recoverPlayerError(error: PlaybackException) {
+    private fun recoverPlayerError(error: PlaybackException, resume: Boolean = true) {
         val duration = playingDuration
         files.update(url) { PlaybackRules.afterError(it, duration) }
         files.save()
@@ -689,7 +704,7 @@ class PlayerEngine(
         if (error.errorCode != PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) {
             log.logException(TAG, error)
         }
-        playNext(recreate = true)
+        playNext(recreate = true, resume = resume)
     }
 
     private inner class Events : Player.Listener {

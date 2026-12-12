@@ -65,6 +65,9 @@ class StreamingFailoverTest {
 
     @Volatile
     private var probeDelayMillis = 0L
+
+    @Volatile
+    private var probeCode = 200
     private val backup = MockWebServer().also { server ->
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -73,7 +76,7 @@ class StreamingFailoverTest {
                     MEDIA, MEDIA_B -> MockResponse.Builder().body(Buffer().write(clip)).build()
                     PROBE -> {
                         Thread.sleep(probeDelayMillis)
-                        MockResponse.Builder().body("[]").build()
+                        MockResponse.Builder().code(probeCode).body("[]").build()
                     }
                     else -> MockResponse.Builder().code(404).build()
                 }
@@ -238,6 +241,42 @@ class StreamingFailoverTest {
         assertEquals("${backupPath}media/a.mp4", playingUri)
         assertFalse(files[url].error)
         assertEquals(listOf(url), changes)
+    }
+
+    @Test
+    @Covers(109)
+    fun aPauseDuringTheProbeKeepsTheFileLoadedFromTheServerThatAnswersPaused() {
+        probeDelayMillis = PROBE_DELAY_MILLIS
+        val url = "${downPath}media/a.mp4"
+        files.update(url) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(url, listOf(url))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.pause()
+        runMainLooperUntil { playingUri.startsWith(backupPath) && player.playbackState == Player.STATE_READY }
+
+        assertEquals(url, engine.url)
+        assertFalse(player.playWhenReady)
+        assertFalse(engine.isStopped)
+        assertFalse(files[url].error)
+    }
+
+    @Test
+    @Covers(109)
+    fun aPauseDuringTheProbeKeepsTheNextFilePausedWhenNoOtherServerAnswers() {
+        probeDelayMillis = PROBE_DELAY_MILLIS
+        probeCode = 503
+        val url = "${downPath}media/a.mp4"
+        val next = local("next.mp4")
+        files.update(url) { it.copy(position = 120_000L, duration = 3_600_000L) }
+        engine.open(url, listOf(url, next))
+        runMainLooperUntil { player.playerError != null }
+
+        engine.pause()
+        runMainLooperUntil { engine.url == next && player.playbackState == Player.STATE_READY }
+
+        assertTrue(files[url].error)
+        assertFalse(player.playWhenReady)
     }
 
     private companion object {
