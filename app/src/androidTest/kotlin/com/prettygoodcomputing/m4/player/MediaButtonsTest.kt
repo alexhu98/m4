@@ -1,5 +1,7 @@
 package com.prettygoodcomputing.m4.player
 
+import android.content.ComponentName
+import android.content.Intent
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -13,15 +15,19 @@ import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.UiDevice
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.testing.Covers
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +35,9 @@ import org.junit.runner.RunWith
 /**
  * Media keys pressed on a device while M4 is in front, as a wired headset or keyboard sends them: in the player they
  * reach the session, where Next seeks forward, Previous seeks back and fast forward plays the next file; in the list
- * the screen takes them, nothing plays, and Stop closes M4. The clips are a minute of silence.
+ * the screen takes them, nothing plays, and Stop closes M4. A Play that Android sends M4's media button receiver, as
+ * it does once M4's session is gone, goes through the service to the started list, and with no screen started it
+ * starts nothing. The clips are a minute of silence.
  */
 @RunWith(AndroidJUnit4::class)
 class MediaButtonsTest {
@@ -108,6 +116,60 @@ class MediaButtonsTest {
         }
     }
 
+    // what Android sends M4's media button receiver for a headset key while M4's session isn't active
+    private fun pressThroughTheReceiver(keyCode: Int) {
+        device.context.sendBroadcast(
+            Intent(Intent.ACTION_MEDIA_BUTTON)
+                .setComponent(ComponentName(device.context, MediaButtonsReceiver::class.java))
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode)),
+        )
+    }
+
+    @Test
+    @Covers(264)
+    fun aPlayThroughTheMediaButtonReceiverReachesTheListAndWithM4ClosedStartsNothing() {
+        SystemClock.sleep((BluetoothPlayGuard.CONNECTION_AND_PLAY_MIN_TIME - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        assertFalse("past the Bluetooth guard's first 120 s after boot", M4Application.bluetoothPlayGuard.blocksPlay())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.waitFor("the idle notification in the foreground", { "running ${device.serviceRunning()}" }) {
+                device.serviceInForeground() && device.idleNotification() != null
+            }
+            val plays = AtomicInteger()
+            val screen = device.onMain { PlaybackService.screen!! }
+            device.onMain {
+                PlaybackService.screen = object : PlaybackService.Screen {
+                    override fun sessionStopped() = screen.sessionStopped()
+
+                    override fun play() {
+                        plays.incrementAndGet()
+                        screen.play()
+                    }
+                }
+            }
+            try {
+                pressThroughTheReceiver(KeyEvent.KEYCODE_MEDIA_PLAY)
+                device.waitFor("the Play to reach the list", { "${plays.get()} reached it" }) { plays.get() == 1 }
+            } finally {
+                device.onMain { PlaybackService.screen = screen }
+            }
+
+            device.onMain { activity.exitFromDrawer() }
+            device.waitFor("the service to stop") { !device.serviceRunning() && PlaybackService.screen == null }
+        }
+
+        pressThroughTheReceiver(KeyEvent.KEYCODE_MEDIA_PLAY)
+        pressThroughTheReceiver(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        pressThroughTheReceiver(KeyEvent.KEYCODE_HEADSETHOOK)
+        val end = SystemClock.elapsedRealtime() + NOTHING_STARTS_WITHIN_MS
+        while (SystemClock.elapsedRealtime() < end) {
+            assertFalse("the service started", device.serviceRunning())
+            SystemClock.sleep(100)
+        }
+        assertTrue("no notification: ${device.mediaNotifications()}", device.mediaNotifications().isEmpty())
+    }
+
     // on the main thread
     private fun listState(activity: MainActivity) =
         "${activity.lifecycle.currentState}, finishing ${activity.isFinishing}, destroyed ${activity.isDestroyed}, " +
@@ -172,6 +234,7 @@ class MediaButtonsTest {
 
     private companion object {
         const val MAX_CHANGES = 30
+        const val NOTHING_STARTS_WITHIN_MS = 3_000L
 
         // on the main thread: which view holds the focus, and which Compose node
         fun focusState(activity: MainActivity): String {

@@ -23,7 +23,6 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.core.streaming.StreamingMedia
 import com.prettygoodcomputing.m4.core.streaming.StreamingServer
-import com.prettygoodcomputing.m4.player.BluetoothWatch
 import com.prettygoodcomputing.m4.store.DeviceStorage
 import com.prettygoodcomputing.m4.store.RetrieverMediaInfo
 import com.prettygoodcomputing.m4.store.SafFolders
@@ -53,7 +52,6 @@ class M4Application : Application() {
         mediaScan = MediaScan(fileItems, fileLists) { RetrieverMediaInfo(this, log) }
         volumeNames = VolumeNames(stores) { DeviceStorage.volumeName(this, it) }
         bluetoothPlayGuard = BluetoothPlayGuard(SystemClock::elapsedRealtime)
-        BluetoothWatch.register(this, bluetoothPlayGuard)
     }
 
     private fun crashReporter(): ErrorReporter {

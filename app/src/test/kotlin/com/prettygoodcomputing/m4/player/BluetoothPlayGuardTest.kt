@@ -24,6 +24,7 @@ import androidx.media3.test.utils.FakeVideoRenderer
 import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.run
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.util.concurrent.ListenableFuture
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
@@ -34,6 +35,7 @@ import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.testing.Covers
 import com.prettygoodcomputing.m4.testing.FakeTimers
 import java.io.File
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,8 +45,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSystemClock
 
 /**
  * K4's Bluetooth play guard on a real media session over the engine (Media3's fake renderers and clock, as in
@@ -79,6 +83,7 @@ class BluetoothPlayGuardTest {
     )
     private var now = 10_000_000L
     private val guard = BluetoothPlayGuard { now }
+    private val watch = BluetoothWatch(guard)
     private val callback = PlaybackSessionCallback(engine, guard, log, PlayingNotification.platformButtons(context))
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))
         .setId("BluetoothPlayGuardTest")
@@ -88,7 +93,7 @@ class BluetoothPlayGuardTest {
 
     @Before
     fun openAPausedPlaylist() {
-        BluetoothWatch.register(context, guard)
+        watch.register(context)
         val file = File(folder.root, "a.mp4")
         javaClass.getResourceAsStream("/clips/long-16min.mp4")!!.use { input -> file.outputStream().use { input.copyTo(it) } }
         val url = Uri.fromFile(file).toString()
@@ -100,6 +105,7 @@ class BluetoothPlayGuardTest {
 
     @After
     fun release() {
+        watch.unregister(context)
         controllers.forEach(MediaController::releaseFuture)
         session.release()
         session.player.release()
@@ -211,5 +217,24 @@ class BluetoothPlayGuardTest {
         settle()
 
         assertTrue("PlayerService.onPlayFromSearch has no guard", engine.player.playWhenReady)
+    }
+
+    @Test
+    @Covers(253)
+    fun theServiceWatchesBluetoothFromItsCreateToItsDestroy() {
+        val appGuard = M4Application.bluetoothPlayGuard
+        ShadowSystemClock.advanceBy(Duration.ofMillis(BluetoothPlayGuard.CONNECTION_AND_PLAY_MIN_TIME))
+        bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
+        assertFalse("no service, no watch", appGuard.blocksPlay())
+
+        val service = Robolectric.buildService(PlaybackService::class.java).create()
+        bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
+        assertTrue("seen while the service runs", appGuard.blocksPlay())
+        bluetooth(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        assertFalse(appGuard.blocksPlay())
+
+        service.destroy()
+        bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
+        assertFalse("not seen once the service is gone", appGuard.blocksPlay())
     }
 }

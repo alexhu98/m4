@@ -55,6 +55,7 @@ class PlaybackService : MediaSessionService() {
     private var foregroundStarted = false
     private var stoppedFromOutside = false
     private val pendingStop = Runnable { stopForegroundService() }
+    private val bluetoothWatch = BluetoothWatch(M4Application.bluetoothPlayGuard)
 
     override fun onCreate() {
         super.onCreate()
@@ -78,6 +79,7 @@ class PlaybackService : MediaSessionService() {
             player.refresh()
             showIdleIfNothingShows()
         }
+        bluetoothWatch.register(this)
         running = this
     }
 
@@ -194,6 +196,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         if (running === this) running = null
         handler.removeCallbacksAndMessages(null)
+        bluetoothWatch.unregister(this)
         player.release()
         session?.let(::release)
         session = null
