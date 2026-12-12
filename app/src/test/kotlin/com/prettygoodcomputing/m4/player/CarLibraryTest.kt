@@ -1,14 +1,27 @@
 package com.prettygoodcomputing.m4.player
 
+import android.content.Context
 import android.net.Uri
+import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.media3.common.MediaItem
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaBrowser
+import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.M4Application
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.CarBrowseTree
+import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.store.SelectedFolderOptions
 import com.prettygoodcomputing.m4.store.FakeDocumentsProvider
 import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeTimers
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -19,10 +32,12 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /**
  * The browse tree as the service builds it, over M4's own folder settings and cached lists of a fake documents
- * provider's folders: the first folder's files by name whatever its sort, with K4's names and MKV hint.
+ * provider's folders: the first folder's files by name whatever its sort, with K4's names and MKV hint; a Media3
+ * browser's subscription is answered as Media3's default answers it.
  */
 @RunWith(RobolectricTestRunner::class)
 class CarLibraryTest {
@@ -107,5 +122,46 @@ class CarLibraryTest {
             ),
             extras.keySet().associateWith { @Suppress("DEPRECATION") extras.get(it) },
         )
+    }
+
+    @Test
+    @Covers(260)
+    fun aMedia3BrowserThatSubscribesIsToldTheChildrenChangedAsMedia3sDefault() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+        val engine = PlayerEngine(context, M4Application.fileItems, M4Application.folderSettings, { it }, log, PlaylistEndCloser(FakeTimers()) {})
+        val callback = PlaybackSessionCallback(
+            engine,
+            BluetoothPlayGuard { 10_000_000L },
+            log,
+            PlayingNotification.platformButtons(context),
+            library = library(),
+        )
+        val session = MediaLibrarySession.Builder(context, SessionPlayer(engine, M4Application.fileItems, { false }, {}), callback)
+            .setId("CarLibraryTest")
+            .build()
+        val changed = mutableListOf<String>()
+        val future = MediaBrowser.Builder(context, session.token)
+            .setListener(
+                object : MediaBrowser.Listener {
+                    override fun onChildrenChanged(browser: MediaBrowser, parentId: String, itemCount: Int, params: LibraryParams?) {
+                        changed += parentId
+                    }
+                },
+            )
+            .buildAsync()
+        try {
+            repeat(100) { if (!future.isDone) shadowOf(Looper.getMainLooper()).idle() }
+            val subscribed = future.get().subscribe(CarBrowseTree.ROOT_ID, null)
+            repeat(100) { if (!subscribed.isDone) shadowOf(Looper.getMainLooper()).idle() }
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(LibraryResult.RESULT_SUCCESS, subscribed.get().resultCode)
+            assertEquals(listOf(CarBrowseTree.ROOT_ID), changed)
+        } finally {
+            MediaController.releaseFuture(future)
+            session.release()
+            session.player.release()
+        }
     }
 }

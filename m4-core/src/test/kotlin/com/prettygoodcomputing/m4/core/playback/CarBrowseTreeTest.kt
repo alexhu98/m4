@@ -57,12 +57,16 @@ class CarBrowseTreeTest {
 
     @Test
     @Covers(260)
-    fun withNoFolderTheRootIsEmptyAndAnEmptyFirstFolderListsNoFiles() {
+    fun withNoFolderTheRootIsEmptyAndAnEmptyFolderIsLeftOut() {
         folders = emptyList()
         assertEquals(emptyList<Any>(), tree.children(ROOT_ID, carMode = false))
         folders = listOf("", second)
         assertEquals(listOf(folder(second)), tree.children(ROOT_ID, carMode = false))
+        assertEquals(listOf(folder(second)), tree.children(ROOT_ID, carMode = true))
         assertEquals(emptyList<Any>(), asked)
+        folders = listOf(second, "")
+        assertEquals(listOf(file(lists.getValue(second)[0], "c")), tree.children(ROOT_ID, carMode = false))
+        assertEquals(listOf(folder(second)), tree.children(ROOT_ID, carMode = true))
     }
 
     @Test

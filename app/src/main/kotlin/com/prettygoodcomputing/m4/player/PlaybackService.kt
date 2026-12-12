@@ -462,12 +462,15 @@ class PlaybackSessionCallback(
         browser: ControllerInfo,
         parentId: String,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<Void>> = Futures.immediateFuture(
-        when (library) {
-            null -> LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED)
-            else -> LibraryResult.ofVoid()
-        },
-    )
+    ): ListenableFuture<LibraryResult<Void>> {
+        if (library == null) {
+            return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_NOT_SUPPORTED))
+        }
+        if (browser.controllerVersion != ControllerInfo.LEGACY_CONTROLLER_VERSION) {
+            session.notifyChildrenChanged(browser, parentId, Int.MAX_VALUE, params)
+        }
+        return Futures.immediateFuture(LibraryResult.ofVoid())
+    }
 
     override fun onCustomCommand(
         session: MediaSession,

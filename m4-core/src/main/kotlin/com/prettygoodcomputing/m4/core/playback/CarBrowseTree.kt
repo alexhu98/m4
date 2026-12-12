@@ -24,10 +24,12 @@ class CarBrowseTree(
             return emptyList()
         }
         return when (carMode) {
-            true -> folders.map(::folder)
-            false -> folders.drop(1).map(::folder) + files(folders[0])
+            true -> folderItems(folders)
+            false -> folderItems(folders.drop(1)) + files(folders[0])
         }
     }
+
+    private fun folderItems(folders: List<String>) = folders.filter(String::isNotEmpty).map(::folder)
 
     private fun folder(folder: String) = CarBrowseItem(folder, folderName(folder), browsable = true, mimeType(folder))
 
