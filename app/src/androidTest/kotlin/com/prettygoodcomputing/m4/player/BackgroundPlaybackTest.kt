@@ -136,6 +136,38 @@ class BackgroundPlaybackTest {
     }
 
     @Test
+    @Covers(241)
+    fun aPushWithTheFocusRefusedPutsAServiceOutOfTheForegroundBackInIt() {
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        val packageName = context.packageName
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.play(long, listOf(long)) }
+            device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                activity.playback.controller?.isPlaying == true
+            }
+            device.onMain {
+                PlaybackService.running!!.setForegroundServiceTimeoutMs(0)
+                activity.playback.controller!!.pause()
+            }
+            device.waitFor("out of the foreground once paused") { !device.serviceInForeground() }
+
+            device.shell("appops set $packageName TAKE_AUDIO_FOCUS ignore")
+            try {
+                device.onMain { activity.pushToBackground() }
+                device.waitFor("M4 to close") { activity.isDestroyed }
+                device.waitFor("the service back in the foreground") { device.serviceInForeground() }
+                assertNotNull("the paused file's notification stays", device.playingNotification())
+                val session = device.onMain { MediaController(context, device.platformToken()!!) }
+                assertEquals("the refused focus leaves it paused", PlaybackState.STATE_PAUSED, device.onMain { session.playbackState?.state })
+            } finally {
+                device.shell("appops set $packageName TAKE_AUDIO_FOCUS allow")
+            }
+        }
+    }
+
+    @Test
     @Covers(244)
     fun thePushUpIsK4s() {
         val push = AnimationUtils.loadAnimation(context, R.anim.push_up_out) as AnimationSet

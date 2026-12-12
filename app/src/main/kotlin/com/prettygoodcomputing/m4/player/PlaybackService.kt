@@ -202,6 +202,7 @@ class PlaybackService : MediaSessionService() {
         handler.removeCallbacks(pendingStop)
         engine.push()
         foregroundStarted = true
+        triggerNotificationUpdate()
         return true
     }
 
