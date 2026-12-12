@@ -459,8 +459,9 @@ class PlaybackSessionCallback(
         item.mediaId == MediaItem.DEFAULT_MEDIA_ID && item.localConfiguration == null && item.requestMetadata.mediaUri == null
 
     // PlayerService.onPlay: Media3 sends Play and Pause as one command, so a request is a Play when the player shows
-    // its play button; Pause is never blocked. With no file, Media3 would look for a playlist to resume, so the Play is
-    // refused here after it went to onPlayWithNoFile. Deprecated, but Media3 1.11 leaves
+    // its play button; Pause is never blocked. With no file the play button always shows, so a Pause looks like a Play
+    // here: M4's own is refused, and one from outside M4 goes on, a Pause to the player, which ignores it, and a Play
+    // to Media3's playback resumption, which hands it to onPlayWithNoFile. Deprecated, but Media3 1.11 leaves
     // getControllerForCurrentRequest() unset when a Media3 controller's Play reaches the player, so only this callback
     // sees who sent it
     @Suppress("OVERRIDE_DEPRECATION")
@@ -474,11 +475,17 @@ class PlaybackSessionCallback(
             log.v(TAG, "Play from ${controller.packageName} ignored: within 2 min of a Bluetooth connect or of boot")
             return SessionError.ERROR_PERMISSION_DENIED
         }
-        if (showsNoPlaylist(session)) {
-            if (fromOutside) onPlayWithNoFile()
-            return SessionError.ERROR_NOT_SUPPORTED
-        }
+        if (showsNoPlaylist(session) && !fromOutside) return SessionError.ERROR_NOT_SUPPORTED
         return SessionResult.RESULT_SUCCESS
+    }
+
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: ControllerInfo,
+        isForPlayback: Boolean,
+    ): ListenableFuture<MediaItemsWithStartPosition> {
+        if (isForPlayback && !isM4(mediaSession, controller)) onPlayWithNoFile()
+        return Futures.immediateFailedFuture(UnsupportedOperationException("M4 plays only what its list opens"))
     }
 
     private companion object {

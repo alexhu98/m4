@@ -19,8 +19,8 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * opens and after a stop or a full focus loss. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
  * service, and so does one a Stop closed, which only an open plays again, and an engine that never opened one: no file,
  * so only the idle notification, and no command but the screen's surface, Play and a voice "play" (which
- * PlaybackSessionCallback sends to M4's list, never to this player), Stop (the idle notification's) and release until a
- * playlist opens.
+ * PlaybackSessionCallback sends to M4's list; this player ignores Play and Pause), Stop (the idle notification's) and
+ * release until a playlist opens.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(

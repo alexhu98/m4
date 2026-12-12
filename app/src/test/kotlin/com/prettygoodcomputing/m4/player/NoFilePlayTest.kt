@@ -48,8 +48,8 @@ import org.robolectric.Shadows.shadowOf
  * Play while the session shows no file (no playlist opened yet, one only preloaded, or one a Stop closed), on a real
  * session over the engine with Media3's fake renderers and clock, as in GestureCommandsTest: a Play from outside M4 (the
  * notification's controller, which Media3 also sends the headset's buttons, or another app) and a voice "play" go to
- * M4's screen, as K4's onPlay reaches MainActivity's list, and never to the player; M4's own Play, Next and seek repeat
- * play nothing. With a file showing, Play resumes it as before.
+ * M4's screen, as K4's onPlay reaches MainActivity's list, and never to the player; a Pause from outside M4 and M4's own
+ * Play, Next and seek repeat play nothing. With a file showing, Play resumes it as before.
  */
 @RunWith(RobolectricTestRunner::class)
 class NoFilePlayTest {
@@ -157,7 +157,11 @@ class NoFilePlayTest {
         notification.play()
         settle()
         assertEquals("$state: the notification's or a headset's Play", before + 1, screenPlays)
-        assertEquals("$state: another app's Play", SessionError.ERROR_NOT_SUPPORTED, requestFrom(anotherApp()))
+        notification.pause()
+        settle()
+        assertEquals("$state: a Pause from outside isn't a Play", before + 1, screenPlays)
+        assertEquals("$state: another app's Play goes on to Media3", SessionResult.RESULT_SUCCESS, requestFrom(anotherApp()))
+        callback.onPlaybackResumption(session, anotherApp(), true)
         assertEquals(before + 2, screenPlays)
         voicePlay(notification)
         assertEquals("$state: a voice play", before + 3, screenPlays)
