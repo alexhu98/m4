@@ -112,7 +112,7 @@ class PlayerGesturesTest {
 
     @Test
     fun diagonalNeedsMoreThan128PxSideways() {
-        assertEquals(GestureAction.Exit, fling(128f, -200f, 1000f, -3000f))
+        assertEquals(GestureAction.PushToBackground, fling(128f, -200f, 1000f, -3000f))
         assertEquals(GestureAction.PlayPrevious(markFinished = false), fling(129f, -200f, 1000f, -3000f))
         assertEquals(GestureAction.PlayPrevious(markFinished = true), fling(-129f, -200f, -1000f, -3000f))
         assertEquals(GestureAction.PlayNext(markFinished = false), fling(129f, 200f, 1000f, 3000f))
@@ -137,7 +137,21 @@ class PlayerGesturesTest {
         }
         for (zone in listOf(PanelZone.BIG_BUTTON, PanelZone.ANY)) {
             assertEquals(GestureAction.Exit, fling(0f, 300f, 0f, 3000f, zone = zone))
+            assertEquals(GestureAction.PushToBackground, fling(0f, -300f, 0f, -3000f, zone = zone))
         }
+    }
+
+    @Test
+    @Covers(160)
+    fun aPlainSwipeUpPushesToTheBackgroundOutsideQuietModeWithTheVolumeAbove0AndOtherwiseExits() {
+        assertEquals(GestureAction.PushToBackground, fling(0f, -300f, 0f, -3000f))
+        assertEquals(GestureAction.PushToBackground, fling(0f, -300f, 0f, -3000f, volume = 1))
+        assertEquals("volume 0", GestureAction.Exit, fling(0f, -300f, 0f, -3000f, volume = 0))
+        assertEquals("quiet mode", GestureAction.Exit, fling(0f, -300f, 0f, -3000f, quietMode = true))
+        assertEquals("a swipe down always exits", GestureAction.Exit, fling(0f, 300f, 0f, 3000f))
+        assertEquals("diagonal", GestureAction.PlayPrevious(markFinished = false), fling(129f, -300f, 1000f, -3000f))
+        assertEquals("from a column", GestureAction.None, fling(0f, -300f, 0f, -3000f, zone = PanelZone.SEEK_BOTTOM))
+        assertEquals("no saved duration", GestureAction.None, fling(0f, -300f, 0f, -3000f, duration = 0L))
     }
 
     @Test

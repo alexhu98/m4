@@ -36,6 +36,9 @@ sealed interface GestureAction {
     // stops the player and closes M4
     data object Exit : GestureAction
 
+    // MainActivity's push: the file plays on in the service and M4 closes
+    data object PushToBackground : GestureAction
+
     // a horizontal swipe in px and px/s, negative to the left
     data class Jump(val distance: Float, val velocity: Float) : GestureAction
     data class PlayPrevious(val markFinished: Boolean) : GestureAction
@@ -139,8 +142,9 @@ class PlayerGestures(densityDpi: Int) {
      * and from the left strip nothing; from the top strip, left or right lowers or raises the volume (row 154). Those
      * need no known duration. Elsewhere nothing while the file's saved duration is unknown; sideways jumps; up or down
      * after more than 64 dp sideways plays the previous or next file, marking this one finished when the swipe drifted
-     * left; a plain swipe up or down from a column does nothing, and elsewhere stops and closes M4 (P2-D04; row 160's
-     * hand-off to the background is Phase 4). volume is the music stream's before the swipe.
+     * left; a plain swipe up or down from a column does nothing; elsewhere a plain swipe up pushes the file to the
+     * background outside quiet mode with the volume above 0 (row 160), and otherwise, as every plain swipe down, stops
+     * and closes M4 (P2-D04). volume is the music stream's before the swipe.
      */
     fun fling(
         zone: PanelZone,
@@ -179,6 +183,7 @@ class PlayerGestures(densityDpi: Int) {
             direction == SwipeDirection.UP && diagonal -> GestureAction.PlayPrevious(markFinished = drifted)
             direction == SwipeDirection.DOWN && diagonal -> GestureAction.PlayNext(markFinished = drifted)
             column -> GestureAction.None
+            direction == SwipeDirection.UP && volume > 0 && !quietMode -> GestureAction.PushToBackground
             direction == SwipeDirection.UP || direction == SwipeDirection.DOWN -> GestureAction.Exit
             else -> GestureAction.None
         }

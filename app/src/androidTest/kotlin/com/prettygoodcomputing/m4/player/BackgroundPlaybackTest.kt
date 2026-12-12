@@ -28,9 +28,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * The push to the background on a device, through MainActivity's push until step 6's swipe up calls it: the playing file
- * plays on in the service with no pause and M4 closes with K4's push up, and removing M4's task leaves it playing; a
- * push before the service shows the playlist stops it, and the list stays. The position is the engine's, which it stores
+ * The push to the background on a device, through MainActivity's push, which the player's swipe up calls: the playing
+ * file plays on in the service with no pause and M4 closes with K4's push up, and removing M4's task leaves it playing;
+ * a push before the service shows the playlist stops it, and the list stays. The position is the engine's, which it stores
  * on the file's record every second. The clip is a minute of silence with no video track, as in PlaybackServiceTest.
  */
 @RunWith(AndroidJUnit4::class)

@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
     internal val playerShown: Boolean
         get() = player != null
 
-    // TimeProfile.quietMode, which turns picture-in-picture off
+    // TimeProfile.quietMode, which turns picture-in-picture, the right strip's swipes and the swipe up's push off
     internal var quietMode: () -> Boolean = QuietMode::isOn
 
     private var inPictureInPicture by mutableStateOf(false)
@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         PlayerScreen(
                             playback,
                             onFinish = ::closePlayer,
+                            onPushToBackground = ::pushToBackground,
                             state = state,
                             brightness = brightness,
                             zoom = videoZoom,
@@ -233,9 +234,9 @@ class MainActivity : ComponentActivity() {
         exitApp(removeDeleted = true)
     }
 
-    // MainActivity.onPlayerFragmentFinish with pushToBackground: the file plays on in the service and M4 closes with K4's
-    // push up, keeping its task; a push the service doesn't take, as no playlist shows there yet, stops the player, as
-    // releaseHandOff, and the list shows
+    // MainActivity.onPlayerFragmentFinish with pushToBackground, after the player's swipe up: the file plays on in the
+    // service and M4 closes with K4's push up, keeping its task; a push the service doesn't take, as no playlist shows
+    // there yet, stops the player, as releaseHandOff, and the list shows
     internal fun pushToBackground() {
         if (player == null) return
         player = null

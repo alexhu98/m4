@@ -43,13 +43,25 @@ class PlayerScreenTest {
     private var now = 1_000_000L
     private val state = PlayerScreenState { now }
     private val finishes = mutableListOf<Boolean>()
+    private var pushes = 0
+    private var quietMode = false
     private var panel = IntSize.Zero
     private var shown by mutableStateOf(true)
 
     @Before
     fun show() {
         compose.setContent {
-            if (shown) PlayerScreen(controls, onFinish = { finishes += it }, state = state, volume = volume, brightness = brightness)
+            if (shown) {
+                PlayerScreen(
+                    controls,
+                    onFinish = { finishes += it },
+                    onPushToBackground = { pushes++ },
+                    state = state,
+                    volume = volume,
+                    brightness = brightness,
+                    quietMode = { quietMode },
+                )
+            }
         }
         compose.waitForIdle()
         panel = compose.onNodeWithTag(GESTURE_PANEL_TAG).fetchSemanticsNode().size
@@ -202,11 +214,8 @@ class PlayerScreenTest {
         swipeBy(70f, -100f)
         swipeBy(-70f, -100f)
         swipeBy(60f, -100f)
-        assertEquals(
-            listOf("playPrevious markFinished=false", "playPrevious markFinished=true", "stop"),
-            controls.calls,
-        )
-        assertEquals("64 dp or less sideways is a plain swipe up, which exits", listOf(true), finishes)
+        assertEquals(listOf("playPrevious markFinished=false", "playPrevious markFinished=true"), controls.calls)
+        assertEquals("64 dp or less sideways is a plain swipe up, which pushes", 1, pushes)
     }
 
     @Test
@@ -226,8 +235,39 @@ class PlayerScreenTest {
     }
 
     @Test
-    fun swipeUpStopsAndExitsM4UntilPhase4() {
+    @Covers(160)
+    fun swipeUpPushesToTheBackgroundWithoutStoppingAndOnlyOnce() {
+        touchAfterEarlierTests()
         swipeBy(0f, -100f, from = Offset(panel.width / 2f, panel.height * 3 / 4f))
+        assertEquals(1, pushes)
+        assertEquals("the service takes the playing file", emptyList<String>(), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+
+        swipeBy(0f, -100f, from = Offset(panel.width / 2f, panel.height * 3 / 4f))
+        swipeBy(0f, 100f, from = Offset(panel.width / 2f, panel.height / 4f))
+        assertEquals("the player has gone", 1, pushes)
+        assertEquals(emptyList<String>(), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(160)
+    fun swipeUpAtVolume0StopsAndExitsM4() {
+        touchAfterEarlierTests()
+        volume.volume = 0
+        swipeBy(0f, -100f, from = Offset(panel.width / 2f, panel.height * 3 / 4f))
+        assertEquals(0, pushes)
+        assertEquals(listOf("stop"), controls.calls)
+        assertEquals(listOf(true), finishes)
+    }
+
+    @Test
+    @Covers(160)
+    fun swipeUpInQuietModeStopsAndExitsM4() {
+        touchAfterEarlierTests()
+        quietMode = true
+        swipeBy(0f, -100f, from = Offset(panel.width / 2f, panel.height * 3 / 4f))
+        assertEquals(0, pushes)
         assertEquals(listOf("stop"), controls.calls)
         assertEquals(listOf(true), finishes)
     }
