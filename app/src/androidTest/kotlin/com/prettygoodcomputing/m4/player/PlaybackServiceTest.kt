@@ -9,9 +9,13 @@ import android.os.SystemClock
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.UiDevice
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.MainActivity
 import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.testing.Covers
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -29,7 +33,9 @@ import org.junit.runner.RunWith
  * opens a playlist of two local synthetic clips, then play, pause, a voice "play" search through the platform session,
  * and Stop, which brings the idle notification back; an exit stops the service 2 s later. The file that plays is a
  * minute of silence with no video track, since the emulator's hardware video decoder gives no frame without a screen
- * to draw on and the player would never leave buffering; the other is the unit tests' 5 s clip.
+ * to draw on and the player would never leave buffering; the other is the unit tests' 5 s clip. While no file shows,
+ * a Play from outside M4 reaches M4's started list, and with M4 in the background play, seek and skip from outside play
+ * nothing.
  */
 @RunWith(AndroidJUnit4::class)
 class PlaybackServiceTest {
@@ -301,6 +307,80 @@ class PlaybackServiceTest {
             assertTrue("still running: ${foregroundState()}", serviceRunning() && device.serviceInForeground())
             assertEquals("the same service, never stopped", since, device.serviceActiveSince())
             assertNotNull(device.idleNotification())
+        }
+    }
+
+    // the idle notification's platform session, as a car or Android's own media controls reach it
+    private fun platformControls() = onMain {
+        @Suppress("DEPRECATION")
+        val token = device.idleNotification()!!.extras.getParcelable<android.media.session.MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)!!
+        MediaController(context, token).transportControls
+    }
+
+    // each Play from outside M4: the idle notification's, a media key through the service as a headset's once Android
+    // routes it to M4's session (which it does only after M4 played), a car's and a voice "play"
+    private fun outsidePlays(): List<Pair<String, () -> Unit>> = listOf(
+        "the idle notification's Play" to { onMain { device.idleNotification()!!.actions[0].actionIntent }.send() },
+        "a car's Play" to { platformControls().play() },
+        "a voice play" to { platformControls().playFromSearch("", null) },
+    )
+
+    @Test
+    @Covers(265)
+    fun withNoFileShowingAPlayFromOutsideGoesToTheListAndWithM4InTheBackgroundNothingPlays() {
+        val long = clip("silence-1min.mp4", "long.mp4")
+        SystemClock.sleep((BluetoothPlayGuard.CONNECTION_AND_PLAY_MIN_TIME - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        assertFalse("past the Bluetooth guard's first 120 s after boot", M4Application.bluetoothPlayGuard.blocksPlay())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            onMain { activity.playback.prepare(long, listOf(long)) }
+            waitFor("the controller to connect") { activity.playback.controller != null }
+            val controller = onMain { activity.playback.controller!! }
+            waitFor("the idle notification in the foreground", ::foregroundState) {
+                device.serviceInForeground() && device.idleNotification() != null
+            }
+
+            val plays = AtomicInteger()
+            val screen = onMain { PlaybackService.screen!! }
+            onMain {
+                PlaybackService.screen = object : PlaybackService.Screen {
+                    override fun sessionStopped() = screen.sessionStopped()
+
+                    override fun play() {
+                        plays.incrementAndGet()
+                        screen.play()
+                    }
+                }
+            }
+            try {
+                outsidePlays().forEachIndexed { index, (what, play) ->
+                    play()
+                    waitFor("$what to reach the list", { "${plays.get()} reached it" }) { plays.get() == index + 1 }
+                }
+            } finally {
+                onMain { PlaybackService.screen = screen }
+            }
+            assertFalse("the list has no folder, so nothing to play", onMain { activity.playerShown })
+
+            UiDevice.getInstance(device.instrumentation).pressHome()
+            waitFor("M4's screen to stop") { PlaybackService.screen == null }
+            outsidePlays().forEach { (_, play) -> play() }
+            platformControls().apply {
+                skipToNext()
+                skipToPrevious()
+                fastForward()
+                rewind()
+                seekTo(30_000L)
+            }
+            SystemClock.sleep(3_000)
+
+            assertNull("nothing plays", playingNotification())
+            assertFalse(onMain { controller.playWhenReady })
+            assertNull("the session still shows no file", onMain { controller.currentMediaItem })
+            assertFalse("M4 didn't come back", onMain { activity.playerShown })
+            assertTrue("the service stays with the idle notification: ${foregroundState()}", serviceRunning() && device.idleNotification() != null)
+            assertEquals(3, plays.get())
         }
     }
 }

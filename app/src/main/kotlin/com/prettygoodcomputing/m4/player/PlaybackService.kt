@@ -40,7 +40,9 @@ import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
  * playing one (rows 240, 245, 247). M4 binds it while the player is open, and from the list to preload the last played
  * file, which nothing plays until the player opens, so there is no background playback (P2-D07, P3-D04). Only M4
  * itself may open or preload a playlist. A Stop releases the session and a new one takes its place; a Stop from
- * outside M4 also closes M4's open screen, or with none stops the service.
+ * outside M4 also closes M4's open screen, or with none stops the service. While the session shows no file, a Play or a
+ * voice "play" from outside M4 goes to M4's started screen, whose list plays its saved selection, and with none started
+ * nothing plays, as K4's background player is disabled until something is pushed (row 265).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -160,6 +162,7 @@ class PlaybackService : MediaSessionService() {
                 M4Application.log,
                 PlayingNotification.platformButtons(this),
                 onStopFromOutside = { stoppedFromOutside = true },
+                onPlayWithNoFile = { handler.post(::playFromScreen) },
             ),
         )
         .setSessionActivity(PlayingNotification.tapIntent(this, tapUrl))
@@ -225,12 +228,25 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    // PlayerService.onPlay's local broadcast to MainActivity, else the disabled background controller
+    private fun playFromScreen() {
+        when (val screen = screen) {
+            null -> M4Application.log.v(TAG, "Play with no file and no screen ignored: nothing was pushed")
+            else -> screen.play()
+        }
+    }
+
     private fun isCarUiMode(): Boolean =
         getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_CAR
 
-    /** MainActivity from its onStart to its onStop, as K4's local broadcast receiver: told of a Stop from outside M4. */
-    fun interface Screen {
+    /**
+     * MainActivity from its onStart to its onStop, as K4's local broadcast receiver: told of a Stop from outside M4, and
+     * of a Play from outside M4 while the session shows no file.
+     */
+    interface Screen {
         fun sessionStopped()
+
+        fun play()
     }
 
     companion object {
@@ -261,7 +277,8 @@ class PlaybackService : MediaSessionService() {
 /**
  * PlayerService.MediaSessionCallback's checks: only M4 itself may open a playlist, a voice "play" just resumes, and Play
  * from outside M4 (headset, car, the notification) is ignored while the Bluetooth guard holds. M4's own screens call
- * the player directly in K4, not onPlay, so M4's own controller always plays.
+ * the player directly in K4, not onPlay, so M4's own controller always plays. While the session shows no file, a Play
+ * never reaches the player: one from outside M4, and a voice "play", go to onPlayWithNoFile instead.
  */
 @OptIn(UnstableApi::class)
 class PlaybackSessionCallback(
@@ -270,6 +287,7 @@ class PlaybackSessionCallback(
     private val log: M4Log,
     private val notificationButtons: List<CommandButton>,
     private val onStopFromOutside: () -> Unit = {},
+    private val onPlayWithNoFile: () -> Unit = {},
 ) : MediaSession.Callback {
     // The media notification controller's commands and buttons are the platform session's, which Android 13 and later
     // draw the controls from. Without seeking within the file, its seek bar can't be dragged, as K4's session has no
@@ -430,7 +448,7 @@ class PlaybackSessionCallback(
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> {
         if (mediaItems.singleOrNull()?.let(::isSearch) == true) {
-            engine.resume()
+            if (showsNoPlaylist(mediaSession)) onPlayWithNoFile() else engine.resume()
         }
         return Futures.immediateFailedFuture(UnsupportedOperationException("M4 plays only what its list opens"))
     }
@@ -441,16 +459,24 @@ class PlaybackSessionCallback(
         item.mediaId == MediaItem.DEFAULT_MEDIA_ID && item.localConfiguration == null && item.requestMetadata.mediaUri == null
 
     // PlayerService.onPlay: Media3 sends Play and Pause as one command, so a request is a Play when the player shows
-    // its play button; Pause is never blocked. Deprecated, but Media3 1.11 leaves getControllerForCurrentRequest()
-    // unset when a Media3 controller's Play reaches the player, so only this callback sees who sent it
+    // its play button; Pause is never blocked. With no file, Media3 would look for a playlist to resume, so the Play is
+    // refused here after it went to onPlayWithNoFile. Deprecated, but Media3 1.11 leaves
+    // getControllerForCurrentRequest() unset when a Media3 controller's Play reaches the player, so only this callback
+    // sees who sent it
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onPlayerCommandRequest(session: MediaSession, controller: ControllerInfo, playerCommand: Int): Int {
-        if (playerCommand == Player.COMMAND_STOP && !isM4(session, controller)) onStopFromOutside()
-        if (playerCommand == Player.COMMAND_PLAY_PAUSE && Util.shouldShowPlayButton(session.player) &&
-            !isM4(session, controller) && bluetoothGuard.blocksPlay()
-        ) {
+        val fromOutside = !isM4(session, controller)
+        if (playerCommand == Player.COMMAND_STOP && fromOutside) onStopFromOutside()
+        if (playerCommand != Player.COMMAND_PLAY_PAUSE || !Util.shouldShowPlayButton(session.player)) {
+            return SessionResult.RESULT_SUCCESS
+        }
+        if (fromOutside && bluetoothGuard.blocksPlay()) {
             log.v(TAG, "Play from ${controller.packageName} ignored: within 2 min of a Bluetooth connect or of boot")
             return SessionError.ERROR_PERMISSION_DENIED
+        }
+        if (showsNoPlaylist(session)) {
+            if (fromOutside) onPlayWithNoFile()
+            return SessionError.ERROR_NOT_SUPPORTED
         }
         return SessionResult.RESULT_SUCCESS
     }
@@ -474,8 +500,8 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
  * previous file, jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the
  * notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's
  * onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on the way. While a
- * playlist is only preloaded, or a Stop closed it, every command but open, preload and Stop is refused until a playlist
- * opens. Playlist ended goes the other way, from the session to M4's controller.
+ * playlist is only preloaded, or a Stop closed it, or none was opened, every command but open, preload and Stop is
+ * refused until a playlist opens. Playlist ended goes the other way, from the session to M4's controller.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"

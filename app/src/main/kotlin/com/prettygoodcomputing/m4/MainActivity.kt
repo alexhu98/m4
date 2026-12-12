@@ -229,10 +229,15 @@ class MainActivity : ComponentActivity() {
         exitApp(removeDeleted = true)
     }
 
-    // the list branch of K4's onStop callback: a Stop from outside M4 closes it; with the player open, the session's
-    // release closes it through onPlaybackClosed
-    private val sessionScreen = PlaybackService.Screen {
-        if (player == null) exitApp(removeDeleted = true)
+    // the list branch of K4's onStop and onPlay callbacks: a Stop from outside M4 closes it, with the player open
+    // through the session's release and onPlaybackClosed; a Play from outside M4 plays the list's saved selection, as
+    // the session shows no file only with the list
+    private val sessionScreen = object : PlaybackService.Screen {
+        override fun sessionStopped() {
+            if (player == null) exitApp(removeDeleted = true)
+        }
+
+        override fun play() = list.playListedSelection()
     }
 
     override fun onStart() {

@@ -17,8 +17,10 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * so its saves run as they do for M4's own buttons; Next and Previous seek forward and back, fast forward plays the next
  * file and rewind seeks back; Stop also shuts the service. Its metadata is K4's now-playing info, blank until a playlist
  * opens and after a stop or a full focus loss. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
- * service, and so does one a Stop closed, which only an open plays again: no file, so only the idle notification, and
- * no command but the screen's surface, Stop (the idle notification's) and release until a playlist opens.
+ * service, and so does one a Stop closed, which only an open plays again, and an engine that never opened one: no file,
+ * so only the idle notification, and no command but the screen's surface, Play and a voice "play" (which
+ * PlaybackSessionCallback sends to M4's list, never to this player), Stop (the idle notification's) and release until a
+ * playlist opens.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(
@@ -30,7 +32,7 @@ class SessionPlayer(
     private var stopped = false
 
     val showsNoPlaylist: Boolean
-        get() = holder.isPreloaded || stopped
+        get() = holder.isPreloaded || stopped || holder.player.currentTimeline.isEmpty
 
     override fun getState(): State {
         if (showsNoPlaylist) return NO_PLAYLIST
@@ -51,6 +53,7 @@ class SessionPlayer(
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        if (showsNoPlaylist) return Futures.immediateVoidFuture()
         when (playWhenReady) {
             true -> holder.resume()
             false -> holder.pause()
@@ -108,7 +111,13 @@ class SessionPlayer(
     private companion object {
         val NO_PLAYLIST: State = State.Builder()
             .setAvailableCommands(
-                Player.Commands.Builder().addAll(Player.COMMAND_SET_VIDEO_SURFACE, Player.COMMAND_STOP, Player.COMMAND_RELEASE).build(),
+                Player.Commands.Builder().addAll(
+                    Player.COMMAND_SET_VIDEO_SURFACE,
+                    Player.COMMAND_PLAY_PAUSE,
+                    Player.COMMAND_SET_MEDIA_ITEM,
+                    Player.COMMAND_STOP,
+                    Player.COMMAND_RELEASE,
+                ).build(),
             )
             .build()
 

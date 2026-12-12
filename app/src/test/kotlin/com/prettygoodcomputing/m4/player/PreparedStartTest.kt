@@ -164,10 +164,10 @@ class PreparedStartTest {
         assertEquals(listOf(a, b), mediaIds())
         assertNull("the session shows no file, so no notification", m4.currentMediaItem)
         assertEquals(Player.STATE_IDLE, m4.playbackState)
-        assertFalse(m4.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
         assertTrue("the screen can still give it its surface", m4.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE))
+        m4.play()
         assertEquals(SessionError.ERROR_NOT_SUPPORTED, send(m4, PlaybackCommands.NEXT_FILE, Bundle.EMPTY))
-        assertFalse("nothing but an open plays it", player.playWhenReady)
+        assertFalse("nothing but an open plays it, a Play neither", player.playWhenReady)
         assertEquals(a, engine.url)
 
         recordTransitions()
