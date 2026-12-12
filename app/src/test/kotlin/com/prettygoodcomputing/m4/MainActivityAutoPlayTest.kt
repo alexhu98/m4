@@ -8,12 +8,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.list.AUTO_PLAY_BAR_TAG
+import com.prettygoodcomputing.m4.list.DRAWER_TAG
+import com.prettygoodcomputing.m4.list.FOLDER_PAGE_TAG
 import com.prettygoodcomputing.m4.list.PLAY_BUTTON_TAG
+import com.prettygoodcomputing.m4.list.REFRESH_BUTTON_TAG
+import com.prettygoodcomputing.m4.list.SORT_POPUP_TAG
 import com.prettygoodcomputing.m4.store.FakeDocumentsProvider
 import com.prettygoodcomputing.m4.testing.Covers
 import java.io.File
@@ -36,8 +43,9 @@ import org.robolectric.annotation.Config
  * file of the first folder with the play button hidden, and the file plays with its folder's list once the bar has slid
  * in, shown 500 ms from the slide in's end however late its first frame comes, and slid out, the play button back
  * 200 ms later; its Cancel, or the screen stopping, dismisses it and nothing plays; a tap on its message reaches no row
- * under it; opened from the launcher there is no bar. Each play the bar asks for is recorded instead of opening the
- * player. File names are synthetic.
+ * under it; opened from the launcher there is no bar. Any action on the list cancels it the same way (row 277): a
+ * row's tap, which plays that row alone, Refresh, the sort popup opening, the drawer once open and a swipe of the
+ * pages. Each play the bar or a row asks for is recorded instead of opening the player. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -180,5 +188,64 @@ class MainActivityAutoPlayTest {
 
         assertEquals(emptyList<Pair<String, List<String>>>(), plays)
         bar().assertIsDisplayed()
+    }
+
+    // the bar up over the first folder's a and b, b the last played file
+    private fun launchWithTheBar(): List<String> {
+        val files = listOf(write("a.mp4"), write("b.mp4"))
+        launch(files.last(), fromNotification = true, *files.toTypedArray())
+        bar().assertIsDisplayed()
+        return files
+    }
+
+    // after the list's action, the bar's time and slides go by: nothing plays but what the action itself played
+    private fun assertTheBarIsCancelled(played: List<Pair<String, List<String>>> = emptyList()) {
+        compose.waitForIdle()
+        advance(2_000)
+
+        bar().assertDoesNotExist()
+        assertEquals(played, plays.toList())
+    }
+
+    @Test
+    @Covers(277)
+    fun aRowsTapCancelsTheBarAndPlaysThatRowAlone() {
+        val (a, b) = launchWithTheBar()
+        compose.onNodeWithTag(a).performClick()
+        assertTheBarIsCancelled(played = listOf(a to listOf(a, b)))
+    }
+
+    @Test
+    @Covers(277)
+    fun refreshCancelsTheBar() {
+        launchWithTheBar()
+        compose.onNodeWithTag(REFRESH_BUTTON_TAG).performClick()
+        assertTheBarIsCancelled()
+    }
+
+    @Test
+    @Covers(277)
+    fun theSortPopupOpeningCancelsTheBar() {
+        launchWithTheBar()
+        compose.onNodeWithContentDescription("Sort").performClick()
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertIsDisplayed()
+        assertTheBarIsCancelled()
+    }
+
+    @Test
+    @Covers(277)
+    fun theDrawerOnceOpenCancelsTheBar() {
+        launchWithTheBar()
+        compose.onNodeWithContentDescription("Open navigation drawer").performClick()
+        compose.onNodeWithTag(DRAWER_TAG).assertIsDisplayed()
+        assertTheBarIsCancelled()
+    }
+
+    @Test
+    @Covers(277)
+    fun aSwipeOfThePagesCancelsTheBar() {
+        launchWithTheBar()
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).performTouchInput { swipeLeft() }
+        assertTheBarIsCancelled()
     }
 }

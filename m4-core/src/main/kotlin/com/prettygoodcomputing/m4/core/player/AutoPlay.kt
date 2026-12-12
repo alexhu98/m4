@@ -10,7 +10,8 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
  * stops. Nothing else in the player is K4's background player, so nothing else stops. With auto play and nothing taken
  * back, MainActivity.autoPlay names the last played file in a bar, if it is a file of the first folder and that folder
  * was the last one shown, for 500 ms from the notification and Snackbar.LENGTH_SHORT otherwise, between its slides in and
- * out (row 276); the bar gone without a Cancel plays it, if its folder's list still has it.
+ * out (row 276); the bar gone without a Cancel plays it, if its folder's list still has it. Cancel, or any of the
+ * list's actions, cancels auto play until the screen is created again (row 277).
  */
 object AutoPlay {
     enum class Background { NONE, HAND_BACK, STOP }
@@ -40,4 +41,8 @@ object AutoPlay {
 
     // Snackbar.onDismissed
     fun playsAfterBar(cancelled: Boolean, listed: List<String>, item: String): Boolean = !cancelled && item in listed
+
+    // onListFragmentFileListUpdated: the first folder's list prepares the last played file only with the player closed
+    // and auto play not cancelled, so after Cancel or any action (row 277) it waits for the screen to be created again
+    fun preparesLastItem(playerShown: Boolean, cancelled: Boolean): Boolean = !playerShown && !cancelled
 }

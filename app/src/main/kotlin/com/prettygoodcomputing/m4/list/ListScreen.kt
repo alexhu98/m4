@@ -160,8 +160,10 @@ private const val PLAY_BUTTON_RETURN_MILLIS = 200L
  * navigation drawer over them all. While autoPlayBarShown, MainActivity.autoPlay's bar naming autoPlayBar slides up
  * over them in the play button's place, which comes back 200 ms after it slid out; its Cancel calls onCancelAutoPlay,
  * the end of each slide calls onAutoPlayBarSlid with whether it slid in, and it takes every touch on it, as the
- * snackbar's. The volume keys reach it through its focus, as MainActivity.onKeyDown's list branch, and so do the media
- * keys, which go to onMediaButton and onMediaButtonRelease, as K4's session sends them to MainActivity's list branch.
+ * snackbar's. The drawer once open and the sort popup as it opens call onCancelAutoPlay too, as K4's onDrawerOpened and
+ * openSortMenu, and a swipe of the pages ending calls the model's pageScrollEnded. The volume keys reach it through its
+ * focus, as MainActivity.onKeyDown's list branch, and so do the media keys, which go to onMediaButton and
+ * onMediaButtonRelease, as K4's session sends them to MainActivity's list branch.
  * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
  * Back closes the drawer, or else ends selection mode, or else calls onBack (MainActivity's onBackPressedCallback).
  * onExit is the list's own exits, which keep deleted records; onExitApp is the drawer's Exit. While active is false, as
@@ -229,6 +231,12 @@ fun ListScreen(
     LaunchedEffect(drawer.isOpen, active, windowFocused, sized) {
         if (!drawer.isOpen && active) focus.requestFocus()
     }
+    val cancelAutoPlay by rememberUpdatedState(onCancelAutoPlay)
+    LaunchedEffect(drawer) {
+        snapshotFlow { drawer.isOpen }.drop(1).collect { open ->
+            if (open) cancelAutoPlay()
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -256,6 +264,7 @@ fun ListScreen(
                             onSort = model::sortBy,
                             portraitFirst = model::portraitFirst,
                             onPortraitFirst = model::togglePortraitFirst,
+                            onSortMenu = onCancelAutoPlay,
                             onMenu = { scope.launch { drawer.open() } },
                             onRefresh = model::refresh,
                             onFlagAllFinished = model::flagAllFinished,
@@ -416,6 +425,11 @@ private fun FolderPages(model: FolderListModel, active: Boolean) {
         LaunchedEffect(pagerState) {
             snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
                 model.selectFolder(FolderPager.toFolderIndex(page, count))
+            }
+        }
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.isScrollInProgress }.drop(1).collect { scrolling ->
+                if (!scrolling) model.pageScrollEnded()
             }
         }
         val pullState = rememberPullToRefreshState()

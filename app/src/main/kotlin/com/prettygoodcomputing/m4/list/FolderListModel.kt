@@ -69,6 +69,11 @@ class FolderListModel(
     // MainActivity.onListFragmentFileListUpdated's prepareItem: the last played file, with the first folder's list
     var onPrepare: (url: String, files: List<String>) -> Unit = { _, _ -> }
 
+    // MainActivity.cancelAutoPlay, as each of the list's actions K4 cancels auto play from calls it: a page selected or
+    // its swipe ended, a refresh, the sort and portrait options, a tap or long press, Select All, Flag and Delete All
+    // Finished
+    var onAction: () -> Unit = {}
+
     private val selectedItems = settings.lastSelectedItems().toMutableMap()
 
     // each page's own list and selection (FileItemsFragment.mFileList and mSelectedItem) and its adapter's highlight
@@ -113,6 +118,7 @@ class FolderListModel(
 
     // MainActivity.onPageSelected, which also ends selection mode
     fun selectFolder(index: Int) {
+        onAction()
         endSelection()
         folderIndex = index
         saveLastSelected()
@@ -127,6 +133,9 @@ class FolderListModel(
             ResumeAction.SHOW_SAVED_LIST -> refreshCurrentFolder()
         }
     }
+
+    // MainActivity.onPageScrollStateChanged at SCROLL_STATE_IDLE: a swipe of the pages ended, on a new page or the same
+    fun pageScrollEnded() = onAction()
 
     fun pause(now: Long) {
         lastPauseTime = now
@@ -146,6 +155,7 @@ class FolderListModel(
     // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept;
     // nothing with no folder, as K4 has no page to refresh
     fun refresh() {
+        onAction()
         val folder = currentFolder
         if (folder.isEmpty()) {
             return
@@ -161,6 +171,7 @@ class FolderListModel(
     // MainActivity.sortBy: the folder on screen re-sorted by sort, its other options kept, then refresh(true); nothing
     // with no folder
     fun sortBy(sort: SortBy) {
+        onAction()
         val folder = currentFolder
         if (folder.isEmpty()) {
             return
@@ -175,6 +186,7 @@ class FolderListModel(
     // MainActivity.togglePortraitVideosFirst: the folder on screen's portrait setting turned over, its other options
     // kept, then refresh(true); nothing with no folder
     fun togglePortraitFirst() {
+        onAction()
         val folder = currentFolder
         if (folder.isEmpty()) {
             return
@@ -202,6 +214,7 @@ class FolderListModel(
 
     // MainActivity.onRefresh, the pull down: the selection cleared, selection mode's too, and the folder rescanned
     fun pullRefresh() {
+        onAction()
         cancelPendingRefresh()
         endSelection()
         refreshing = true
@@ -213,6 +226,7 @@ class FolderListModel(
     // the adapter's click and MainActivity.onListFragmentClick: the file highlighted, selected and played in the
     // page's list; in selection mode it is highlighted and toggled instead, and selected only while the mode lasts
     fun tap(folder: String, url: String) {
+        onAction()
         folders.indexOf(folder).takeIf { it >= 0 && it != folderIndex }?.let(::selectFolder)
         highlights[folder] = url
         if (selecting) {
@@ -228,6 +242,7 @@ class FolderListModel(
     // mode started on it alone; in the mode, a long press on another file starts the selection again from it, as the
     // adapter's rows show
     fun longPress(folder: String, url: String) {
+        onAction()
         folders.indexOf(folder).takeIf { it >= 0 && it != folderIndex }?.let(::selectFolder)
         if (!selecting || highlight(folder) != url) {
             selection = listOf(url)
@@ -242,6 +257,7 @@ class FolderListModel(
 
     // MainActivity.selectAll: every file of the page on screen selected, or the mode ended when as many already are
     fun selectAll() {
+        onAction()
         selection = ListRules.selectAll(selection, fileList(currentFolder))
     }
 
@@ -280,9 +296,15 @@ class FolderListModel(
     fun deleteSelection() = actOnSelection { actions?.delete(it) }
 
     // MainActivity.flagAllFinished and deleteAllFinished: the folder on screen's finished files, from its cached list
-    fun flagAllFinished() = act(finishedFiles()) { actions?.flag(it) }
+    fun flagAllFinished() {
+        onAction()
+        act(finishedFiles()) { actions?.flag(it) }
+    }
 
-    fun deleteAllFinished() = act(finishedFiles()) { actions?.delete(it) }
+    fun deleteAllFinished() {
+        onAction()
+        act(finishedFiles()) { actions?.delete(it) }
+    }
 
     private fun finishedFiles(): List<String> = lists.cached(currentFolder).filter { files[it].finished }
 
@@ -321,6 +343,7 @@ class FolderListModel(
     }
 
     private fun rescan() {
+        onAction()
         val folder = currentFolder
         if (folder.isEmpty()) {
             return

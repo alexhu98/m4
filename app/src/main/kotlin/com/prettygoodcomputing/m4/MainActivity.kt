@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
         ).also { list ->
             list.onPlay = ::playFromList
             list.onPrepare = ::prepareLastPlayed
+            list.onAction = ::cancelAutoPlay
         }
     }
 
@@ -215,9 +216,9 @@ class MainActivity : ComponentActivity() {
         playback.open(url, files)
     }
 
-    // onListFragmentFileListUpdated: only with the player closed; the auto-play cancel waits for row 277
+    // onListFragmentFileListUpdated: only with the player closed and auto play not cancelled
     private fun prepareLastPlayed(url: String, files: List<String>) {
-        if (player == null) playback.prepare(url, files)
+        if (AutoPlay.preparesLastItem(player != null, autoPlayCancelled)) playback.prepare(url, files)
     }
 
     // a play from the list acts only while it shows, so a volume key's repeat before the player covers it does nothing
@@ -413,7 +414,7 @@ class MainActivity : ComponentActivity() {
         setExcludeFromRecents(false)
     }
 
-    // MainActivity.cancelAutoPlay, which dismisses the auto-play bar
+    // MainActivity.cancelAutoPlay, which dismisses the auto-play bar; the list's actions, drawer and sort popup call it
     private fun cancelAutoPlay() {
         autoPlayCancelled = true
         autoPlayBarTime?.cancel()
@@ -451,10 +452,16 @@ class MainActivity : ComponentActivity() {
         list.notifyDataSetChanged()
     }
 
-    // the drawer's Folders and Settings
-    private fun openFolders() = foldersRequest.launch(FoldersActivity.newIntent(this))
+    // the drawer's Folders and Settings, each of which cancels auto play first
+    private fun openFolders() {
+        cancelAutoPlay()
+        foldersRequest.launch(FoldersActivity.newIntent(this))
+    }
 
-    private fun openSettings() = settingsRequest.launch(SettingsActivity.newIntent(this))
+    private fun openSettings() {
+        cancelAutoPlay()
+        settingsRequest.launch(SettingsActivity.newIntent(this))
+    }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         M4Application.log.v(TAG, "startup permissions $results")

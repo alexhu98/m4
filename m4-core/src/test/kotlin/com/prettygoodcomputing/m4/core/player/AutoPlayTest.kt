@@ -10,7 +10,7 @@ import org.junit.Test
 
 /**
  * K4's MainActivity.onStart, autoPlay and PlayerService.handOffBackgroundPlayer: when M4 auto plays, the pushed player's
- * fate, and the auto-play bar's file, time and play.
+ * fate, the auto-play bar's file, time and play, and the list's preload, which a cancel ends.
  */
 class AutoPlayTest {
     private val first = "content://com.android.externalstorage.documents/tree/primary%3AFirst"
@@ -88,5 +88,13 @@ class AutoPlayTest {
         assertTrue(AutoPlay.playsAfterBar(cancelled = false, listed = listOf(inFirst), item = inFirst))
         assertFalse(AutoPlay.playsAfterBar(cancelled = true, listed = listOf(inFirst), item = inFirst))
         assertFalse(AutoPlay.playsAfterBar(cancelled = false, listed = emptyList(), item = inFirst))
+    }
+
+    @Test
+    @Covers(277)
+    fun theListPreparesTheLastFileOnlyWithThePlayerClosedAndAutoPlayNotCancelled() {
+        assertTrue(AutoPlay.preparesLastItem(playerShown = false, cancelled = false))
+        assertFalse(AutoPlay.preparesLastItem(playerShown = false, cancelled = true))
+        assertFalse(AutoPlay.preparesLastItem(playerShown = true, cancelled = false))
     }
 }

@@ -93,9 +93,10 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
  * K4's AppCompat toolbar in landscape (app_bar_main.xml, menu_main.xml): 48 dp high, the drawer's icon in a 56 dp
  * navigation button at the start, the title (14 dp, medium) over the subtitle (12 dp) at 72 dp
  * (contentInsetStartWithNavigation), then Sort, Flag All Finished, Refresh and Delete All Finished as 48 dp actions at
- * the end, in K4's menu order; Flag All Finished hides for a folder whose name starts with "z"
- * (MainActivity.updateActionBarImpl). A single tap anywhere but the icon and the actions closes M4 and a swipe right or
- * left steps the brightness up or down (MainActivity.ActionBarGestureListener); its long press (row 27) is a later row.
+ * the end, in K4's menu order, Sort calling onSortMenu as it opens its popup; Flag All Finished hides for a folder
+ * whose name starts with "z" (MainActivity.updateActionBarImpl). A single tap anywhere but the icon and the actions
+ * closes M4 and a swipe right or left steps the brightness up or down (MainActivity.ActionBarGestureListener); its long
+ * press (row 27) is a later row.
  */
 @Composable
 internal fun ListToolbar(
@@ -105,6 +106,7 @@ internal fun ListToolbar(
     onSort: (SortBy) -> Unit,
     portraitFirst: () -> Boolean,
     onPortraitFirst: () -> Unit,
+    onSortMenu: () -> Unit = {},
     onMenu: () -> Unit,
     onRefresh: () -> Unit,
     onFlagAllFinished: () -> Unit,
@@ -173,6 +175,7 @@ internal fun ListToolbar(
         var sorting by remember { mutableStateOf(false) }
         Box {
             ToolbarAction(painterResource(R.drawable.ic_menu_sort), stringResource(R.string.action_sort), SORT_BUTTON_TAG) {
+                onSortMenu()
                 sorting = true
             }
             if (sorting) {
