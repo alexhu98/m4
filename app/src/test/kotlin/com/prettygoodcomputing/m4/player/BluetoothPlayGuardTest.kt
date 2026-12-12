@@ -237,4 +237,23 @@ class BluetoothPlayGuardTest {
         bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
         assertFalse("not seen once the service is gone", appGuard.blocksPlay())
     }
+
+    @Test
+    @Covers(253)
+    fun aNewServiceStartsTheGuardOverAsK4sField() {
+        val appGuard = M4Application.bluetoothPlayGuard
+        ShadowSystemClock.advanceBy(Duration.ofMillis(BluetoothPlayGuard.CONNECTION_AND_PLAY_MIN_TIME))
+        val first = Robolectric.buildService(PlaybackService::class.java).create()
+        bluetooth(BluetoothDevice.ACTION_ACL_CONNECTED)
+        first.destroy()
+        bluetooth(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        assertTrue("the disconnect went unseen", appGuard.blocksPlay())
+
+        val second = Robolectric.buildService(PlaybackService::class.java).create()
+        try {
+            assertFalse("the connect the first service saw is gone", appGuard.blocksPlay())
+        } finally {
+            second.destroy()
+        }
+    }
 }

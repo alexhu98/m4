@@ -11,8 +11,9 @@ import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 /**
  * PlayerService.registerBluetoothBroadcastReceiver: tells the guard when a Bluetooth device connects or disconnects.
  * As K4, PlaybackService registers it in its onCreate and unregisters it in its onDestroy, so a connect while M4's
- * service doesn't run is never seen (P4-D06). The ACL broadcasts come from the Bluetooth process, so the receiver is
- * exported; only the system may send them.
+ * service doesn't run is never seen (P4-D06), and the guard starts over with each service, as K4's field does, so a
+ * disconnect missed meanwhile leaves no connect behind. The ACL broadcasts come from the Bluetooth process, so the
+ * receiver is exported; only the system may send them.
  */
 class BluetoothWatch(private val guard: BluetoothPlayGuard) : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,6 +24,7 @@ class BluetoothWatch(private val guard: BluetoothPlayGuard) : BroadcastReceiver(
     }
 
     fun register(context: Context) {
+        guard.onDisconnected()
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
