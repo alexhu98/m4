@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.core.app.ServiceCompat
 import androidx.media3.common.MediaItem
@@ -74,7 +75,7 @@ class PlaybackService : MediaSessionService() {
             PlaylistEndCloser(ClockTimers(), ::playlistEnded),
             servers = M4Application.streamingServer,
         )
-        player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown)
+        player = SessionPlayer(engine, M4Application.fileItems, ::isCarUiMode, ::shutDown, ::toast, ::brightnessOnScreen)
         setMediaNotificationProvider(PlayingNotification(this) { engine.playingDuration })
         session = newSession()
         engine.player.addListener(object : Player.Listener {
@@ -277,6 +278,16 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    // K4's debug toasts for the repeat and shuffle buttons (P4-D10)
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    // PlayerService.onSetRepeatMode's local broadcast of onBrightnessControl, taken while MainActivity is started
+    private fun brightnessOnScreen(): Boolean {
+        val screen = screen ?: return false
+        screen.toggleBrightness()
+        return true
+    }
+
     private fun isCarUiMode(): Boolean =
         getSystemService(UiModeManager::class.java).currentModeType == Configuration.UI_MODE_TYPE_CAR
 
@@ -284,12 +295,15 @@ class PlaybackService : MediaSessionService() {
      * MainActivity from its onStart to its onStop, as K4's local broadcast receiver: told of a Stop from outside M4, and
      * of a Play from outside M4 while the session shows no file. Asked whether it is in split screen or
      * picture-in-picture, and told when the volume turned down to 0 paused the file its player plays there, as K4's
-     * controller in the activity reads the window and exits M4 itself.
+     * controller in the activity reads the window and exits M4 itself. Told to toggle the screen's brightness for the
+     * repeat button.
      */
     interface Screen {
         fun sessionStopped()
 
         fun play()
+
+        fun toggleBrightness() {}
 
         val isWindowed: Boolean
             get() = false

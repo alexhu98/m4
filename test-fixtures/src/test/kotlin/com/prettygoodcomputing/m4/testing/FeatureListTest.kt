@@ -18,7 +18,7 @@ class FeatureListTest {
     @Test
     fun picksMatchThePlan() {
         val picks = features.groupingBy { it.pick }.eachCount()
-        assertEquals(mapOf("port" to 364, "later" to 10, "drop" to 30), picks)
+        assertEquals(mapOf("port" to 363, "later" to 10, "drop" to 31), picks)
     }
 
     @Test

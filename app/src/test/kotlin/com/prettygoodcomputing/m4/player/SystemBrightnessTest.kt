@@ -20,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 /**
  * Without "Modify system settings", a brightness swipe, dimmer or brighter, opens Android's page for M4's access, once
  * per run; the list and the player share the one SystemBrightness, and ScreenBrightnessTest swipes the player's strip.
+ * The repeat button's toggle opens nothing.
  */
 @RunWith(RobolectricTestRunner::class)
 class SystemBrightnessTest {
@@ -85,5 +86,33 @@ class SystemBrightnessTest {
         brightness.step(true)
         assertNull(nextPage())
         assertEquals(204, level())
+    }
+
+    @Test
+    @Covers(257)
+    fun theRepeatButtonsToggleStepsDimmerOnlyInTheHoursAndWithoutAccessOpensNothing() {
+        brightness.toggle()
+        assertNull("no page, as K4 (P4-D01)", nextPage())
+        assertEquals(102, level())
+        assertTrue("and later swipes still ask", !SystemBrightness.askedForAccess.get())
+
+        access = true
+        brightness.toggle()
+        assertEquals(26, level())
+        brightness.toggle()
+        assertEquals(13, level())
+        brightness.toggle()
+        assertEquals("from below 26 straight to the brightest", 255, level())
+
+        hour = 22
+        brightness.toggle()
+        assertEquals(255, level())
+        hour = 7
+        brightness.toggle()
+        assertEquals(255, level())
+        hour = 21
+        brightness.toggle()
+        assertEquals(204, level())
+        assertNull(nextPage())
     }
 }

@@ -20,7 +20,9 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * service, and so does one a Stop closed, which only an open plays again, and an engine that never opened one: no file,
  * so only the idle notification, and no command but the screen's surface, Play and a voice "play" (which
  * PlaybackSessionCallback sends to M4's list; this player ignores Play and Pause), Stop (the idle notification's) and
- * release until a playlist opens.
+ * release until a playlist opens. Repeat and shuffle never change the engine's modes: K4 shows their values in a
+ * toast and then, as its car's buttons, repeat toggles the screen's brightness while M4's screen is started, and
+ * otherwise, as shuffle always does, plays the next file of a playlist the session shows.
  */
 @OptIn(UnstableApi::class)
 class SessionPlayer(
@@ -28,6 +30,8 @@ class SessionPlayer(
     private val files: FileItemStore,
     private val isCarMode: () -> Boolean,
     private val onStop: () -> Unit,
+    private val toast: (String) -> Unit = {},
+    private val brightnessOnScreen: () -> Boolean = { false },
 ) : ForwardingSimpleBasePlayer(holder.player) {
     private var stopped = false
 
@@ -40,6 +44,7 @@ class SessionPlayer(
         val commands = state.availableCommands.buildUpon()
             .removeAll(*ENGINE_ONLY_COMMANDS)
             .addIf(Player.COMMAND_SEEK_FORWARD, !state.timeline.isEmpty)
+            .addAll(Player.COMMAND_SET_REPEAT_MODE, Player.COMMAND_SET_SHUFFLE_MODE)
             .build()
         val session = state.buildUpon().setAvailableCommands(commands)
         if (!state.timeline.isEmpty) session.setPlaylist(state.timeline, state.currentTracks, nowPlaying())
@@ -103,6 +108,20 @@ class SessionPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    // PlayerService.onSetRepeatMode: MainActivity's toggleBrightnessControl, list or player, else playNext
+    override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
+        toast("onSetRepeatMode $repeatMode")
+        if (!brightnessOnScreen() && !showsNoPlaylist) holder.playNext()
+        return Futures.immediateVoidFuture()
+    }
+
+    // PlayerService.onSetShuffleMode: onFastForward, which only an open player or the background player takes
+    override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
+        toast("onSetShuffleMode ${if (shuffleModeEnabled) 1 else 0}")
+        if (!showsNoPlaylist) holder.playNext()
+        return Futures.immediateVoidFuture()
+    }
+
     override fun handleRelease(): ListenableFuture<*> {
         holder.release()
         return Futures.immediateVoidFuture()
@@ -115,6 +134,8 @@ class SessionPlayer(
                     Player.COMMAND_SET_VIDEO_SURFACE,
                     Player.COMMAND_PLAY_PAUSE,
                     Player.COMMAND_SET_MEDIA_ITEM,
+                    Player.COMMAND_SET_REPEAT_MODE,
+                    Player.COMMAND_SET_SHUFFLE_MODE,
                     Player.COMMAND_STOP,
                     Player.COMMAND_RELEASE,
                 ).build(),
@@ -122,8 +143,6 @@ class SessionPlayer(
             .build()
 
         val ENGINE_ONLY_COMMANDS = intArrayOf(
-            Player.COMMAND_SET_REPEAT_MODE,
-            Player.COMMAND_SET_SHUFFLE_MODE,
             Player.COMMAND_CHANGE_MEDIA_ITEMS,
             Player.COMMAND_SET_SPEED_AND_PITCH,
         )

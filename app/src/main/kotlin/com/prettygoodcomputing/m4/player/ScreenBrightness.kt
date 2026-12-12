@@ -19,7 +19,8 @@ fun interface ScreenBrightness {
  * stepped as Brightness says, written only in Brightness's hours. Writing needs "Modify system settings": without it a
  * step writes nothing, as K4's failed write, and opens Android's page for M4's access, once per app run, where K4 asks
  * for nothing (P3-D06, P3-D141); from the player, leaving it for the page stops the video and closes M4. K4's
- * brightness toast is built and never shown, so nothing shows here either.
+ * brightness toast is built and never shown, so nothing shows here either. The repeat button's toggle with M4 open
+ * (toggleBrightnessControl) writes the same way but opens no page without the access, as K4 (P4-D01).
  */
 class SystemBrightness(
     private val context: Context,
@@ -37,10 +38,24 @@ class SystemBrightness(
             if (askedForAccess.compareAndSet(false, true)) openAccessPage()
             return
         }
+        write(next)
+    }
+
+    fun toggle() {
+        val next = Brightness.toggled(read())
+        if (!Brightness.allowed(hourOfDay())) return
+        if (!canWrite()) {
+            log.w(TAG, "screen brightness $next not written: no Modify system settings")
+            return
+        }
+        write(next)
+    }
+
+    private fun write(brightness: Int) {
         try {
-            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, next)
+            Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
         } catch (e: Exception) {
-            log.w(TAG, "screen brightness $next not written", e)
+            log.w(TAG, "screen brightness $brightness not written", e)
         }
     }
 

@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.core.player
 
+import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,5 +40,17 @@ class BrightnessTest {
         assertTrue(Brightness.allowed(21))
         assertFalse(Brightness.allowed(22))
         assertFalse(Brightness.allowed(0))
+    }
+
+    @Test
+    @Covers(257)
+    fun theToggleStepsDimmerAndFromBelow26JumpsTo255() {
+        assertEquals(listOf(204, 102, 26, 13), listOf(255, 204, 102, 26).map(Brightness::toggled))
+        assertEquals(26, Brightness.toggled(30))
+        assertEquals(204, Brightness.toggled(230))
+        assertEquals(255, Brightness.toggled(25))
+        assertEquals(255, Brightness.toggled(13))
+        assertEquals(255, Brightness.toggled(0))
+        assertEquals(255, Brightness.toggled(-1))
     }
 }

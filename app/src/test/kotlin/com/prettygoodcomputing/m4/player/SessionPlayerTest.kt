@@ -74,7 +74,13 @@ class SessionPlayerTest {
     }
     private var carMode = false
     private var stops = 0
-    private val sessionPlayer = SessionPlayer(holder, files, { carMode }, { stops++ })
+    private val toasts = mutableListOf<String>()
+    private var screenStarted = false
+    private var brightnessToggles = 0
+    private val sessionPlayer = SessionPlayer(holder, files, { carMode }, { stops++ }, { toasts += it }) {
+        if (screenStarted) brightnessToggles++
+        screenStarted
+    }
     private val announced = mutableListOf<MediaMetadata>()
 
     init {
@@ -252,24 +258,87 @@ class SessionPlayerTest {
     }
 
     @Test
-    fun controllersCantChangeRepeatShuffleOrTheListTheEngineKeeps() {
+    fun controllersCantChangeTheListTheEngineKeeps() {
         val a = long("a.mp4")
         val b = long("b.mp4")
         openAndPlay(a, listOf(a, b))
 
-        assertFalse(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE))
-        assertFalse(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
         assertFalse(sessionPlayer.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS))
         assertTrue("a voice search still reaches the session", sessionPlayer.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM))
 
-        sessionPlayer.repeatMode = Player.REPEAT_MODE_ONE
-        sessionPlayer.shuffleModeEnabled = true
         sessionPlayer.removeMediaItem(1)
         run(engine.player).untilPendingCommandsAreFullyHandled()
 
-        assertEquals(Player.REPEAT_MODE_ALL, engine.player.repeatMode)
-        assertFalse(engine.player.shuffleModeEnabled)
         assertEquals(2, engine.player.mediaItemCount)
+    }
+
+    @Test
+    @Covers(254, 255)
+    fun inTheBackgroundRepeatAndShufflePlayTheNextFileAndLeaveTheEnginesModes() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        val c = long("c.mp4")
+        openAndPlay(a, listOf(a, b, c))
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE))
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ONE
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+        assertEquals(b, engine.url)
+
+        sessionPlayer.shuffleModeEnabled = true
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+        assertEquals(c, engine.url)
+
+        assertEquals(listOf("playNext", "playNext"), calls)
+        assertEquals(listOf("onSetRepeatMode 1", "onSetShuffleMode 1"), toasts)
+        assertEquals(0, brightnessToggles)
+        assertEquals("the engine's modes stay", Player.REPEAT_MODE_ALL, engine.player.repeatMode)
+        assertFalse(engine.player.shuffleModeEnabled)
+        assertEquals("the session shows the engine's modes again", Player.REPEAT_MODE_ALL, sessionPlayer.repeatMode)
+        assertFalse(sessionPlayer.shuffleModeEnabled)
+    }
+
+    @Test
+    @Covers(254, 255)
+    fun withM4OpenRepeatTogglesTheBrightnessAndShufflePlaysTheNextFile() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        openAndPlay(a, listOf(a, b))
+        screenStarted = true
+
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_OFF
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+        assertEquals(1, brightnessToggles)
+        assertEquals(a, engine.url)
+
+        sessionPlayer.shuffleModeEnabled = false
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+        assertEquals(b, engine.url)
+        assertEquals(listOf("onSetRepeatMode 0", "onSetShuffleMode 0"), toasts)
+        assertEquals(listOf("playNext"), calls)
+    }
+
+    @Test
+    @Covers(254, 255)
+    fun withNoFileRepeatTogglesTheBrightnessOfTheStartedListAndOtherwiseNothingPlays() {
+        val a = long("a.mp4")
+        sessionPlayer.prepare(a, listOf(a))
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE))
+        assertTrue(sessionPlayer.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE))
+
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ALL
+        sessionPlayer.shuffleModeEnabled = true
+        screenStarted = true
+        sessionPlayer.repeatMode = Player.REPEAT_MODE_ALL
+        sessionPlayer.shuffleModeEnabled = true
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+
+        assertEquals("only the started list's repeat toggles", 1, brightnessToggles)
+        assertEquals(emptyList<String>(), calls)
+        assertEquals(4, toasts.size)
+        assertFalse(engine.player.playWhenReady)
     }
 
     @Test

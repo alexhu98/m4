@@ -254,7 +254,7 @@
 {"n":253,"pick":"port","phase":2,"test":"R"},
 {"n":254,"pick":"port","phase":4,"test":"E"},
 {"n":255,"pick":"port","phase":4,"test":"E"},
-{"n":256,"pick":"port","phase":4,"test":"E"},
+{"n":256,"pick":"drop","phase":null,"test":null},
 {"n":257,"pick":"port","phase":4,"test":"E"},
 {"n":258,"pick":"drop","phase":null,"test":null},
 {"n":259,"pick":"port","phase":4,"test":"E"},
