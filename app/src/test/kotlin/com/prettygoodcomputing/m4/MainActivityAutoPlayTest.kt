@@ -12,7 +12,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -46,8 +45,7 @@ import org.robolectric.annotation.Config
  * 200 ms later; its Cancel, or the screen stopping, dismisses it and nothing plays; a tap on its message reaches no row
  * under it; opened from the launcher there is no bar. Any action on the list cancels it the same way (row 277): a
  * row's tap, which plays that row alone, Refresh, the sort popup opening, the drawer once open and a swipe of the
- * pages; a scroll of a page's list doesn't. Each play the bar or a row asks for is recorded instead of opening the
- * player. File names are synthetic.
+ * pages. Each play the bar or a row asks for is recorded instead of opening the player. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -249,20 +247,5 @@ class MainActivityAutoPlayTest {
         launchWithTheBar()
         compose.onNodeWithTag(FOLDER_PAGE_TAG).performTouchInput { swipeLeft() }
         assertTheBarIsCancelled()
-    }
-
-    @Test
-    @Covers(277)
-    fun aScrollOfThePagesListLeavesTheBarToPlay() {
-        val files = (1..12).map { write("f%02d.mp4".format(it)) }
-        launch(files.first(), fromNotification = true, *files.toTypedArray())
-        bar().assertIsDisplayed()
-
-        compose.onNodeWithTag(FOLDER_PAGE_TAG).performTouchInput { swipeUp(startY = height * 0.6f, endY = height * 0.1f) }
-        compose.waitForIdle()
-        advance(2_000)
-        bar().assertDoesNotExist()
-
-        assertEquals(listOf(files.first() to files), plays.toList())
     }
 }

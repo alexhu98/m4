@@ -17,7 +17,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -429,15 +428,8 @@ private fun FolderPages(model: FolderListModel, active: Boolean) {
             }
         }
         LaunchedEffect(pagerState) {
-            var dragged = false
-            launch {
-                pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) dragged = true }
-            }
             snapshotFlow { pagerState.isScrollInProgress }.drop(1).collect { scrolling ->
-                if (!scrolling && dragged) {
-                    dragged = false
-                    model.pageScrollEnded()
-                }
+                if (!scrolling) model.pageScrollEnded()
             }
         }
         val pullState = rememberPullToRefreshState()
