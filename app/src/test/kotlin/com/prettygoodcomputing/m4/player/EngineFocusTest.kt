@@ -210,6 +210,42 @@ class EngineFocusTest {
         assertTrue(player.playWhenReady)
     }
 
+    // PlayerService's controller has its own tag (P4-D49): once pushed, a refused focus says "PS.", until M4 opens a
+    // playlist again
+    @Test
+    @Covers(230)
+    fun aPushedPlaylistShowsPlayerServicesToastWhenTheFocusIsRefused() {
+        val a = playing()
+        engine.pause()
+        focusChange(AudioManager.AUDIOFOCUS_LOSS)
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        ShadowToast.reset()
+
+        engine.push()
+        assertTrue(engine.isPushed)
+        assertFalse(player.playWhenReady)
+        assertEquals(AudioFocus.PUSHED_REFUSED_TOAST, ShadowToast.getTextOfLatestToast())
+
+        audio.setNextFocusRequestResponse(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+        engine.open(a, listOf(a))
+        assertFalse("M4 opened it again", engine.isPushed)
+        assertEquals(AudioFocus.REFUSED_TOAST, ShadowToast.getTextOfLatestToast())
+    }
+
+    // PlayerService.pushToBackground's resumePlayer: a paused playlist plays once pushed, and a Stop ends the push
+    @Test
+    fun aPausedPlaylistPlaysWhenPushedAndAStopEndsThePush() {
+        playing()
+        engine.pause()
+
+        engine.push()
+        assertTrue(player.playWhenReady)
+        assertTrue(engine.isPushed)
+
+        engine.stop()
+        assertFalse(engine.isPushed)
+    }
+
     @Test
     @Covers(230)
     fun aSeekRepeatWhileTheFocusIsRefusedStopsAtItsFirstToast() {

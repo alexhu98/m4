@@ -38,8 +38,9 @@ import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
  * it when its screen is created and stops it 2 s after an exit (10 s if it never reached the foreground), and it runs
  * in the foreground meanwhile: with K4's idle notification while the session shows no file, else with Media3's
  * playing one (rows 240, 245, 247). M4 binds it while the player is open, and from the list to preload the last played
- * file, which nothing plays until the player opens, so there is no background playback (P2-D07, P3-D04). Only M4
- * itself may open or preload a playlist. A Stop releases the session and a new one takes its place; a Stop from
+ * file, which nothing plays until the player opens (P2-D07, P3-D04). Only M4 itself may open or preload a playlist.
+ * M4's player screen pushes its playlist here as it closes, and it plays on in the background with no gap, as its one
+ * engine never stops (rows 241, 243, P4-D03); removing M4's task then leaves it playing (P4-D04). A Stop releases the session and a new one takes its place; a Stop from
  * outside M4 also closes M4's open screen, or with none stops the service. While the session shows no file, a Play or a
  * voice "play" from outside M4 goes to M4's started screen, whose list plays its saved selection, and with none started
  * nothing plays, as K4's background player is disabled until something is pushed (row 265).
@@ -188,9 +189,19 @@ class PlaybackService : MediaSessionService() {
         return newSession().also { session = it }
     }
 
-    // K4's service has no onTaskRemoved: it stays, so an exit's stop still comes 2 s later (P4-D04)
+    // K4's service has no onTaskRemoved: it stays, so an exit's stop still comes 2 s later, and a pushed playlist plays
+    // on (P4-D04)
     override fun onTaskRemoved(rootIntent: Intent?) {
-        player.stop()
+        if (!engine.isPushed) player.stop()
+    }
+
+    // PlayerService.pushToBackground: taken only while the session shows the playlist M4's screen opened
+    private fun push(): Boolean {
+        if (session == null || player.showsNoPlaylist) return false
+        handler.removeCallbacks(pendingStop)
+        engine.push()
+        foregroundStarted = true
+        return true
     }
 
     override fun onDestroy() {
@@ -274,6 +285,9 @@ class PlaybackService : MediaSessionService() {
         fun stopLater() {
             running?.stopLater()
         }
+
+        // MainActivity.startPushToBackground's local broadcast: true if the service took the playlist
+        fun push(): Boolean = running?.push() ?: false
     }
 }
 

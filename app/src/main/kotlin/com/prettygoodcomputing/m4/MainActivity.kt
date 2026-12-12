@@ -93,6 +93,10 @@ class MainActivity : ComponentActivity() {
 
     private var inPictureInPicture by mutableStateOf(false)
 
+    // the animation M4 closed with after a push, K4's push up
+    internal var pushCloseAnimation = 0
+        private set
+
     // MainActivity.mOrientationEventListener: the angle the device is held at, for the side the player picks itself
     // when lying back
     private val landscapeSide by lazy { LandscapeSideListener(ClockTimers(), ::applyLandscapeSide) }
@@ -227,6 +231,30 @@ class MainActivity : ComponentActivity() {
     private fun leavePlayer() {
         playback.stop()
         exitApp(removeDeleted = true)
+    }
+
+    // MainActivity.onPlayerFragmentFinish with pushToBackground: the file plays on in the service and M4 closes with K4's
+    // push up, keeping its task; a push the service doesn't take, as no playlist shows there yet, stops the player, as
+    // releaseHandOff, and the list shows
+    internal fun pushToBackground() {
+        if (player == null) return
+        player = null
+        list.playerClosed(M4Application.folderSettings.lastPlayItem())
+        M4Application.fileItems.save()
+        if (!PlaybackService.push()) {
+            M4Application.log.v(TAG, "pushToBackground() not taken")
+            playback.stop()
+            return
+        }
+        pushCloseAnimation = R.anim.push_up_out
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, pushCloseAnimation)
+        }
+        finish()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, pushCloseAnimation)
+        }
     }
 
     // the list branch of K4's onStop and onPlay callbacks: a Stop from outside M4 closes it, with the player open

@@ -150,6 +150,11 @@ class PlayerEngine(
 
     override var isStopped = false
         private set
+
+    // PlayerService's controller: M4's screen pushed the open playlist to the background (row 241), until a Stop, a
+    // release, or M4 opening or preloading a playlist
+    var isPushed = false
+        private set
     private var closedByStop = false
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
@@ -176,6 +181,7 @@ class PlayerEngine(
     override fun open(url: String, files: List<String>) {
         log.v(TAG, "open() url = $url, files = ${files.size}")
         if (released) return
+        isPushed = false
         val preloaded = isPreloaded
         isPreloaded = false
         if (preloaded && player.playerError == null && PlaybackRules.sameFiles(preparedFiles, files)) {
@@ -198,6 +204,7 @@ class PlayerEngine(
         if (isPreloaded && url == this.url && PlaybackRules.sameFiles(preparedFiles, files)) return
         preparedFiles = files.toList()
         isPreloaded = true
+        isPushed = false
         load(url, files)
     }
 
@@ -278,6 +285,13 @@ class PlayerEngine(
 
     override fun resume() = resumePlayer()
 
+    // PlayerService.pushToBackground: the playlist plays on, started again if paused, as adoptPlayer resumes it
+    fun push() {
+        if (released) return
+        isPushed = true
+        resumePlayer()
+    }
+
     // PlayerController.resumePlayer and playInternal, with K4's debug toast when the focus is refused
     private fun resumePlayer() {
         focusRules.clearResume()
@@ -287,7 +301,7 @@ class PlayerEngine(
                 true -> resumeInternal()
                 false -> {
                     if (seeks.repeat) seeks.cancel()
-                    focus.showRefused()
+                    focus.showRefused(isPushed)
                 }
             }
         }
@@ -322,6 +336,7 @@ class PlayerEngine(
 
     // PlayerFragment.stopPlayer also stops a repeat and the speed
     override fun stop() {
+        isPushed = false
         cancelSpeed()
         stopPlayer()
         closedByStop = true
@@ -462,6 +477,7 @@ class PlayerEngine(
     override fun release() {
         if (released) return
         released = true
+        isPushed = false
         setPlaybackState()
         player.playWhenReady = false
         player.release()

@@ -1,0 +1,143 @@
+package com.prettygoodcomputing.m4.player
+
+import android.app.ActivityManager
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.animation.AlphaAnimation
+import android.view.animation.AnimationSet
+import android.view.animation.AnimationUtils
+import android.view.animation.TranslateAnimation
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.prettygoodcomputing.m4.M4Application
+import com.prettygoodcomputing.m4.MainActivity
+import com.prettygoodcomputing.m4.R
+import com.prettygoodcomputing.m4.testing.Covers
+import java.util.Collections
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The push to the background on a device, through MainActivity's push until step 6's swipe up calls it: the playing file
+ * plays on in the service with no pause and M4 closes with K4's push up, and removing M4's task leaves it playing; a
+ * push before the service shows the playlist stops it, and the list stays. The position is the engine's, which it stores
+ * on the file's record every second. The clip is a minute of silence with no video track, as in PlaybackServiceTest.
+ */
+@RunWith(AndroidJUnit4::class)
+class BackgroundPlaybackTest {
+    private val device = DeviceSupport()
+    private val context = device.context
+
+    @Before
+    fun prepareDevice() {
+        device.grantPermissions()
+        device.markFullScreenHintSeen()
+    }
+
+    // a pushed file must not play on into the next case
+    @After
+    fun stopService() {
+        device.stopServiceAndDeleteClips()
+        device.waitFor("the service to stop") { !device.serviceRunning() && device.mediaNotifications().isEmpty() }
+    }
+
+    private fun closedM4(activity: MainActivity): Boolean = activity.isFinishing || activity.isDestroyed
+
+    private fun position(url: String): Long = M4Application.fileItems[url].position
+
+    private fun waitForPlayingOn(url: String, what: String) {
+        val from = device.onMain { position(url) }
+        device.waitFor(what, { "at ${position(url)} from $from" }) { position(url) >= from + 2_000L }
+    }
+
+    @Test
+    @Covers(241, 244)
+    fun aPushPlaysOnInTheServiceWithNoPauseAndM4ClosesWithThePushUp() {
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.onMain { activity.play(long, listOf(long)) }
+            device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                activity.playback.controller?.isPlaying == true
+            }
+            device.waitFor("the media notification") { device.platformToken() != null }
+            val states = Collections.synchronizedList(mutableListOf<Int>())
+            val session = device.onMain {
+                MediaController(context, device.platformToken()!!).apply {
+                    registerCallback(
+                        object : MediaController.Callback() {
+                            override fun onPlaybackStateChanged(state: PlaybackState?) {
+                                states += state?.state ?: PlaybackState.STATE_NONE
+                            }
+                        },
+                        Handler(Looper.getMainLooper()),
+                    )
+                }
+            }
+            assertEquals(PlaybackState.STATE_PLAYING, device.onMain { session.playbackState?.state })
+
+            device.onMain { activity.pushToBackground() }
+            device.waitFor("M4 to close") { activity.isDestroyed }
+            assertEquals("K4's push up", R.anim.push_up_out, device.onMain { activity.pushCloseAnimation })
+
+            waitForPlayingOn(long, "the file to play on in the background")
+            assertTrue("the service stays in the foreground", device.serviceInForeground())
+            assertNotNull("the playing notification stays", device.playingNotification())
+            assertNull("no idle notification", device.idleNotification())
+            assertEquals(PlaybackState.STATE_PLAYING, device.onMain { session.playbackState?.state })
+            assertTrue("never paused on the way: $states", device.onMain { states.all { it == PlaybackState.STATE_PLAYING } })
+
+            // P4-D04: as K4's service, which has no onTaskRemoved
+            device.onMain {
+                context.getSystemService(ActivityManager::class.java).appTasks.forEach { runCatching { it.finishAndRemoveTask() } }
+            }
+            SystemClock.sleep(1_000)
+            waitForPlayingOn(long, "the file to play on with M4's task removed")
+            assertTrue("never paused with the task removed: $states", device.onMain { states.all { it == PlaybackState.STATE_PLAYING } })
+        }
+    }
+
+    @Test
+    @Covers(244)
+    fun thePushUpIsK4s() {
+        val push = AnimationUtils.loadAnimation(context, R.anim.push_up_out) as AnimationSet
+        assertEquals(listOf(TranslateAnimation::class.java, AlphaAnimation::class.java), push.animations.map { it.javaClass })
+        assertTrue(push.animations.all { it.duration == 200L })
+    }
+
+    // K4's releaseHandOff: a push the service didn't take, here before the playlist reached it, is stopped
+    @Test
+    @Covers(243)
+    fun aPushTheServiceDoesntTakeStopsThePlayerAndTheListStays() {
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            device.waitFor("the idle notification") { device.idleNotification() != null }
+
+            device.onMain {
+                activity.play(long, listOf(long))
+                activity.pushToBackground()
+            }
+            SystemClock.sleep(3_000)
+
+            assertFalse("M4 stays open", device.onMain { closedM4(activity) })
+            assertFalse("the list shows", device.onMain { activity.playerShown })
+            assertNull(device.onMain { activity.playback.controller })
+            assertNull("nothing plays", device.playingNotification())
+            assertNotNull("only the idle notification", device.idleNotification())
+            assertEquals("the file never played", 0L, device.onMain { position(long) })
+        }
+    }
+}

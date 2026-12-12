@@ -55,8 +55,8 @@ class AudioFocus(
         }
     }
 
-    fun showRefused() {
-        Toast.makeText(context, REFUSED_TOAST, Toast.LENGTH_SHORT).show()
+    fun showRefused(pushed: Boolean) {
+        Toast.makeText(context, if (pushed) PUSHED_REFUSED_TOAST else REFUSED_TOAST, Toast.LENGTH_SHORT).show()
     }
 
     fun registerNoisy() {
@@ -93,8 +93,9 @@ class AudioFocus(
     }
 
     companion object {
-        // PlayerController.resumePlayer's toast with PlayerFragment's tag, as the engine plays only while the player
-        // shows; PlayerService's tag comes with the push to the background (row 241)
+        // PlayerController.resumePlayer's toast with PlayerFragment's tag while the player shows, and with
+        // PlayerService's once the playlist was pushed to the background (P4-D10)
         const val REFUSED_TOAST = "PF.PlayerController requestAudioFocusGranted failed"
+        const val PUSHED_REFUSED_TOAST = "PS.PlayerController requestAudioFocusGranted failed"
     }
 }
