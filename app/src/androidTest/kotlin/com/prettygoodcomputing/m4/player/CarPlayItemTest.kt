@@ -63,11 +63,14 @@ class CarPlayItemTest {
     @After
     fun tearDown() {
         try {
-            (opened ?: device.onMain(::resumedMainActivity))?.let { activity ->
-                device.onMain { activity.exitFromDrawer() }
-                device.waitFor("the screen the service opened to close") { activity.isDestroyed }
+            try {
+                (opened ?: device.onMain(::resumedMainActivity))?.let { activity ->
+                    device.onMain { activity.exitFromDrawer() }
+                    device.waitFor("the screen the service opened to close") { activity.isDestroyed }
+                }
+            } finally {
+                device.stopServiceAndDeleteClips()
             }
-            device.stopServiceAndDeleteClips()
         } finally {
             settings.setSelectedFolders(savedFolders)
             settings.setLastSelectedFolder(savedLastFolder)
