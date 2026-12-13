@@ -42,7 +42,8 @@ import org.junit.runner.RunWith
  * minute of silence with no video track, since the emulator's hardware video decoder gives no frame without a screen
  * to draw on and the player would never leave buffering; the other is the unit tests' 5 s clip. While no file shows,
  * a Play from outside M4 reaches M4's started list, and with M4 in the background play, seek and skip from outside play
- * nothing. A media browser from outside M4, as Android Auto's, browses the service with M4 closed.
+ * nothing. A media browser from outside M4, as Android Auto's, browses the service with M4 closed. A start another app
+ * sends stops the service at once with M4 closed, leaves it to a bound browser, and with M4 open changes nothing.
  */
 @RunWith(AndroidJUnit4::class)
 class PlaybackServiceTest {
@@ -288,6 +289,18 @@ class PlaybackServiceTest {
         }
     }
 
+    private fun assumeNoServiceLeftBound() {
+        assertFalse("M4 is closed", serviceRunning())
+        val leftUntil = SystemClock.elapsedRealtime() + 15_000
+        while (device.serviceAlive() && SystemClock.elapsedRealtime() < leftUntil) SystemClock.sleep(100)
+        val left = device.shell("dumpsys activity services ${context.packageName}/${PlaybackService::class.java.name}")
+        Log.i("PlaybackServiceTest", "the service before browsing: $left")
+        assumeTrue(
+            "a service left from an earlier test, still bound, gives an outside browser a released session or none (P4-D108)",
+            !device.serviceAlive(),
+        )
+    }
+
     @Test
     fun withM4ClosedABrowserFromOutsideGetsK4sRootAndFoldersAndTheServicePostsNothing() {
         val settings = M4Application.folderSettings
@@ -295,15 +308,7 @@ class PlaybackServiceTest {
         val folders = listOf("A", "B", "C").map { "content://com.android.externalstorage.documents/tree/primary%3AM4Car$it" }
         settings.setSelectedFolders(folders)
         try {
-            assertFalse("M4 is closed", serviceRunning())
-            val leftUntil = SystemClock.elapsedRealtime() + 15_000
-            while (device.serviceAlive() && SystemClock.elapsedRealtime() < leftUntil) SystemClock.sleep(100)
-            val left = device.shell("dumpsys activity services ${context.packageName}/${PlaybackService::class.java.name}")
-            Log.i("PlaybackServiceTest", "the service before browsing: $left")
-            assumeTrue(
-                "a service left from an earlier test, still bound, gives an outside browser a released session or none (P4-D108)",
-                !device.serviceAlive(),
-            )
+            assumeNoServiceLeftBound()
             val browsed = browse {
                 SystemClock.sleep(1_000)
                 assertTrue("the service runs for the browser, not started", device.serviceBound())
@@ -483,5 +488,76 @@ class PlaybackServiceTest {
             assertTrue("the service stays with the idle notification: ${foregroundState()}", serviceRunning() && device.idleNotification() != null)
             assertEquals(3, plays.get())
         }
+    }
+
+    // another app's start, as the shell sends it, which Android ends M4 for unless the service then goes to the
+    // foreground (P4-D115)
+    private fun startFromOutside(action: String) =
+        device.shell("am start-foreground-service -n ${context.packageName}/${PlaybackService::class.java.name} -a $action")
+
+    private fun refusedStarts(): Int = device.shell("logcat -d -e start.M4.didn.t.send").lines().count { it.contains("a start M4 didn't send") }
+
+    private fun shutdownNotificationShown() =
+        context.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == SHUTDOWN_NOTIFICATION_ID }
+
+    // Android ends an app at once when a service it started for the foreground stops before going there
+    private fun startFromOutsideAndWaitForItsStop(action: String) {
+        val before = refusedStarts()
+        startFromOutside(action)
+        waitFor("$action: the service to take the start") { refusedStarts() > before }
+        waitFor("$action: the service to stop", ::foregroundState) { !serviceRunning() }
+        SystemClock.sleep(2_000)
+        assertFalse("$action: still stopped", serviceRunning())
+        assertEquals("$action: no notification", 0, device.mediaNotifications().size)
+        assertFalse("$action: the shutdown notification went", shutdownNotificationShown())
+    }
+
+    @Test
+    fun withM4ClosedAStartFromAnotherAppStopsTheServiceAtOnceAndM4Lives() {
+        assertFalse("M4 is closed", serviceRunning())
+        startFromOutsideAndWaitForItsStop(UNKNOWN_ACTION)
+        startFromOutsideAndWaitForItsStop(M4_START_ACTION)
+    }
+
+    @Test
+    fun withOnlyABrowserBoundAStartFromAnotherAppLeavesTheServiceToTheBrowser() {
+        assertFalse("M4 is closed", serviceRunning())
+        if (device.serviceBound()) {
+            Log.i("PlaybackServiceTest", "a service left bound from an earlier test, with no session (P4-D108, P4-D113)")
+            startFromOutsideAndWaitForItsStop(UNKNOWN_ACTION)
+            return
+        }
+        browse {
+            startFromOutsideAndWaitForItsStop(UNKNOWN_ACTION)
+            assertTrue("the service lives on for the browser", device.serviceBound())
+        }
+    }
+
+    @Test
+    fun withM4OpenAStartFromAnotherAppKeepsTheIdleNotificationInTheForeground() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var activity: MainActivity
+            scenario.onActivity { activity = it }
+            waitFor("the idle notification in the foreground", ::foregroundState) {
+                device.serviceInForeground() && device.idleNotification() != null
+            }
+            val since = device.serviceActiveSince()
+            for (action in listOf(UNKNOWN_ACTION, M4_START_ACTION)) {
+                val before = refusedStarts()
+                startFromOutside(action)
+                waitFor("$action: the service to take the start") { refusedStarts() > before }
+            }
+            SystemClock.sleep(2_000)
+            assertTrue("still running in the foreground: ${foregroundState()}", serviceRunning() && device.serviceInForeground())
+            assertEquals("the same service", since, device.serviceActiveSince())
+            assertNotNull(device.idleNotification())
+            assertFalse("M4 stays open", onMain { activity.isFinishing })
+        }
+    }
+
+    private companion object {
+        const val UNKNOWN_ACTION = "com.example.UNKNOWN"
+        const val M4_START_ACTION = "com.prettygoodcomputing.m4.player.START"
+        const val SHUTDOWN_NOTIFICATION_ID = 200
     }
 }

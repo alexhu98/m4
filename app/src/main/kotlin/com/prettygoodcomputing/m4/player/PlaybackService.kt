@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.player
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.UiModeManager
 import android.content.Context
@@ -43,6 +44,7 @@ import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.store.FolderUrls
+import java.util.UUID
 
 /**
  * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 starts
@@ -59,7 +61,8 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
  * screen in split screen or picture-in-picture, the volume turned down to 0 pauses the file, and the screen then exits
  * (row 133). Media browsers, Android Auto's among them, browse K4's tree of the selected folders and their cached lists
  * (rows 260, 262, 263), and an item picked there pauses the background player and goes to M4's started screen, or with
- * none is saved as the last played file and M4 opens on it (row 259).
+ * none is saved as the last played file and M4 opens on it (row 259). An exit before the service took M4's start stops
+ * it 10 s after it starts (P4-D58); a start M4 didn't send stops it at once unless something needs it (P4-D115).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -72,6 +75,7 @@ class PlaybackService : MediaLibraryService() {
     private var tapUrl = ""
     private var foregroundStarted = false
     private var stoppedFromOutside = false
+    private var startedByM4 = false
     private val pendingStop = Runnable { stopForegroundService() }
     private val bluetoothWatch = BluetoothWatch(M4Application.bluetoothPlayGuard)
     private val nextPlayIgnore = NextPlayIgnore(SystemClock::elapsedRealtime)
@@ -111,15 +115,72 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val result = super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_START) start()
+        when {
+            intent == null || isMedia3Action(intent) -> {}
+            intent.action == ACTION_START && intent.getStringExtra(EXTRA_START_TOKEN) == startToken -> start()
+            else -> refuseStart(intent, startId)
+        }
         return result
     }
 
-    // PlayerService's START_SERVICE_ACTION; the screen's onStart decides whether a background player stays (P4-D03)
+    // PlayerService's START_SERVICE_ACTION; the screen's onStart decides whether a background player stays (P4-D03). An
+    // exit since this start was sent stops the service 10 s later (P4-D58)
     private fun start() {
         handler.removeCallbacks(pendingStop)
+        startedByM4 = true
         if (session == null) session = newSession()
         showIdleIfNothingShows()
+        if (exitedSinceStart) {
+            exitedSinceStart = false
+            handler.postDelayed(pendingStop, PlaybackRules.STOP_FOREGROUND_SERVICE_DELAY_LONG)
+        }
+    }
+
+    // a media button, a notification's custom action, or the start Media3 sends as its notification goes to the
+    // foreground
+    private fun isMedia3Action(intent: Intent): Boolean =
+        intent.action == Intent.ACTION_MEDIA_BUTTON || intent.action == MEDIA3_CUSTOM_ACTION ||
+            (intent.action == null && intent.hasExtra(MEDIA3_START_SELF))
+
+    // a start M4 didn't send, which Android would end M4 for if it came through startForegroundService and nothing then
+    // went to the foreground: a service M4 started, or one a screen, a shown file or a pushed playlist needs, stays in
+    // the foreground, else it stops at once as Media3 stops for a start it can't take, leaving its session to whoever is
+    // bound (P4-D115)
+    private fun refuseStart(intent: Intent, startId: Int) {
+        val session = session
+        val needed = startedByM4 || screen != null || engine.isPushed || (session != null && !showsNothing(session))
+        M4Application.log.w(TAG, "a start M4 didn't send: action ${intent.action}, needed $needed")
+        if (needed) {
+            holdForeground()
+            return
+        }
+        startForegroundOrLog(SHUTDOWN_NOTIFICATION_ID, PlayingNotification.shutdown(this))
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        session?.let(::cancelNotification)
+        stopSelf(startId)
+    }
+
+    // the notification shown goes to the foreground again, as Media3 takes a paused file's out of it
+    private fun holdForeground() {
+        val session = session ?: newSession().also { session = it }
+        if (showsNothing(session)) {
+            showIdle(session)
+            return
+        }
+        val id = PlayingNotification.notificationId(session)
+        val shown = getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull { it.id == id }
+        when (shown) {
+            null -> showIdle(session)
+            else -> startForegroundOrLog(id, shown.notification)
+        }
+    }
+
+    private fun startForegroundOrLog(id: Int, notification: Notification) {
+        try {
+            ServiceCompat.startForeground(this, id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } catch (e: IllegalStateException) {
+            M4Application.log.w(TAG, "the service couldn't go to the foreground: $e")
+        }
     }
 
     // PlayerService's onStopBackgroundService
@@ -135,6 +196,7 @@ class PlaybackService : MediaLibraryService() {
         val released = session
         session = null
         foregroundStarted = false
+        startedByM4 = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         released?.let(::release)
         stopSelf()
@@ -359,6 +421,15 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         private const val TAG = "PlaybackService"
         private const val ACTION_START = "com.prettygoodcomputing.m4.player.START"
+        private const val EXTRA_START_TOKEN = "com.prettygoodcomputing.m4.player.START_TOKEN"
+        private const val MEDIA3_CUSTOM_ACTION = "androidx.media3.session.CUSTOM_NOTIFICATION_ACTION"
+        private const val MEDIA3_START_SELF = "androidx.media3.session.intent.uid"
+        private const val SHUTDOWN_NOTIFICATION_ID = 200
+
+        // only M4's own process knows it, as Media3 marks its own start intent: Android names no sender of a start
+        // intent (P4-D124)
+        private val startToken = UUID.randomUUID().toString()
+        private var exitedSinceStart = false
 
         // K4's local broadcasts within M4's one process, on the main thread
         internal var running: PlaybackService? = null
@@ -368,15 +439,19 @@ class PlaybackService : MediaLibraryService() {
 
         // PlayerService.startService, from the screen's onCreate
         fun start(context: Context) {
+            exitedSinceStart = false
             try {
-                context.startService(Intent(context, PlaybackService::class.java).setAction(ACTION_START))
+                context.startService(
+                    Intent(context, PlaybackService::class.java).setAction(ACTION_START).putExtra(EXTRA_START_TOKEN, startToken),
+                )
             } catch (e: IllegalStateException) {
                 M4Application.log.w(TAG, "the service couldn't start: $e")
             }
         }
 
-        // MainActivity.stopBackgroundService, from its exitApp
+        // MainActivity.stopBackgroundService, from its exitApp; remembered for a start not yet taken (P4-D58)
         fun stopLater() {
+            exitedSinceStart = true
             running?.stopLater()
         }
 

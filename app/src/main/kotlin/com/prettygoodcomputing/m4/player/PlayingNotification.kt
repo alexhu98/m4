@@ -124,11 +124,7 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
         // PlayerService.buildNotification with nothing playing: Play and Stop, both in the compact view, and no title,
         // under the session's own id, so the playing notification takes its place
         fun idle(context: Context, session: MediaSession, tapUrl: String): Notification {
-            NotificationManagerCompat.from(context).createNotificationChannel(
-                NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-                    .setName(context.getString(R.string.channel_playing))
-                    .build(),
-            )
+            createChannel(context)
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setContentTitle("")
                 .setContentIntent(tapIntent(context, tapUrl))
@@ -143,6 +139,23 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
                 .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1))
                 .build()
         }
+
+        // Media3's shutdown notification, for a start the service takes to the foreground only to stop at once
+        fun shutdown(context: Context): Notification {
+            createChannel(context)
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_icon)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                .setSilent(true)
+                .build()
+        }
+
+        private fun createChannel(context: Context) = NotificationManagerCompat.from(context).createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName(context.getString(R.string.channel_playing))
+                .build(),
+        )
 
         // MediaButtonReceiver.buildMediaButtonPendingIntent: the button's key goes to the session through the service
         private fun mediaAction(
