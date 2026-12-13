@@ -58,10 +58,13 @@ class BackgroundPlaybackTest {
     // a pushed file must not play on into the next case
     @After
     fun stopService() {
-        device.stopServiceAndDeleteClips()
-        settings.setSelectedFolders(savedFolders)
-        settings.setLastSelectedFolder(savedLastFolder)
-        settings.setLastSelectedItems(savedLastItems)
+        try {
+            device.stopServiceAndDeleteClips()
+        } finally {
+            settings.setSelectedFolders(savedFolders)
+            settings.setLastSelectedFolder(savedLastFolder)
+            settings.setLastSelectedItems(savedLastItems)
+        }
         device.waitFor("the service to stop") { !device.serviceRunning() && device.mediaNotifications().isEmpty() }
     }
 

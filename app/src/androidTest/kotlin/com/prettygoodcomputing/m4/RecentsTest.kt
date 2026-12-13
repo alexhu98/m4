@@ -35,10 +35,13 @@ class RecentsTest {
 
     @After
     fun putBack() {
-        device.stopServiceAndDeleteClips()
-        settings.setSelectedFolders(savedFolders)
-        settings.setLastSelectedFolder(savedLastFolder)
-        settings.setLastSelectedItems(savedLastItems)
+        try {
+            device.stopServiceAndDeleteClips()
+        } finally {
+            settings.setSelectedFolders(savedFolders)
+            settings.setLastSelectedFolder(savedLastFolder)
+            settings.setLastSelectedItems(savedLastItems)
+        }
     }
 
     private fun playFromFolder(index: Int, test: (MainActivity) -> Unit) {

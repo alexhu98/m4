@@ -73,12 +73,15 @@ class DeviceSupport {
             .bufferedReader().use { it.readText() }
 
     fun stopServiceAndDeleteClips() {
-        if (serviceRunning()) {
-            onMain { PlaybackService.stopLater() }
-            waitFor("the service's own stop") { !serviceRunning() }
+        try {
+            if (serviceRunning()) {
+                onMain { PlaybackService.stopLater() }
+                waitFor("the service's own stop") { !serviceRunning() }
+            }
+        } finally {
+            context.stopService(Intent(context, PlaybackService::class.java))
+            clips.deleteRecursively()
         }
-        context.stopService(Intent(context, PlaybackService::class.java))
-        clips.deleteRecursively()
     }
 
     // the clip copied from the test assets, with a fresh record

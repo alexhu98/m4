@@ -2,7 +2,6 @@ package com.prettygoodcomputing.m4
 
 import android.content.pm.PackageManager
 import android.os.Build
-import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -10,7 +9,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.prettygoodcomputing.m4.core.StartupPermissions
-import com.prettygoodcomputing.m4.player.PlaybackService
+import com.prettygoodcomputing.m4.player.DeviceSupport
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,9 +24,7 @@ class PermissionPromptTest {
 
     // M4 leaves its service running after the screen goes without an exit, as K4
     @After
-    fun stopService() {
-        context.stopService(Intent(context, PlaybackService::class.java))
-    }
+    fun stopService() = DeviceSupport().stopServiceAndDeleteClips()
 
     @Test
     fun firstStartAsksOnlyWhenAndroidHasSomethingToAsk() {

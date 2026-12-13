@@ -48,6 +48,8 @@ class CappedGateTest(unittest.TestCase):
             "{ ./gradlew build; }",
             "./gradlew build>log 2>&1",
             "ls\n./gradlew build",
+            "./gradlew -q",
+            "bash gradlew -q",
         ]:
             with self.subTest(command=command):
                 self.assertTrue(denied(command))
@@ -83,6 +85,7 @@ class CappedGateTest(unittest.TestCase):
             "scripts/capped sh ./gradlew build",
             "bash scripts/run-tests.sh",
             "./gradlew --stop -q",
+            "bash gradlew --stop -q",
             "# ./gradlew build\nls",
             "ps aux | grep emulator",
             "~/Android/Sdk/platform-tools/adb devices > /tmp/emulator 2>&1",

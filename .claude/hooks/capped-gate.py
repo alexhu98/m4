@@ -26,7 +26,8 @@ WRAPPERS = {
 KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "do", "while", "until"}
 SHELLS = {"sh", "bash", "dash", "zsh", "ksh"}
 HEAVY = {"gradlew", "gradle", "emulator"}
-NO_DAEMON = {"--stop", "--status", "--version", "-v", "--help", "-h", "-q"}
+NO_DAEMON = {"--stop", "--status", "--version", "-v", "--help", "-h"}
+QUIET = {"-q", "--quiet"}
 
 
 class Segment:
@@ -143,6 +144,10 @@ def parse(command):
     return [s for s in segments if s.words or s.heredocs], substitutions
 
 
+def starts_no_daemon(args):
+    return any(a in NO_DAEMON for a in args) and all(a in NO_DAEMON or a in QUIET for a in args)
+
+
 def uncapped_in(command, capped=False):
     segments, substitutions = parse(command)
     for text in substitutions:
@@ -190,7 +195,7 @@ def uncapped_segment(segment, capped):
         return None if capped else "java GradleWrapperMain"
     if name not in HEAVY:
         return None
-    if name != "emulator" and args and all(a in NO_DAEMON for a in args):
+    if name != "emulator" and starts_no_daemon(args):
         return None
     return None if capped else words[i]
 
@@ -211,7 +216,7 @@ def uncapped_shell(args, heredocs, capped):
         script = os.path.basename(args[i])
         if script in HEAVY and not capped:
             rest = args[i + 1:]
-            if script == "emulator" or not rest or not all(a in NO_DAEMON for a in rest):
+            if script == "emulator" or not starts_no_daemon(rest):
                 return args[i]
         return None
     for body in heredocs:
