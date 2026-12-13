@@ -187,6 +187,22 @@ class SessionPlayerTest {
     }
 
     @Test
+    @Covers(243)
+    fun theServicesOwnStopShowsNoPlaylistAndShutsNothing() {
+        val a = long("a.mp4")
+        openAndPlay(a, listOf(a))
+
+        sessionPlayer.close()
+        run(engine.player).untilPendingCommandsAreFullyHandled()
+
+        assertTrue(sessionPlayer.showsNoPlaylist)
+        assertEquals(MediaMetadata.EMPTY, sessionPlayer.mediaMetadata)
+        assertEquals(listOf("stop"), calls)
+        assertEquals(0, stops)
+        assertFalse(engine.player.playWhenReady)
+    }
+
+    @Test
     fun playAndPauseGoThroughTheHolderSoItsSavesRun() {
         val a = long("a.mp4")
         openAndPlay(a, listOf(a))

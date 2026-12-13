@@ -1,13 +1,18 @@
 package com.prettygoodcomputing.m4.player
 
 import android.app.ActivityManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.service.media.MediaBrowserService
 import android.view.animation.AlphaAnimation
 import android.view.animation.AnimationSet
 import android.view.animation.AnimationUtils
@@ -240,6 +245,57 @@ class BackgroundPlaybackTest {
             assertNull("nothing plays", device.playingNotification())
             assertNotNull("only the idle notification", device.idleNotification())
             assertEquals("the file never played", 0L, device.onMain { position(long) })
+        }
+    }
+
+    // K4's stopForegroundService releases its controller: a service SystemUI's media resumption keeps bound after M4's
+    // exit (P4-D108, P4-D123) lives on with nothing to push, so a push before the next playlist reaches it is stopped.
+    // The earlier playlist opens with no player screen, as AudioFocusTest's, so only the service's own stop ends it, as
+    // the emulator cases' teardown does
+    @Test
+    @Covers(243)
+    fun aServiceKeptBoundAfterAnExitKeepsNoPlaylistForTheNextPush() {
+        val earlier = device.clip("silence-1min.mp4", "earlier.mp4")
+        val long = device.clip("silence-1min.mp4", "long.mp4")
+        val binding = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {}
+
+            override fun onServiceDisconnected(name: ComponentName?) {}
+        }
+        val browserAction = Intent(context, PlaybackService::class.java).setAction(MediaBrowserService.SERVICE_INTERFACE)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var activity: MainActivity
+                scenario.onActivity { activity = it }
+                device.onMain { activity.playback.open(earlier, listOf(earlier)) }
+                device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
+                    activity.playback.controller?.isPlaying == true
+                }
+                assertTrue("bound as SystemUI binds it", context.bindService(browserAction, binding, Context.BIND_AUTO_CREATE))
+            }
+            device.onMain { PlaybackService.stopLater() }
+            device.waitFor("the service's own stop, the service kept bound") { device.serviceBound() }
+            val earlierPosition = device.onMain { position(earlier) }
+
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var activity: MainActivity
+                scenario.onActivity { activity = it }
+                device.waitFor("the idle notification") { device.idleNotification() != null }
+
+                device.onMain {
+                    activity.play(long, listOf(long))
+                    activity.pushToBackground()
+                }
+                SystemClock.sleep(3_000)
+
+                assertFalse("M4 stays open", device.onMain { closedM4(activity) })
+                assertFalse("the list shows", device.onMain { activity.playerShown })
+                assertNull("nothing plays", device.playingNotification())
+                assertEquals("the earlier file never played again", earlierPosition, device.onMain { position(earlier) })
+                assertEquals("the file never played", 0L, device.onMain { position(long) })
+            }
+        } finally {
+            context.unbindService(binding)
         }
     }
 

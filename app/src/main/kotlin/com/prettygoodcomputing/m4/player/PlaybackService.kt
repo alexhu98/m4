@@ -131,7 +131,7 @@ class PlaybackService : MediaLibraryService() {
     // PlayerService.stopForegroundService
     private fun stopForegroundService() {
         handler.removeCallbacks(pendingStop)
-        engine.stop()
+        player.close()
         val released = session
         session = null
         foregroundStarted = false

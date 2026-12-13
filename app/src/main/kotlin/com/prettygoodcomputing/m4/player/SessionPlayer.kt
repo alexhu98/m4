@@ -17,7 +17,8 @@ import com.prettygoodcomputing.m4.core.store.FileItemStore
  * so its saves run as they do for M4's own buttons; Next and Previous seek forward and back, fast forward plays the next
  * file and rewind seeks back; Stop also shuts the service. Its metadata is K4's now-playing info, blank until a playlist
  * opens and after a stop or a full focus loss. A preloaded playlist stays out of sight, as K4 prepares it in the player screen, not the
- * service, and so does one a Stop closed, which only an open plays again, and an engine that never opened one: no file,
+ * service, and so does one a Stop or the service's own stop closed, which only an open plays again, and an engine that
+ * never opened one: no file,
  * so only the idle notification, and no command but the screen's surface, Play and a voice "play" (which
  * PlaybackSessionCallback sends to M4's list; this player ignores Play and Pause), Stop (the idle notification's) and
  * release until a playlist opens. Repeat and shuffle never change the engine's modes: K4 shows their values in a
@@ -74,6 +75,13 @@ class SessionPlayer(
 
     // the holder's stop changed what the session shows
     fun refresh() = invalidateState()
+
+    // PlayerService.stopForegroundService's mController.release()
+    fun close() {
+        holder.stop()
+        stopped = true
+        invalidateState()
+    }
 
     fun prepare(url: String, files: List<String>) {
         holder.prepare(url, files)
