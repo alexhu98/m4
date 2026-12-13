@@ -257,6 +257,7 @@ class PlayerEngine(
     }
 
     override fun playItem(url: String): Boolean {
+        log.v(TAG, "playItem() url = $url")
         var ready = true
         if (released) return ready
         if (!files[url].deleted) {

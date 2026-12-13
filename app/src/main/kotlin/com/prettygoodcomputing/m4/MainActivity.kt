@@ -34,6 +34,7 @@ import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
 import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.core.remote.Cancelable
+import com.prettygoodcomputing.m4.core.store.FolderUrls
 import com.prettygoodcomputing.m4.folders.FoldersActivity
 import com.prettygoodcomputing.m4.list.FolderListModel
 import com.prettygoodcomputing.m4.list.ListScreen
@@ -285,7 +286,8 @@ class MainActivity : ComponentActivity() {
     // through the session's release and onPlaybackClosed; a Play from outside M4 plays the list's saved selection, as
     // the session shows no file only with the list. In split screen or picture-in-picture, the volume turned down to 0
     // paused the player's file: PlayerController.updatePosition's exitApp(), whose onStop then stops and closes the player.
-    // The repeat button's onBrightnessControl toggles the brightness, list or player
+    // The repeat button's onBrightnessControl toggles the brightness, list or player. A car's onPlayFromMediaId plays
+    // the item
     private val sessionScreen = object : PlaybackService.Screen {
         override fun sessionStopped() {
             if (player == null) exitApp(removeDeleted = true)
@@ -299,6 +301,27 @@ class MainActivity : ComponentActivity() {
         override fun zeroVolume() = exitApp(removeDeleted = false)
 
         override fun toggleBrightness() = brightness.toggle()
+
+        override fun playFromCar(url: String) = playPicked(url)
+    }
+
+    // the onPlayFromMediaId branches: with the player showing, an item of the folder it plays from plays in its playlist,
+    // and one of another folder closes it and plays that folder's list; with the list, the item plays with the page's
+    // list, listed there or not
+    private fun playPicked(url: String) {
+        M4Application.log.v(TAG, "playPicked() url = $url, player shown = ${player != null}")
+        if (player == null) {
+            list.onPlay(url, list.fileList(list.currentFolder))
+            return
+        }
+        val folder = FolderUrls.parseSelectedFolder(url)
+        if (folder == M4Application.folderSettings.lastSelectedFolder()) {
+            playback.playItem(url)
+            return
+        }
+        playback.stop()
+        closePlayer(exitApp = false)
+        play(url, list.fileList(folder))
     }
 
     // MainActivity.onStart: with auto play, a playlist pushed to the background goes back to the player if the service

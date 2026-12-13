@@ -174,17 +174,20 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
 
         // PlayerService.buildNotification's content intent: opens M4 afresh with the playing file; auto play from it
         // waits for row 276
-        fun tapIntent(context: Context, url: String): PendingIntent {
+        fun tapIntent(context: Context, url: String): PendingIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_LAUNCH_APP,
+            launchIntent(context, url),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        // also PlayerService.onPlayFromMediaId's launch of M4 on a car's pick
+        fun launchIntent(context: Context, url: String): Intent {
             val intent = Intent(context, MainActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)
                 .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (url.isNotEmpty()) intent.data = Uri.parse(url)
-            return PendingIntent.getActivity(
-                context,
-                REQUEST_LAUNCH_APP,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            return intent
         }
     }
 }

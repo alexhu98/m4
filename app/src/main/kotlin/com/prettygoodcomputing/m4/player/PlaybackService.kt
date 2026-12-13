@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.core.app.ServiceCompat
@@ -37,9 +38,11 @@ import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.CarBrowseTree
+import com.prettygoodcomputing.m4.core.playback.NextPlayIgnore
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.player.AutoPlay
+import com.prettygoodcomputing.m4.core.store.FolderUrls
 
 /**
  * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 starts
@@ -55,7 +58,8 @@ import com.prettygoodcomputing.m4.core.player.AutoPlay
  * nothing plays, as K4's background player is disabled until something is pushed (row 265). Pushed, or with M4's
  * screen in split screen or picture-in-picture, the volume turned down to 0 pauses the file, and the screen then exits
  * (row 133). Media browsers, Android Auto's among them, browse K4's tree of the selected folders and their cached lists
- * (rows 260, 262, 263).
+ * (rows 260, 262, 263), and an item picked there pauses the background player and goes to M4's started screen, or with
+ * none is saved as the last played file and M4 opens on it (row 259).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -70,6 +74,7 @@ class PlaybackService : MediaLibraryService() {
     private var stoppedFromOutside = false
     private val pendingStop = Runnable { stopForegroundService() }
     private val bluetoothWatch = BluetoothWatch(M4Application.bluetoothPlayGuard)
+    private val nextPlayIgnore = NextPlayIgnore(SystemClock::elapsedRealtime)
 
     override fun onCreate() {
         super.onCreate()
@@ -188,6 +193,11 @@ class PlaybackService : MediaLibraryService() {
             onStopFromOutside = { stoppedFromOutside = true },
             onPlayWithNoFile = { handler.post(::playFromScreen) },
             library = library,
+            onPlayFromMediaId = { mediaId ->
+                if (screen != null) nextPlayIgnore.picked()
+                handler.post { playFromMediaId(mediaId) }
+            },
+            ignoresPlay = nextPlayIgnore::ignoresPlay,
         ),
     )
         .setId("${sessionsBuilt++}")
@@ -292,6 +302,25 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    // PlayerService.onPlayFromMediaId: the background player pauses, then the local broadcast to MainActivity, else M4
+    // opens afresh on the item from its folder (P4-D02)
+    private fun playFromMediaId(mediaId: String) {
+        M4Application.log.v(TAG, "onPlayFromMediaId() mediaId = $mediaId, screen = ${screen != null}, pushed = ${engine.isPushed}")
+        if (engine.isPushed) engine.pause()
+        screen?.let {
+            it.playFromCar(mediaId)
+            return
+        }
+        val settings = M4Application.folderSettings
+        settings.setLastSelectedFolder(FolderUrls.parseSelectedFolder(mediaId))
+        settings.setLastPlayItem(mediaId)
+        try {
+            startActivity(PlayingNotification.launchIntent(this, mediaId))
+        } catch (e: RuntimeException) {
+            M4Application.log.w(TAG, "M4 couldn't open on a car's pick: $e")
+        }
+    }
+
     // K4's debug toasts for the repeat and shuffle buttons (P4-D10)
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
@@ -310,7 +339,7 @@ class PlaybackService : MediaLibraryService() {
      * of a Play from outside M4 while the session shows no file. Asked whether it is in split screen or
      * picture-in-picture, and told when the volume turned down to 0 paused the file its player plays there, as K4's
      * controller in the activity reads the window and exits M4 itself. Told to toggle the screen's brightness for the
-     * repeat button.
+     * repeat button, and to play an item a car picked.
      */
     interface Screen {
         fun sessionStopped()
@@ -318,6 +347,8 @@ class PlaybackService : MediaLibraryService() {
         fun play()
 
         fun toggleBrightness() {}
+
+        fun playFromCar(url: String) {}
 
         val isWindowed: Boolean
             get() = false
@@ -362,7 +393,9 @@ class PlaybackService : MediaLibraryService() {
  * PlayerService.MediaSessionCallback's checks: only M4 itself may open a playlist, a voice "play" just resumes, and Play
  * from outside M4 (headset, car, the notification) is ignored while the Bluetooth guard holds. M4's own screens call
  * the player directly in K4, not onPlay, so M4's own controller always plays. While the session shows no file, a Play
- * never reaches the player: one from outside M4, and a voice "play", go to onPlayWithNoFile instead.
+ * never reaches the player: one from outside M4, and a voice "play", go to onPlayWithNoFile instead. An item picked from
+ * outside M4 by its media id, as a car picks from the browse tree, goes to onPlayFromMediaId, and the next Play or
+ * Pause from outside M4 is dropped when ignoresPlay says so.
  */
 @OptIn(UnstableApi::class)
 class PlaybackSessionCallback(
@@ -373,6 +406,8 @@ class PlaybackSessionCallback(
     private val onStopFromOutside: () -> Unit = {},
     private val onPlayWithNoFile: () -> Unit = {},
     private val library: CarLibrary? = null,
+    private val onPlayFromMediaId: (String) -> Unit = {},
+    private val ignoresPlay: () -> Boolean = { false },
 ) : MediaLibrarySession.Callback {
     // The media notification controller's commands and buttons are the platform session's, which Android 13 and later
     // draw the controls from. Without seeking within the file, its seek bar can't be dragged, as K4's session has no
@@ -585,8 +620,8 @@ class PlaybackSessionCallback(
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
-    // PlayerService.onPlayFromSearch: a voice "play" just resumes. Every request to play other items is refused,
-    // since only M4's own list picks what plays
+    // PlayerService.onPlayFromSearch: a voice "play" just resumes; and onPlayFromMediaId, which hands the item to M4.
+    // The session's player itself never takes the items, since only M4's own list and player open a playlist
     override fun onSetMediaItems(
         mediaSession: MediaSession,
         controller: ControllerInfo,
@@ -594,8 +629,11 @@ class PlaybackSessionCallback(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> {
-        if (mediaItems.singleOrNull()?.let(::isSearch) == true) {
-            if (showsNoPlaylist(mediaSession)) onPlayWithNoFile() else engine.resume()
+        val item = mediaItems.singleOrNull()
+        when {
+            item == null -> {}
+            isSearch(item) -> if (showsNoPlaylist(mediaSession)) onPlayWithNoFile() else engine.resume()
+            item.mediaId != MediaItem.DEFAULT_MEDIA_ID && !isM4(mediaSession, controller) -> onPlayFromMediaId(item.mediaId)
         }
         return Futures.immediateFailedFuture(UnsupportedOperationException("M4 plays only what its list opens"))
     }
@@ -615,6 +653,10 @@ class PlaybackSessionCallback(
     override fun onPlayerCommandRequest(session: MediaSession, controller: ControllerInfo, playerCommand: Int): Int {
         val fromOutside = !isM4(session, controller)
         if (playerCommand == Player.COMMAND_STOP && fromOutside) onStopFromOutside()
+        if (playerCommand == Player.COMMAND_PLAY_PAUSE && fromOutside && ignoresPlay()) {
+            log.v(TAG, "Play or Pause from ${controller.packageName} ignored: within 2 s of a car's pick")
+            return SessionError.ERROR_INVALID_STATE
+        }
         if (playerCommand != Player.COMMAND_PLAY_PAUSE || !Util.shouldShowPlayButton(session.player)) {
             return SessionResult.RESULT_SUCCESS
         }

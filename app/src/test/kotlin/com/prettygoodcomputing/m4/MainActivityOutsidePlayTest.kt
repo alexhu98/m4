@@ -29,7 +29,8 @@ import org.robolectric.annotation.Config
  * A Play from outside M4 while the session shows no file, as PlaybackService passes it to MainActivity's screen link
  * (K4's onPlay local broadcast), on Robolectric with a documents provider backed by a temporary folder: with the list
  * started, the folder's saved selection plays with the folder's list; a selection no longer listed plays nothing; a
- * stopped screen takes no Play. File names are synthetic.
+ * stopped screen takes no Play. A car's pick, as K4's onPlayFromMediaId reaches the list, plays with the page's list.
+ * File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -111,6 +112,22 @@ class MainActivityOutsidePlayTest {
         playFromOutside()
 
         assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+    }
+
+    @Test
+    @Covers(259)
+    fun withTheListStartedACarsPickPlaysWithThePagesListListedThereOrNot() {
+        val a = write("a.mp4")
+        val b = write("b.mp4")
+        val elsewhere = "content://t/tree/primary%3AOther/document/primary%3AOther%2Fc.mp4"
+        launchWithSelection(a, a, b)
+
+        scenario.onActivity { PlaybackService.screen?.playFromCar(b) }
+        idle()
+        scenario.onActivity { PlaybackService.screen?.playFromCar(elsewhere) }
+        idle()
+
+        assertEquals(listOf(b to listOf(a, b), elsewhere to listOf(a, b)), plays)
     }
 
     @Test
