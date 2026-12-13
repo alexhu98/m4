@@ -73,6 +73,10 @@ class DeviceSupport {
             .bufferedReader().use { it.readText() }
 
     fun stopServiceAndDeleteClips() {
+        if (serviceRunning()) {
+            onMain { PlaybackService.stopLater() }
+            waitFor("the service's own stop") { !serviceRunning() }
+        }
         context.stopService(Intent(context, PlaybackService::class.java))
         clips.deleteRecursively()
     }
@@ -122,6 +126,8 @@ class DeviceSupport {
     // started and not stopped since: once M4's session has played, SystemUI's media resumption binds the exported
     // service, and that binding can keep a stopped service alive with no notification
     fun serviceRunning(): Boolean = playbackService()?.started == true
+
+    fun serviceAlive(): Boolean = playbackService() != null
 
     fun serviceBound(): Boolean = playbackService()?.let { !it.started } == true
 

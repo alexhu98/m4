@@ -8,6 +8,7 @@ import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -240,6 +242,7 @@ class PlaybackServiceTest {
     // a platform media browser, as Android Auto's: the service's root and its children, read before it disconnects
     private fun browse(whileConnected: () -> Unit): Browsed {
         val connected = CountDownLatch(1)
+        var refused = false
         val loaded = CountDownLatch(1)
         var children: List<MediaBrowser.MediaItem>? = null
         lateinit var browser: MediaBrowser
@@ -249,13 +252,19 @@ class PlaybackServiceTest {
                 ComponentName(context, PlaybackService::class.java),
                 object : MediaBrowser.ConnectionCallback() {
                     override fun onConnected() = connected.countDown()
+
+                    override fun onConnectionFailed() {
+                        refused = true
+                        connected.countDown()
+                    }
                 },
                 null,
             )
             browser.connect()
         }
         try {
-            assertTrue("the browser connects", connected.await(10, TimeUnit.SECONDS))
+            assertTrue("the browser gets an answer", connected.await(10, TimeUnit.SECONDS))
+            assertFalse("the browser is let in", refused)
             val root = onMain { browser.root }
             val extras = onMain { browser.extras!!.let { e -> e.keySet().associateWith { @Suppress("DEPRECATION") e.get(it) } } }
             onMain {
@@ -287,6 +296,14 @@ class PlaybackServiceTest {
         settings.setSelectedFolders(folders)
         try {
             assertFalse("M4 is closed", serviceRunning())
+            val leftUntil = SystemClock.elapsedRealtime() + 15_000
+            while (device.serviceAlive() && SystemClock.elapsedRealtime() < leftUntil) SystemClock.sleep(100)
+            val left = device.shell("dumpsys activity services ${context.packageName}/${PlaybackService::class.java.name}")
+            Log.i("PlaybackServiceTest", "the service before browsing: $left")
+            assumeTrue(
+                "a service left from an earlier test, still bound, gives an outside browser a released session or none (P4-D108)",
+                !device.serviceAlive(),
+            )
             val browsed = browse {
                 SystemClock.sleep(1_000)
                 assertTrue("the service runs for the browser, not started", device.serviceBound())
