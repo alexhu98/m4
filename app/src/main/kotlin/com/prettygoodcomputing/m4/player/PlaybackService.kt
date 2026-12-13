@@ -116,7 +116,8 @@ class PlaybackService : MediaLibraryService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val result = super.onStartCommand(intent, flags, startId)
         when {
-            intent == null || isMedia3Action(intent) -> {}
+            intent == null -> {}
+            isMedia3Action(intent) -> if (!isNeeded()) refuseStart(intent, startId)
             intent.action == ACTION_START && intent.getStringExtra(EXTRA_START_TOKEN) == startToken -> start()
             else -> refuseStart(intent, startId)
         }
@@ -147,8 +148,7 @@ class PlaybackService : MediaLibraryService() {
     // the foreground, else it stops at once as Media3 stops for a start it can't take, leaving its session to whoever is
     // bound (P4-D115)
     private fun refuseStart(intent: Intent, startId: Int) {
-        val session = session
-        val needed = startedByM4 || screen != null || engine.isPushed || (session != null && !showsNothing(session))
+        val needed = isNeeded()
         M4Application.log.w(TAG, "a start M4 didn't send: action ${intent.action}, needed $needed")
         if (needed) {
             holdForeground()
@@ -158,6 +158,11 @@ class PlaybackService : MediaLibraryService() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         session?.let(::cancelNotification)
         stopSelf(startId)
+    }
+
+    private fun isNeeded(): Boolean {
+        val session = session
+        return startedByM4 || screen != null || engine.isPushed || (session != null && !showsNothing(session))
     }
 
     // the notification shown goes to the foreground again, as Media3 takes a paused file's out of it

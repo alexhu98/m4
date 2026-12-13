@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.player
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
+import android.content.Intent
 import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.PlaybackState
@@ -517,6 +518,7 @@ class PlaybackServiceTest {
         assertFalse("M4 is closed", serviceRunning())
         startFromOutsideAndWaitForItsStop(UNKNOWN_ACTION)
         startFromOutsideAndWaitForItsStop(M4_START_ACTION)
+        startFromOutsideAndWaitForItsStop(Intent.ACTION_MEDIA_BUTTON)
     }
 
     @Test

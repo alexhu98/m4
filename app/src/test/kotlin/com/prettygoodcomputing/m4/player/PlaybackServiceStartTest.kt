@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.testing.Covers
@@ -118,6 +119,12 @@ class PlaybackServiceStartTest {
             "no action" to Intent(context, PlaybackService::class.java),
             "M4's start action without its token" to Intent(context, PlaybackService::class.java).setAction(forged.action),
             "M4's start action with another token" to Intent(forged).putExtra(forged.extras!!.keySet().single(), "forged"),
+            "a media button with no key" to Intent(Intent.ACTION_MEDIA_BUTTON).setClass(context, PlaybackService::class.java),
+            "a Play key" to Intent(Intent.ACTION_MEDIA_BUTTON).setClass(context, PlaybackService::class.java)
+                .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY)),
+            "Media3's notification action" to Intent("androidx.media3.session.CUSTOM_NOTIFICATION_ACTION")
+                .setClass(context, PlaybackService::class.java)
+                .putExtra("androidx.media3.session.EXTRAS_KEY_CUSTOM_NOTIFICATION_ACTION", "com.example.ACTION"),
         )
         starts.forEachIndexed { index, (what, intent) ->
             val controller = service(intent).startCommand(0, index + 1)
