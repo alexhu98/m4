@@ -263,6 +263,7 @@ class BackgroundPlaybackTest {
             override fun onServiceDisconnected(name: ComponentName?) {}
         }
         val browserAction = Intent(context, PlaybackService::class.java).setAction(MediaBrowserService.SERVICE_INTERFACE)
+        var bindingRegistered = false
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 lateinit var activity: MainActivity
@@ -271,7 +272,9 @@ class BackgroundPlaybackTest {
                 device.waitFor("playing", { "${activity.playback.controller?.playerError}" }) {
                     activity.playback.controller?.isPlaying == true
                 }
-                assertTrue("bound as SystemUI binds it", context.bindService(browserAction, binding, Context.BIND_AUTO_CREATE))
+                val bound = context.bindService(browserAction, binding, Context.BIND_AUTO_CREATE)
+                bindingRegistered = true
+                assertTrue("bound as SystemUI binds it", bound)
             }
             device.onMain { PlaybackService.stopLater() }
             device.waitFor("the service's own stop, the service kept bound") { device.serviceBound() }
@@ -295,7 +298,7 @@ class BackgroundPlaybackTest {
                 assertEquals("the file never played", 0L, device.onMain { position(long) })
             }
         } finally {
-            context.unbindService(binding)
+            if (bindingRegistered) context.unbindService(binding)
         }
     }
 
