@@ -907,6 +907,48 @@ class PlayerEngineTest {
 
     @Test
     @Covers(280)
+    fun atNightAForwardRepeatOnAShortFileStopsInItsLastSecondsBeforeTheNextFile() {
+        val told = asleepTold()
+        asleep = true
+        val a = short("a.mp4")
+        val b = short("b.mp4")
+        engine.open(a, listOf(a, b))
+        ready()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { told() > 0 || engine.url == b }
+        runFor(2_000L)
+
+        assertEquals(a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertFalse(engine.isSeekRepeat)
+        assertTrue(files[a].finished)
+        assertEquals(1, told())
+    }
+
+    @Test
+    @Covers(280)
+    fun asInK4PushedAtNightAForwardRepeatOnAShortFileEndsTheRepeatAndPlaysOnIntoTheNextFile() {
+        val told = asleepTold()
+        asleep = true
+        setVolume(5)
+        val a = short("a.mp4")
+        val b = short("b.mp4")
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.push()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { engine.url == b }
+
+        assertTrue(files[a].finished)
+        assertTrue(player.playWhenReady)
+        assertFalse("the stop's pause ended the repeat", engine.isSeekRepeat)
+        assertEquals(0, told())
+    }
+
+    @Test
+    @Covers(280)
     fun atNightAForwardRepeatTouchedUnderFiveMinutesAgoGoesOnToTheNextFile() {
         val told = asleepTold()
         asleep = true

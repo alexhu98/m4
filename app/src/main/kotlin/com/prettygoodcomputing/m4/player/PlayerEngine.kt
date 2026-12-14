@@ -205,6 +205,7 @@ class PlayerEngine(
         private set
     private var closedByStop = false
     private var pausedInError = false
+    private var asleepStopped = false
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
@@ -472,7 +473,9 @@ class PlayerEngine(
 
     override fun seekForward() {
         if (released) return
+        asleepStopped = false
         resumePlayer()
+        if (asleepHolds()) return
         resumeInternal()
         if (!seeks.runsOwnSeek) touches.touch()
         if (seeks.forward()) {
@@ -488,7 +491,9 @@ class PlayerEngine(
 
     override fun seekBackward() {
         if (released) return
+        asleepStopped = false
         resumePlayer()
+        if (asleepHolds()) return
         resumeInternal()
         if (!seeks.runsOwnSeek) touches.touch()
         if (seeks.backward()) {
@@ -679,9 +684,14 @@ class PlayerEngine(
     // listener that closes M4's screen
     private fun stopAsleep() {
         log.v(TAG, "stopAsleep() pushed = $isPushed")
+        asleepStopped = true
         pauseInternal()
         if (!isPushed) asleepListener?.invoke()
     }
+
+    // the screen's stop holds against the seek that ran into it, as K4's screen controller is released at once; the
+    // background's pause doesn't, as K4's background controller resumes (P5-D47)
+    private fun asleepHolds(): Boolean = asleepStopped && !isPushed
 
     // PlayerController.updatePosition's pauseWhenZeroVolume: every second while pushed or in a windowed screen, the
     // volume turned down to 0 while playing pauses, and the screen's controller exits M4; a volume already 0 when the
