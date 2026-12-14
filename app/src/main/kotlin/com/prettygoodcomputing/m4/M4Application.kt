@@ -27,6 +27,8 @@ import com.prettygoodcomputing.m4.core.streaming.StreamingMedia
 import com.prettygoodcomputing.m4.core.streaming.StreamingServer
 import com.prettygoodcomputing.m4.store.DeviceStorage
 import com.prettygoodcomputing.m4.store.RetrieverMediaInfo
+import com.prettygoodcomputing.m4.list.FrameThumbnails
+import com.prettygoodcomputing.m4.list.ThumbnailLoader
 import com.prettygoodcomputing.m4.store.SafFolders
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.player.systemScreenBrightness
@@ -57,6 +59,7 @@ open class M4Application : Application() {
         mediaScan = MediaScan(fileItems, fileLists) { RetrieverMediaInfo(this, log) }
         volumeNames = VolumeNames(stores) { DeviceStorage.volumeName(this, it) }
         bluetoothPlayGuard = BluetoothPlayGuard(SystemClock::elapsedRealtime)
+        thumbnails = lazy { ThumbnailLoader(FrameThumbnails(this, log, streamingServer::resolve)) }
     }
 
     private fun crashReporter(): ErrorReporter {
@@ -112,6 +115,12 @@ open class M4Application : Application() {
 
         lateinit var volumeNames: VolumeNames
             private set
+
+        // K4's ThumbnailLoader object: one cache and its two threads for the process, made when a row first asks
+        private lateinit var thumbnails: Lazy<ThumbnailLoader>
+
+        val thumbnailLoader: ThumbnailLoader
+            get() = thumbnails.value
 
         // a folder's name as the list's title and the Folders screen show it
         fun folderName(folder: String): String = LibraryText.formatFolderName(folder, volumeNames::name)

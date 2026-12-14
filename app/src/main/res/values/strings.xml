@@ -57,6 +57,7 @@
     <string name="pref_title_quiet_mode_volume">Quiet mode volume</string>
     <string name="pref_title_streaming_server">Streaming Server Path</string>
     <string name="progress">Progress</string>
+    <string name="thumbnail">Thumbnail</string>
     <string name="title_activity_folders">Folders</string>
     <string name="title_activity_settings">Settings</string>
 </resources>

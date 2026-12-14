@@ -49,6 +49,7 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -66,6 +67,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -73,14 +76,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -96,6 +102,7 @@ import com.prettygoodcomputing.m4.core.library.FolderPager
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
+import com.prettygoodcomputing.m4.core.library.ThumbnailRules
 import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.player.MediaButton
@@ -133,6 +140,10 @@ private val LIST_DIVIDER = Color(0xFF181818)
 // a TextView's font padding above and below its lines, which sets K4's row height
 @Suppress("DEPRECATION")
 internal val TEXT_VIEW_PADDING = PlatformTextStyle(includeFontPadding = true)
+
+// K4's thumbnail_width and thumbnail_height
+private val THUMBNAIL_WIDTH = 48.dp
+private val THUMBNAIL_HEIGHT = 36.dp
 
 // SwipeRefreshLayout's own spinner: a black arc on a light disc
 private val SPINNER_BACKGROUND = Color(0xFFFAFAFA)
@@ -205,6 +216,9 @@ fun ListScreen(
     blankScreenShown: () -> Boolean = { false },
     onRevealBlankScreen: () -> Unit = {},
     effectsSupported: Boolean = AudioEffects.isSupported(),
+    thumbnails: ListThumbnails = remember {
+        ListThumbnails({ M4Application.timeProfile.thumbnailsEnabled() }, { M4Application.thumbnailLoader })
+    },
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val autoPlayBarState = remember { MutableTransitionState(false) }
@@ -297,7 +311,7 @@ fun ListScreen(
                             onLongPress = onToolbarLongPress,
                         )
                     }
-                    FolderPages(model, active)
+                    FolderPages(model, active, thumbnails)
                 }
                 if (!playButtonHidden && model.fileList(folder).isNotEmpty()) {
                     PlayButton(
@@ -431,7 +445,7 @@ private val MEDIA_KEYS = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FolderPages(model: FolderListModel, active: Boolean) {
+private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: ListThumbnails) {
     val folders = model.folders
     if (folders.isEmpty()) {
         return
@@ -464,7 +478,7 @@ private fun FolderPages(model: FolderListModel, active: Boolean) {
                 ),
         ) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
-                FolderPage(model, folders[FolderPager.toFolderIndex(page, count)], active)
+                FolderPage(model, folders[FolderPager.toFolderIndex(page, count)], active, thumbnails)
             }
             PullToRefreshDefaults.Indicator(
                 state = pullState,
@@ -517,7 +531,7 @@ private fun PlayButton(onClick: () -> Unit, onLongClick: () -> Unit, modifier: M
 }
 
 @Composable
-private fun FolderPage(model: FolderListModel, folder: String, active: Boolean) {
+private fun FolderPage(model: FolderListModel, folder: String, active: Boolean, thumbnails: ListThumbnails) {
     val files = model.fileList(folder)
     val highlight = model.highlight(folder)
     val selecting = model.selecting && folder == model.currentFolder
@@ -543,8 +557,10 @@ private fun FolderPage(model: FolderListModel, folder: String, active: Boolean) 
                     url == highlight -> SELECTION_BACKGROUND
                     else -> APP_BACKGROUND
                 }
+                val item = model.record(url)
                 FileRow(
-                    model.record(url),
+                    item,
+                    thumbnail = if (thumbnails.enabled() && ThumbnailRules.isSupported(item)) thumbnails.loader else null,
                     highlighted = url == highlight,
                     background = background,
                     onClick = { model.tap(folder, url) },
@@ -580,10 +596,17 @@ private suspend fun scrollToSelection(listState: LazyListState, index: Int, size
 }
 
 // FileItemRecyclerViewAdapter's row (fragment_fileitem.xml): the name, then size over position and duration, then the
-// progress icon; error rows in red, the highlighted row in yellow; the background is the highlighted row's lighter one
+// thumbnail from the loader thumbnail gives, when it gives one, then the progress icon; error rows in red, the highlighted row in yellow; the background is the highlighted row's lighter one
 // outside selection mode, and the selected rows' lighter still in it
 @Composable
-private fun FileRow(item: FileItem, highlighted: Boolean, background: Color, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun FileRow(
+    item: FileItem,
+    thumbnail: (() -> ThumbnailLoader)?,
+    highlighted: Boolean,
+    background: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
     val textColor = when {
         item.error -> TEXT_ERROR_COLOR
         highlighted -> TEXT_SELECTION_COLOR
@@ -620,6 +643,9 @@ private fun FileRow(item: FileItem, highlighted: Boolean, background: Color, onC
             modifier = Modifier.padding(start = 6.dp, end = 4.dp, top = 4.dp),
             style = TextStyle(color = textColor, fontSize = 14.sp, textAlign = TextAlign.End, platformStyle = TEXT_VIEW_PADDING),
         )
+        if (thumbnail != null) {
+            Thumbnail(item, thumbnail, Modifier.align(Alignment.CenterVertically))
+        }
         Image(
             painterResource(progressDrawable(LibraryText.progressIcon(item))),
             contentDescription = stringResource(R.string.progress),
@@ -628,6 +654,36 @@ private fun FileRow(item: FileItem, highlighted: Boolean, background: Color, onC
                 .size(20.dp)
                 .padding(4.dp),
         )
+    }
+}
+
+/**
+ * K4's ThumbnailLoader switch and loader for the rows: a .m4, .mp4 or .mkv row shows its thumbnail while enabled, which
+ * is read each time the row is drawn, as K4's bind read TimeProfile.thumbnailsEnabled; loader is asked only then.
+ */
+class ListThumbnails(val enabled: () -> Boolean, val loader: () -> ThumbnailLoader)
+
+// ThumbnailLoader.bind's visible view: the box stays empty until the file's duration is read and while it has an
+// error, else it asks the loader once per frame (ThumbnailRules.cacheKey, K4's tag), clearing the image for a new one,
+// and cancels when the frame changes or the row goes
+@Composable
+private fun Thumbnail(item: FileItem, loader: () -> ThumbnailLoader, modifier: Modifier) {
+    val key = if (ThumbnailRules.canLoad(item)) ThumbnailRules.cacheKey(item) else null
+    var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    val width = with(LocalDensity.current) { THUMBNAIL_WIDTH.roundToPx() }
+    val description = stringResource(R.string.thumbnail)
+    DisposableEffect(key, width) {
+        bitmap = null
+        val request = key?.let { loader().request(item, width) { frame -> bitmap = frame.asImageBitmap() } }
+        onDispose { request?.cancel() }
+    }
+    Box(
+        modifier
+            .padding(start = 4.dp)
+            .size(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+            .semantics { contentDescription = description },
+    ) {
+        bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
 }
 

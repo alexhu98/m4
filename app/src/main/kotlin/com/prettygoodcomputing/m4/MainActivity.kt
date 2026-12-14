@@ -632,7 +632,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // back from Settings, however it closed: the server may have changed, so it's probed again and the list redrawn
+    // back from Settings, however it closed: the server may have changed, so it's probed again, and the list is redrawn,
+    // since quiet mode, and with it the rows' thumbnails, could have been turned on or off
     private val settingsRequest = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         M4Application.streamingServer.refreshAsync()
         list.notifyDataSetChanged()
