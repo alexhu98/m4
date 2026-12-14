@@ -82,7 +82,8 @@ class PlayerEngineTest {
         timers = ClockTimers(clock, Looper.getMainLooper()),
         elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
-        touches = RecentlyTouched { touchNow },
+        screenTouches = RecentlyTouched { touchNow },
+        backgroundTouches = RecentlyTouched { touchNow },
     )
     private val player get() = engine.player
     private val transitions = mutableListOf<Int>()
@@ -736,15 +737,56 @@ class PlayerEngineTest {
 
     @Test
     @Covers(281)
-    fun pushedOrTakenBackItStartsUntouchedAsK4sOtherController() {
+    fun aPushHandsTheTouchesToTheBackgroundsOwnAndTheScreensStartAfreshAsK4sTwoControllers() {
         setVolume(5)
         playLong()
         engine.pause()
         engine.push()
-        assertFalse(engine.isRecentlyTouched)
+        assertFalse("the background's own, never touched", engine.isRecentlyTouched)
 
         engine.pause()
+        touchNow += 2 * RecentlyTouched.TOUCHED_TIME
+        assertTrue(engine.isRecentlyTouched)
         engine.takeBack()
+        assertFalse("the screen's start afresh", engine.isRecentlyTouched)
+
+        touchNow += RecentlyTouched.TOUCHED_TIME - 1
+        engine.push()
+        assertTrue("the take back counts for the background", engine.isRecentlyTouched)
+        touchNow += 1
         assertFalse(engine.isRecentlyTouched)
+    }
+
+    @Test
+    @Covers(281)
+    fun theScreensEveryStartAndAStopEndingAPushCountForTheNextPush() {
+        setVolume(5)
+        val a = playLong()
+        engine.backgroundStopped()
+        touchNow += RecentlyTouched.TOUCHED_TIME - 1
+        engine.push()
+        assertTrue(engine.isRecentlyTouched)
+        touchNow += 1
+        assertFalse(engine.isRecentlyTouched)
+
+        engine.stop()
+        assertFalse("the screen's start afresh", engine.isRecentlyTouched)
+        engine.open(a, listOf(a))
+        engine.push()
+        assertTrue(engine.isRecentlyTouched)
+
+        touchNow += RecentlyTouched.TOUCHED_TIME
+        engine.open(a, listOf(a))
+        engine.push()
+        assertTrue("an open ending a push counts too", engine.isRecentlyTouched)
+    }
+
+    @Test
+    @Covers(281)
+    fun theScreensOwnStopKeepsItsTouch() {
+        val a = playLong()
+        engine.stop()
+        engine.open(a, listOf(a))
+        assertTrue(engine.isRecentlyTouched)
     }
 }

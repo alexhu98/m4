@@ -76,7 +76,8 @@ class GestureCommandsTest {
         timers = ClockTimers(clock, Looper.getMainLooper()),
         elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
-        touches = RecentlyTouched { touchNow },
+        screenTouches = RecentlyTouched { touchNow },
+        backgroundTouches = RecentlyTouched { touchNow },
     )
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))
         .setId("GestureCommandsTest")

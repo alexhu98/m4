@@ -123,7 +123,9 @@ interface PlayerHolder {
  * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes.
  * As K4's controller, a pause, a seek the queue doesn't run itself, a jump, fast toggled and the next file going on to
  * one under 3 min count as a touch, and a resume and a move to another file end it but for its time (RecentlyTouched,
- * row 281); a push or a take back starts it afresh, as K4's screen and background have a controller each.
+ * row 281). As K4's screen and background each have a controller, a push hands the touches to the background's own,
+ * and the screen's start afresh, as K4's screen closes; the background's count the screen's every start (K4's
+ * stopBackgroundPlayer) and the push's end by a take back, a Stop or an open.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
  * Call it on the looper the player was built on.
  */
@@ -143,7 +145,8 @@ class PlayerEngine(
     private val musicVolume: () -> Int = {
         context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
     },
-    private val touches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
+    private val screenTouches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
+    private val backgroundTouches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
 ) : PlayerHolder {
 
     override val player: ExoPlayer = builder
@@ -170,9 +173,12 @@ class PlayerEngine(
     var seekRepeatState = SeekRepeatState()
         private set
 
-    // PlayerController.interactive (row 281)
+    // PlayerController.interactive (row 281), of the screen's controller or, while pushed, the background's
     val isRecentlyTouched: Boolean
         get() = touches.isTouched(seeks.repeat)
+
+    private val touches: RecentlyTouched
+        get() = if (isPushed) backgroundTouches else screenTouches
 
     private var playlist = Playlist(emptyList())
     private var currentIndex = 0
@@ -224,6 +230,7 @@ class PlayerEngine(
     override fun open(url: String, files: List<String>) {
         log.v(TAG, "open() url = $url, files = ${files.size}")
         if (released) return
+        if (isPushed) backgroundTouches.touch()
         isPushed = false
         val preloaded = isPreloaded
         isPreloaded = false
@@ -335,9 +342,9 @@ class PlayerEngine(
     // once handOffPlayer stopped a repeat and pending seeks and gave up the focus, which is then asked for afresh
     fun push() {
         if (released) return
+        screenTouches.reset()
         isPushed = true
         lastVolume = 1
-        touches.reset()
         seeks.cancel()
         cancelSpeed()
         focus.unregisterNoisy()
@@ -349,9 +356,9 @@ class PlayerEngine(
     // pending seeks stopped as handOffPlayer
     fun takeBack() {
         if (released) return
+        backgroundTouches.touch()
         isPushed = false
         lastVolume = 1
-        touches.reset()
         seeks.cancel()
     }
 
@@ -403,11 +410,17 @@ class PlayerEngine(
 
     // PlayerFragment.stopPlayer also stops a repeat and the speed
     override fun stop() {
-        isPushed = false
         lastVolume = 1
         cancelSpeed()
         stopPlayer()
+        isPushed = false
         closedByStop = true
+    }
+
+    // PlayerService.stopBackgroundPlayer, which K4 runs on every start of its screen: the background controller's
+    // stopPlayer counts as a touch for the next push
+    fun backgroundStopped() {
+        if (!released) backgroundTouches.touch()
     }
 
     // PlayerController.stopPlayer, also for a full focus loss: paused, and the focus given up

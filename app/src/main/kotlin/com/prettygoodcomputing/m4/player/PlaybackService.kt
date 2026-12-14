@@ -129,6 +129,7 @@ class PlaybackService : MediaLibraryService() {
     private fun start() {
         handler.removeCallbacks(pendingStop)
         startedByM4 = true
+        engine.backgroundStopped()
         if (session == null) session = newSession()
         showIdleIfNothingShows()
         if (exitedSinceStart) {
@@ -307,8 +308,9 @@ class PlaybackService : MediaLibraryService() {
 
     // PlayerService.onHandOffBackgroundPlayer and onStopBackgroundPlayer: a stop goes through the session's Stop, so the
     // session shows no playlist and takes no push until M4 opens one
-    private fun takeBackground(autoPlay: Boolean, firstFolder: String): String? =
-        when (AutoPlay.background(engine.isPushed, autoPlay, engine.player.playWhenReady, engine.url, firstFolder)) {
+    private fun takeBackground(autoPlay: Boolean, firstFolder: String): String? {
+        engine.backgroundStopped()
+        return when (AutoPlay.background(engine.isPushed, autoPlay, engine.player.playWhenReady, engine.url, firstFolder)) {
             AutoPlay.Background.NONE -> null
             AutoPlay.Background.HAND_BACK -> {
                 engine.takeBack()
@@ -319,6 +321,7 @@ class PlaybackService : MediaLibraryService() {
                 null
             }
         }
+    }
 
     internal val isPushed: Boolean
         get() = engine.isPushed
