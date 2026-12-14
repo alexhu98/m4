@@ -66,6 +66,7 @@ class AudioEffectsEngineTest {
 
     // the output's channel count the fake effect reports
     private var outputChannels = 2
+    private var channelReadFails = false
     private val effects = mutableListOf<FakeDynamics>()
     private val volumes = mutableListOf<Pair<Long, Float>>()
     private val soundStarts = mutableListOf<Long>()
@@ -77,7 +78,8 @@ class AudioEffectsEngineTest {
         val plans = mutableListOf<Pair<Long, AudioEffectSettings.Plan>>()
         var released = false
 
-        override val channelCount: Int get() = outputChannels
+        override val channelCount: Int
+            get() = if (channelReadFails) throw IllegalStateException("AudioEffect: set/get parameter error") else outputChannels
 
         override fun apply(plan: AudioEffectSettings.Plan) {
             plans += clock.elapsedRealtime() to plan
@@ -217,6 +219,32 @@ class AudioEffectsEngineTest {
         audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertEquals("the focus coming back sets the volume again (P4-D17)", 0.05f, player.volume)
         assertEquals(a, engine.url)
+    }
+
+    @Test
+    @Covers(233)
+    fun theScreenTakingThePlaylistBackSetsTheMediaVolumeAgain() {
+        newEngine()
+        playing(long("a.mp4"))
+        runMainLooperUntil { player.volume == 1f }
+        engine.push()
+        assertEquals(1f, player.volume)
+
+        mediaVolume = 0.05f
+        engine.takeBack()
+        assertEquals(0.05f, player.volume)
+    }
+
+    @Test
+    fun anEffectWhoseChannelsCantBeReadIsLetGoAndTheFilePlaysWithout() {
+        newEngine()
+        mediaVolume = 0.05f
+        channelReadFails = true
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a)
+        assertTrue("released", effects.single().released)
+        assertFadesInFrom(soundStarts.last(), 0.05f)
     }
 
     @Test

@@ -100,7 +100,7 @@ class RealPhoneAudioEffectsTest {
             }
             SystemClock.sleep(CHECK_WAIT_MS)
             val changed = changes.last { it > asked }
-            val check = first.channelReads.firstOrNull { it.first >= changed + AudioEffects.ROUTE_SETTLE_DELAY }
+            val check = first.channelReads.firstOrNull { it.first >= changed + AudioEffects.ROUTE_SETTLE_DELAY - TIMER_SLACK_MS }
                 ?: throw AssertionError("no channel check after the change at $changed: ${first.channelReads}")
             assertTrue("checked at ${check.first}, the change at $changed", check.first - changed < AudioEffects.ROUTE_SETTLE_DELAY + LATE_MS)
             val rebuilt = effects.effects.drop(1)
@@ -124,7 +124,8 @@ class RealPhoneAudioEffectsTest {
         const val CHECK_WAIT_MS = 2_000L
         const val LATE_MS = 400L
 
-        // the settle's timer starts a moment before the plan is sent
+        // a timer starts a moment before the time the test reads: the settle's before the plan is sent, the channel
+        // check's before this test's own device callback
         const val TIMER_SLACK_MS = 5L
     }
 }

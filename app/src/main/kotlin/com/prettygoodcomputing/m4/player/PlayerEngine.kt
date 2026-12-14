@@ -122,8 +122,8 @@ interface PlayerHolder {
  * if another one answers now, the same file loads again from it at its saved position (row 109). Pushed to the
  * background, or with M4's screen in split screen or picture-in-picture, the volume turned down to 0 while it plays
  * pauses it, and for the screen, zeroVolumeListener is told (row 133).
- * A resume fades in and sets the media volume, quiet or full, as does the focus coming back, through AudioEffects, which
- * plays the folder's Audio Effects mode (rows 232-234, 237-239).
+ * A resume fades in and sets the media volume, quiet or full, as do the focus coming back and a take back, through
+ * AudioEffects, which plays the folder's Audio Effects mode (rows 232-234, 237-239).
  * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
  * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes. Every ready first asks AutoBounce
  * (rows 118, 119): during a repeat in zstream it may turn fast off or on, and in quiet mode past the end of the part it
@@ -158,7 +158,7 @@ class PlayerEngine(
     private val asleepCheck: () -> Boolean = { false },
     // TimeProfile.quietMode, read at each auto bounce check (row 118)
     private val quietMode: () -> Boolean = { false },
-    // TimeProfile.getMediaVolume, read at each resume and focus gain (row 233)
+    // TimeProfile.getMediaVolume, read at each resume, focus gain and take back (row 233)
     private val mediaVolume: () -> Float = { 1f },
     effectsSupported: Boolean = AudioEffects.isSupported(),
     newDynamics: (audioSessionId: Int) -> AudioEffects.Dynamics = AudioEffects::platformDynamics,
@@ -395,13 +395,14 @@ class PlayerEngine(
     }
 
     // PlayerService.handOffBackgroundPlayer: the playing playlist goes back to M4's screen as it is, with a repeat and
-    // pending seeks stopped as handOffPlayer
+    // pending seeks stopped as handOffPlayer, and the media volume set again as adoptPlayer's resume
     fun takeBack() {
         if (released) return
         backgroundTouches.touch()
         isPushed = false
         lastVolume = 1
         seeks.cancel()
+        effects.setVolume(mediaVolume())
     }
 
     // PlayerController.resumePlayer and playInternal, with K4's debug toast when the focus is refused

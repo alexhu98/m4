@@ -208,11 +208,12 @@ class AudioEffects(
         releaseDynamics()
         try {
             val dynamics = newDynamics(audioSessionId)
-            channelCount = dynamics.channelCount
             this.dynamics = dynamics
+            channelCount = dynamics.channelCount
             log.v(TAG, "attach() audioSessionId = $audioSessionId, channels = $channelCount")
         } catch (e: RuntimeException) {
             log.w(TAG, "attach() DynamicsProcessing failed", e)
+            releaseDynamics()
             attachFailed = true
         }
         apply()
