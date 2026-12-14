@@ -185,8 +185,7 @@ class PlayingNotification(private val context: Context, playingDuration: () -> L
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build()
 
-        // PlayerService.buildNotification's content intent: opens M4 afresh with the playing file; auto play from it
-        // waits for row 276
+        // PlayerService.buildNotification's content intent: opens M4 afresh with the playing file, which auto plays
         fun tapIntent(context: Context, url: String): PendingIntent = PendingIntent.getActivity(
             context,
             REQUEST_LAUNCH_APP,

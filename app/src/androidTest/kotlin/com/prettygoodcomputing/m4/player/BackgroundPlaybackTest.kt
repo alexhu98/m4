@@ -40,7 +40,8 @@ import org.junit.runner.RunWith
  * The push to the background on a device, through MainActivity's push, which the player's swipe up calls: the playing
  * file plays on in the service with no pause and M4 closes with K4's push up, and removing M4's task leaves it playing;
  * a push before the service shows the playlist stops it, and the list stays. Reopened from the notification, M4 takes a
- * pushed file of the first folder back with no pause; opened any other way, or on another folder's file, it stops it.
+ * pushed file of the first folder back with no pause; opened any other way at the runner's pinned 20:00, or on another
+ * folder's file, it stops it.
  * The position is the engine's, which it stores on the file's record every second. The clip is a minute of silence with
  * no video track, as in PlaybackServiceTest; a first-folder file is a pointer under a folder of RecentsTest's kind, which
  * lists nothing, that plays the clip.

@@ -5,9 +5,11 @@ import android.media.AudioManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.player.TimeProfile
 import com.prettygoodcomputing.m4.testing.Covers
 import com.prettygoodcomputing.m4.testing.TimePin
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -38,7 +40,8 @@ class MainActivityNightSilenceTest {
 
     private fun open(time: LocalTime, brightness: Int) {
         scenario?.close()
-        M4Application.timeProfile = TimePin.profile(M4Application.preferences, time = time, brightness = brightness)
+        val at = ZonedDateTime.now().with(time)
+        M4Application.timeProfile = TimeProfile(M4Application.preferences, brightness = { brightness }, now = { at })
         setVolume(VOLUME)
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
