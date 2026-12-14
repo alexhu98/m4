@@ -24,8 +24,8 @@ class PlayerGesturesTest {
         quietMode: Boolean = false,
     ) = gestures.fling(zone, 500f, 300f, 500f + dx, 300f + dy, vx, vy, duration, volume, quietMode)
 
-    private fun zone(x: Float, y: Float = 300f, rotated: Boolean = false, cutoutWidth: Int = 0) =
-        gestures.zone(x, y, WIDTH, ScreenSize(WIDTH, SCREEN_HEIGHT, cutoutWidth), rotated)
+    private fun zone(x: Float, y: Float = 300f, rotated: Boolean = false, cutoutWidth: Int = 0, quietMode: Boolean = false) =
+        gestures.zone(x, y, WIDTH, ScreenSize(WIDTH, SCREEN_HEIGHT, cutoutWidth), rotated, quietMode)
 
     @Test
     @Covers(140)
@@ -62,6 +62,25 @@ class PlayerGesturesTest {
         assertEquals(PanelZone.CENTER, zone(800f, y = 60f))
         assertEquals(PanelZone.TOP_EDGE, zone(350f, y = 0f))
         assertEquals("the columns come first", PanelZone.SEEK_TOP, zone(200f, y = 0f))
+    }
+
+    @Test
+    @Covers(174)
+    fun inQuietModeTheTopStrips120DpBesideEachColumnIsABackButton() {
+        assertEquals("outside quiet mode it is the top strip", PanelZone.TOP_EDGE, zone(400f, y = 10f))
+        assertEquals(PanelZone.TOP_BACK, zone(300.5f, y = 10f, quietMode = true))
+        assertEquals(PanelZone.TOP_BACK, zone(539.5f, y = 59.5f, quietMode = true))
+        assertEquals(PanelZone.TOP_EDGE, zone(540f, y = 10f, quietMode = true))
+        assertEquals(PanelZone.TOP_EDGE, zone(1060f, y = 10f, quietMode = true))
+        assertEquals(PanelZone.TOP_BACK, zone(1060.5f, y = 10f, quietMode = true))
+        assertEquals(PanelZone.TOP_BACK, zone(1300f, y = 10f, quietMode = true))
+        assertEquals("only the top strip's height", PanelZone.ANY, zone(400f, y = 60f, quietMode = true))
+        assertEquals("the columns and strips come first", PanelZone.SEEK_TOP, zone(200f, y = 10f, quietMode = true))
+        assertEquals(PanelZone.RIGHT_EDGE, zone(1590f, y = 10f, quietMode = true))
+        assertEquals("and before the big button", PanelZone.TOP_BACK, zone(1200f, y = 10f, rotated = true, quietMode = true))
+        assertTrue(gestures.isAtTopEdge(59.5f, cutoutWidth = 0))
+        assertFalse(gestures.isAtTopEdge(60f, cutoutWidth = 0))
+        assertTrue("as tall as the strips are wide", gestures.isAtTopEdge(99.5f, cutoutWidth = 50))
     }
 
     @Test
@@ -201,12 +220,137 @@ class PlayerGesturesTest {
         assertEquals(GestureAction.SeekForward, gestures.down(PanelZone.SEEK_TOP, forwardCounted = false))
         assertEquals(GestureAction.SeekForward, gestures.down(PanelZone.BIG_BUTTON, forwardCounted = false))
         assertEquals(GestureAction.SeekBackward, gestures.down(PanelZone.SEEK_BOTTOM, forwardCounted = false))
-        for (zone in PanelZone.entries) {
+        for (zone in PanelZone.entries - PanelZone.TOP_BACK) {
             assertEquals(GestureAction.None, gestures.down(zone, forwardCounted = true))
         }
         for (zone in listOf(PanelZone.CENTER, PanelZone.ANY, PanelZone.TOP_EDGE, PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE)) {
             assertEquals(GestureAction.None, gestures.down(zone, forwardCounted = false))
         }
+    }
+
+    @Test
+    @Covers(173, 174)
+    fun inQuietModeAFingerDownOnASideStripsTopCornerStepsTheSpeedAndOnABackButtonCancelsItOrSeeksBack() {
+        for (zone in listOf(PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE)) {
+            assertEquals(GestureAction.StepSpeed, gestures.down(zone, forwardCounted = true, atTopEdge = true, quietMode = true))
+            assertEquals("below the corner", GestureAction.None, gestures.down(zone, forwardCounted = false, atTopEdge = false, quietMode = true))
+            assertEquals("outside quiet mode", GestureAction.None, gestures.down(zone, forwardCounted = false, atTopEdge = true))
+        }
+        assertEquals(GestureAction.CancelSpeedOrSeekBackward, gestures.down(PanelZone.TOP_BACK, forwardCounted = false))
+        assertEquals("whatever is counted", GestureAction.CancelSpeedOrSeekBackward, gestures.down(PanelZone.TOP_BACK, forwardCounted = true))
+        assertEquals(GestureAction.None, gestures.down(PanelZone.TOP_EDGE, forwardCounted = false, atTopEdge = true, quietMode = true))
+        assertEquals("a back button takes no tap", GestureAction.None, gestures.tap(PanelZone.TOP_BACK, playing = false, repeat = true))
+        assertEquals("nor a double tap", GestureAction.None, gestures.doubleTap(PanelZone.TOP_BACK))
+        assertEquals("its long press is the top strip's", GestureAction.PictureInPicture, gestures.longPress(PanelZone.TOP_BACK))
+        assertEquals(
+            "a swipe on it steps the volume",
+            GestureAction.StepVolume(raise = true, steps = 2),
+            fling(300f, 0f, 2000f, 0f, zone = PanelZone.TOP_BACK, quietMode = true),
+        )
+        assertEquals(GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = PanelZone.TOP_BACK, quietMode = true))
+    }
+
+    @Test
+    @Covers(178)
+    fun inQuietModeAPlainSwipeUpOrDownFromAColumnPlaysThePreviousOrNextFile() {
+        for (zone in listOf(PanelZone.SEEK_TOP, PanelZone.SEEK_BOTTOM)) {
+            assertEquals(GestureAction.PlayPrevious(markFinished = false), fling(0f, -300f, 0f, -3000f, zone = zone, quietMode = true))
+            assertEquals(GestureAction.PlayNext(markFinished = false), fling(0f, 300f, 0f, 3000f, zone = zone, quietMode = true))
+            assertEquals("a diagonal still marks", GestureAction.PlayNext(markFinished = true), fling(-129f, 200f, -1000f, 3000f, zone = zone, quietMode = true))
+            assertEquals(GestureAction.Jump(300f, 3000f), fling(300f, 0f, 3000f, 0f, zone = zone, quietMode = true))
+            assertEquals("no saved duration", GestureAction.None, fling(0f, 300f, 0f, 3000f, duration = 0L, zone = zone, quietMode = true))
+        }
+        assertEquals("not the big button", GestureAction.ExitOrBlankScreen, fling(0f, 300f, 0f, 3000f, zone = PanelZone.BIG_BUTTON, quietMode = true))
+        assertEquals("nor the side strips", GestureAction.None, fling(0f, 300f, 0f, 3000f, zone = PanelZone.LEFT_EDGE, quietMode = true))
+    }
+
+    @Test
+    @Covers(176)
+    fun inQuietModeHoldingTheTopOfAForwardColumn500To5000MsStartsAForwardRepeatOnce() {
+        var now = 1_000L
+        val holds = PanelHolds { now }
+        fun move() = holds.touch(TouchPhase.MOVE, PanelZone.SEEK_TOP, atTopEdge = true, quietMode = true, repeat = false)
+        holds.down(PanelZone.SEEK_TOP)
+        assertEquals("the down itself", GestureAction.None, holds.touch(TouchPhase.DOWN, PanelZone.SEEK_TOP, true, true, false))
+        now += 499
+        assertEquals(GestureAction.None, move())
+        now += 1
+        assertEquals(GestureAction.SeekForwardRepeat, move())
+        assertEquals("once per finger down", GestureAction.None, move())
+
+        holds.down(PanelZone.SEEK_TOP)
+        now += 5000
+        assertEquals("below the top strip's height", GestureAction.None, holds.touch(TouchPhase.MOVE, PanelZone.SEEK_TOP, false, true, false))
+        assertEquals("outside quiet mode", GestureAction.None, holds.touch(TouchPhase.MOVE, PanelZone.SEEK_TOP, true, false, false))
+        assertEquals(GestureAction.SeekForwardRepeat, move())
+
+        holds.down(PanelZone.SEEK_TOP)
+        now += 5001
+        assertEquals("past 5 s", GestureAction.None, move())
+
+        holds.down(PanelZone.BIG_BUTTON)
+        now += 600
+        assertEquals("a big button's down counts, wherever the finger is now", GestureAction.SeekForwardRepeat, move())
+
+        holds.down(PanelZone.SEEK_BOTTOM)
+        now += 600
+        assertEquals(GestureAction.None, move())
+    }
+
+    @Test
+    @Covers(176)
+    fun inQuietModeALiftAtTheTopOfAColumnStopsARepeatUnlessAHoldStartedIt() {
+        var now = 1_000L
+        val holds = PanelHolds { now }
+        fun up(repeat: Boolean = true, zone: PanelZone = PanelZone.SEEK_TOP, atTopEdge: Boolean = true) =
+            holds.touch(TouchPhase.UP, zone, atTopEdge, quietMode = true, repeat = repeat)
+        holds.down(PanelZone.SEEK_TOP)
+        now += 600
+        assertEquals("the long press's repeat", GestureAction.CancelSeekRepeat, up())
+
+        holds.down(PanelZone.SEEK_TOP)
+        now += 600
+        assertEquals(GestureAction.SeekForwardRepeat, holds.touch(TouchPhase.MOVE, PanelZone.SEEK_TOP, true, true, false))
+        assertEquals("the hold's repeat goes on, as in K4", GestureAction.None, up())
+
+        holds.down(PanelZone.SEEK_TOP)
+        assertEquals("no repeat runs", GestureAction.None, up(repeat = false))
+        holds.down(PanelZone.SEEK_TOP)
+        assertEquals("lifted below the top strip's height", GestureAction.None, up(atTopEdge = false))
+        assertEquals("lifted on a back button", GestureAction.CancelSeekRepeat, up(zone = PanelZone.TOP_BACK, atTopEdge = true))
+        holds.down(PanelZone.CENTER)
+        assertEquals(GestureAction.None, up())
+    }
+
+    @Test
+    @Covers(175)
+    fun inQuietModeHoldingABackButton500To5000MsPlaysTheNextFileOnce() {
+        var now = 1_000L
+        val holds = PanelHolds { now }
+        fun move(zone: PanelZone = PanelZone.TOP_BACK, quietMode: Boolean = true) =
+            holds.touch(TouchPhase.MOVE, zone, atTopEdge = true, quietMode = quietMode, repeat = true)
+        holds.down(PanelZone.TOP_BACK)
+        now += 499
+        assertEquals(GestureAction.None, move())
+        now += 1
+        assertEquals(GestureAction.PlayNext(markFinished = false), move())
+        assertEquals("once per finger down", GestureAction.None, move())
+
+        holds.down(PanelZone.TOP_BACK)
+        now += 5000
+        assertEquals("moved off it", GestureAction.None, move(zone = PanelZone.TOP_EDGE))
+        assertEquals("outside quiet mode", GestureAction.None, move(quietMode = false))
+        assertEquals(GestureAction.PlayNext(markFinished = false), holds.touch(TouchPhase.DOWN, PanelZone.TOP_BACK, true, true, false))
+
+        holds.down(PanelZone.TOP_BACK)
+        now += 5001
+        assertEquals("past 5 s", GestureAction.None, move())
+
+        holds.down(PanelZone.TOP_BACK)
+        now += 100
+        assertEquals("a lift ends the hold, and stops no repeat", GestureAction.None, holds.touch(TouchPhase.UP, PanelZone.TOP_BACK, true, true, true))
+        now += 500
+        assertEquals(GestureAction.None, move())
     }
 
     @Test

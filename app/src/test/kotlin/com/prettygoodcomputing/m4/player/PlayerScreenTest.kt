@@ -269,7 +269,7 @@ class PlayerScreenTest {
     }
 
     @Test
-    @Covers(160)
+    @Covers(160, 179)
     fun swipeUpInQuietModeStopsAndExitsM4() {
         touchAfterEarlierTests()
         quietMode = true
@@ -514,6 +514,121 @@ class PlayerScreenTest {
         swipe(topRightColumn, topRightColumn + Offset(0f, 150f * PX_PER_DP))
         swipe(bottomLeftColumn, bottomLeftColumn + Offset(0f, -150f * PX_PER_DP))
         assertEquals(listOf("seekForward", "jump 300 right", "seekForward", "seekBackward"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    // quiet mode's spots: the side strips' top corners, the top of the left column, and the top strip's back buttons,
+    // the 120 dp beside each column
+    private val topLeftCorner = Offset(10f * PX_PER_DP, 10f * PX_PER_DP)
+    private val topRightCorner = Offset(790f * PX_PER_DP, 10f * PX_PER_DP)
+    private val topOfLeftColumn = Offset(100f * PX_PER_DP, 10f * PX_PER_DP)
+    private val leftBackButton = Offset(200f * PX_PER_DP, 10f * PX_PER_DP)
+    private val rightBackButton = Offset(600f * PX_PER_DP, 10f * PX_PER_DP)
+
+    private fun moveSlightly() = compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { moveBy(Offset(1f, 0f)) }
+
+    @Test
+    @Covers(173)
+    fun inQuietModeAFingerDownOnASideStripsTopCornerStepsTheSpeedAndShowsTheOverlay() {
+        quietMode = true
+        down(topLeftCorner)
+        assertEquals("before the finger lifts", listOf("stepSpeed"), controls.calls)
+        assertTrue(state.overlayShown)
+        assertTrue("with its seek bar", state.content(controls, "Paused").seekBarShown)
+        up()
+        tap(topRightCorner)
+        assertEquals(listOf("stepSpeed", "stepSpeed"), controls.calls)
+        tap(leftStrip)
+        assertEquals("only the corner", listOf("stepSpeed", "stepSpeed"), controls.calls)
+        quietMode = false
+        tap(topLeftCorner)
+        tap(topRightCorner)
+        assertEquals("only in quiet mode", listOf("stepSpeed", "stepSpeed"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(174)
+    fun inQuietModeTheTopStripsBackButtonsCancelASpeedUpOrElseSeekBack() {
+        quietMode = true
+        controls.seekRepeat = SeekRepeatState(forward = true, speed = 3f)
+        val overlayBefore = state.overlayShown
+        tap(leftBackButton)
+        assertEquals("while forward seeks are counted too", listOf("cancelSpeedOrSeekBackward"), controls.calls)
+        assertEquals("the speed's cancel shows nothing", overlayBefore, state.overlayShown)
+        controls.seekRepeat = SeekRepeatState()
+        tap(rightBackButton)
+        assertEquals(listOf("cancelSpeedOrSeekBackward", "cancelSpeedOrSeekBackward"), controls.calls)
+        assertTrue(state.overlayShown)
+        assertFalse("the seek shows the overlay without its seek bar", state.content(controls, "Paused").seekBarShown)
+        quietMode = false
+        tap(leftBackButton)
+        tap(rightBackButton)
+        assertEquals("outside quiet mode it is the top strip", listOf("cancelSpeedOrSeekBackward", "cancelSpeedOrSeekBackward"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    // PlayerFragment.onTouch reads a hold on the first move 0.5 to 5 s after the finger down
+    @Test
+    @Covers(175)
+    fun inQuietModeHoldingABackButtonHalfASecondPlaysTheNextFile() {
+        quietMode = true
+        down(leftBackButton)
+        now += 499
+        moveSlightly()
+        assertEquals(listOf("cancelSpeedOrSeekBackward"), controls.calls)
+        now += 1
+        moveSlightly()
+        assertEquals(listOf("cancelSpeedOrSeekBackward", "playNext markFinished=false"), controls.calls)
+        now += 100
+        moveSlightly()
+        up()
+        assertEquals("once per finger down", listOf("cancelSpeedOrSeekBackward", "playNext markFinished=false"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    // the finger rests: GestureDetector's long press starts the repeat, and the first move in the hold's window asks again,
+    // which the engine takes as fast; the hold's own repeat goes on after the lift
+    @Test
+    @Covers(176)
+    fun inQuietModeHoldingTheTopOfAColumnStartsAForwardRepeatThatGoesOnAfterTheLift() {
+        quietMode = true
+        down(topOfLeftColumn)
+        idle(TAP_CONFIRM_MILLIS)
+        assertEquals("the finger down seeks, the long press starts the repeat", listOf("seekForward", "seekForwardRepeat"), controls.calls)
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true)
+        now += 600
+        moveSlightly()
+        assertEquals(listOf("seekForward", "seekForwardRepeat", "seekForwardRepeat"), controls.calls)
+        up()
+        assertEquals("the lift stops nothing", listOf("seekForward", "seekForwardRepeat", "seekForwardRepeat"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(176)
+    fun inQuietModeALiftAtTheTopOfAColumnStopsTheLongPresssRepeat() {
+        quietMode = true
+        down(topOfLeftColumn)
+        idle(TAP_CONFIRM_MILLIS)
+        controls.seekRepeat = SeekRepeatState(repeat = true, forward = true)
+        up()
+        assertEquals(listOf("seekForward", "seekForwardRepeat", "cancelSeekRepeat"), controls.calls)
+        assertTrue("stopping a repeat shows the overlay", state.overlayShown)
+    }
+
+    @Test
+    @Covers(178)
+    fun inQuietModeAPlainSwipeUpOrDownFromAColumnPlaysThePreviousOrNextFile() {
+        touchAfterEarlierTests()
+        quietMode = true
+        swipe(topRightColumn, topRightColumn + Offset(0f, 150f * PX_PER_DP))
+        swipe(bottomLeftColumn, bottomLeftColumn + Offset(0f, -150f * PX_PER_DP))
+        assertEquals(
+            "each after its column's seek",
+            listOf("seekForward", "playNext markFinished=false", "seekBackward", "playPrevious markFinished=false"),
+            controls.calls,
+        )
         assertEquals(emptyList<Boolean>(), finishes)
     }
 

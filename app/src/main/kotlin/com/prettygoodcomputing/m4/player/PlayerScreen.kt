@@ -49,15 +49,18 @@ import androidx.media3.common.VideoSize
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.player.GestureAction
 import com.prettygoodcomputing.m4.core.player.OverlayHold
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.player.OverlayTimer
+import com.prettygoodcomputing.m4.core.player.PanelHolds
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
 import com.prettygoodcomputing.m4.core.player.PictureInPicture
 import com.prettygoodcomputing.m4.core.player.PlayerOrientation
 import com.prettygoodcomputing.m4.core.player.ScreenOnTimer
 import com.prettygoodcomputing.m4.core.player.ScreenSize
+import com.prettygoodcomputing.m4.core.player.TouchPhase
 import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
 import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.player.VolumeKeyAction
@@ -117,6 +120,10 @@ interface PlayerControls {
 
     // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
     fun stepSpeed()
+
+    // the top strip's back button: PlayerController.cancelFastForward while the speed is up, else
+    // PlayerFragment.seekBackward
+    fun cancelSpeedOrSeekBackward()
 
     // PlayerFragment.onFling's and MainActivity.onFaceEdgeUnconfirmed's `interactive = true`: the swipe, or the phone
     // standing on its edge, counts as a touch for the night's asleep check (rows 281, 285)
@@ -508,8 +515,9 @@ private const val TAG = "PlayerScreen"
 
 /**
  * PlayerFragment.GesturePanelGestureListener: Android's GestureDetector finds the gesture, PlayerGestures the zone and
- * the action; and PlayerFragment.onKeyDown for the volume keys. A finger down in a seek column seeks before the
- * detector knows the gesture, so a long press, a swipe or a double tap there seeks first, as in K4. Two fingers pinch
+ * the action, and PanelHolds quiet mode's holds after the detector on every event; and PlayerFragment.onKeyDown for the
+ * volume keys. A finger down in a seek column seeks before the detector knows the gesture, so a long press, a swipe or a
+ * double tap there seeks first, as in K4. Two fingers pinch
  * (Android's ScaleGestureDetector) and twist (RotateGestureDetector), each read as the second finger lifts, the pinch
  * first, so one lift can do both, as in K4. Only the fingers that landed on the panel count (PanelFingers).
  */
@@ -528,6 +536,7 @@ private class PlayerTouches(
     private val quietMode: State<() -> Boolean>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
+    private val holds = PanelHolds(state.now)
     private val detector = GestureDetector(context, this)
     private val scaleDetector = ScaleGestureDetector(context, PinchListener())
     private val rotateDetector = RotateGestureDetector(context, TwistListener())
@@ -538,6 +547,7 @@ private class PlayerTouches(
     fun onTouch(event: MotionEvent): Boolean {
         val own = fingers.split(event) ?: return true
         detector.onTouchEvent(own)
+        hold(own)
         scaleDetector.onTouchEvent(own)
         rotateDetector.onTouchEvent(own)
         if (own !== event) own.recycle()
@@ -552,11 +562,29 @@ private class PlayerTouches(
         event.recycle()
     }
 
-    private fun zone(e: MotionEvent) = gestures.zone(e.x, e.y, fingers.width, display.value.screen, controls.isRotated)
+    private fun zone(e: MotionEvent, quietMode: Boolean = this.quietMode.value()) =
+        gestures.zone(e.x, e.y, fingers.width, display.value.screen, controls.isRotated, quietMode)
+
+    private fun isAtTopEdge(e: MotionEvent) = gestures.isAtTopEdge(e.y, display.value.screen.cutoutWidth)
 
     override fun onDown(e: MotionEvent): Boolean {
-        act(gestures.down(zone(e), controls.seekRepeat.forward))
+        val quiet = quietMode.value()
+        val zone = zone(e, quiet)
+        holds.down(zone)
+        act(gestures.down(zone, controls.seekRepeat.forward, isAtTopEdge(e), quiet))
         return super.onDown(e)
+    }
+
+    // GesturePanelGestureListener.onTouch, which reads the action whole, so a second finger's down or lift takes no part
+    private fun hold(e: MotionEvent) {
+        val phase = when (e.action) {
+            MotionEvent.ACTION_DOWN -> TouchPhase.DOWN
+            MotionEvent.ACTION_MOVE -> TouchPhase.MOVE
+            MotionEvent.ACTION_UP -> TouchPhase.UP
+            else -> return
+        }
+        val quiet = quietMode.value()
+        act(holds.touch(phase, zone(e, quiet), isAtTopEdge(e), quiet, controls.seekRepeat.repeat))
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
@@ -596,6 +624,16 @@ private class PlayerTouches(
             GestureAction.SeekBackward -> seek(controls::seekBackward)
             GestureAction.SeekForwardRepeat -> seek(controls::seekForwardRepeat)
             GestureAction.SeekBackwardRepeat -> seek(controls::seekBackwardRepeat)
+            // PlayerFragment.pressTopCorner's showControls()
+            GestureAction.StepSpeed -> {
+                controls.stepSpeed()
+                state.showOverlay()
+            }
+            // the cancel only redraws the speed (updateProgress), the seek is PlayerFragment.seekBackward's
+            GestureAction.CancelSpeedOrSeekBackward -> when (controls.seekRepeat.speed > PlaybackRules.PLAYBACK_SPEED_NORMAL) {
+                true -> controls.cancelSpeedOrSeekBackward()
+                false -> seek(controls::cancelSpeedOrSeekBackward)
+            }
             GestureAction.CancelSeekRepeat -> {
                 controls.cancelSeekRepeat()
                 state.showOverlay()

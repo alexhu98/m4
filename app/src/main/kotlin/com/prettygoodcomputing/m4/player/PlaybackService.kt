@@ -536,6 +536,7 @@ class PlaybackSessionCallback(
                 .add(PlaybackCommands.SEEK_BACKWARD_REPEAT)
                 .add(PlaybackCommands.CANCEL_SEEK_REPEAT)
                 .add(PlaybackCommands.STEP_SPEED)
+                .add(PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD)
                 .add(PlaybackCommands.TOUCHED)
         }
         return result.setAvailableSessionCommands(sessionCommands.build()).build()
@@ -647,6 +648,12 @@ class PlaybackSessionCallback(
             }
             PlaybackCommands.ACTION_CANCEL_SEEK_REPEAT -> engine.cancelSeekRepeat()
             PlaybackCommands.ACTION_STEP_SPEED -> engine.stepSpeed()
+            // PlayerFragment's top strip back button: cancelFastForward while the speed is up, else seekBackward
+            PlaybackCommands.ACTION_CANCEL_SPEED_OR_SEEK_BACKWARD -> {
+                val speededUp = engine.playbackSpeed > PlaybackRules.PLAYBACK_SPEED_NORMAL
+                engine.cancelSpeed()
+                if (!speededUp) engine.seekBackward()
+            }
             // PlayerFragment.onFling's and MainActivity.onFaceEdgeUnconfirmed's `interactive = true`
             PlaybackCommands.ACTION_TOUCHED -> engine.touch()
             // PlayerService.onCustomAction's onSeekForwardRepeat, which MainActivity turns into a stop or a start
@@ -789,7 +796,8 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
 
 /**
  * The session's own commands: M4 alone opens or preloads a playlist at a file, plays another file in it, plays the
- * previous file, jumps, starts and stops a seek repeat, steps the speed and marks a swipe as a touch; Next file and
+ * previous file, jumps, starts and stops a seek repeat, steps the speed, cancels it or else seeks back (quiet mode's
+ * back button) and marks a swipe as a touch; Next file and
  * Stop are also the notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or
  * starts one, is K4's onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on
  * the way. While a playlist is only preloaded, or a Stop closed it, or none was opened, every command but open, preload
@@ -811,6 +819,7 @@ object PlaybackCommands {
     const val ACTION_SEEK_BACKWARD_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_BACKWARD_REPEAT"
     const val ACTION_CANCEL_SEEK_REPEAT = "com.prettygoodcomputing.m4.player.CANCEL_SEEK_REPEAT"
     const val ACTION_STEP_SPEED = "com.prettygoodcomputing.m4.player.STEP_SPEED"
+    const val ACTION_CANCEL_SPEED_OR_SEEK_BACKWARD = "com.prettygoodcomputing.m4.player.CANCEL_SPEED_OR_SEEK_BACKWARD"
     const val ACTION_TOUCHED = "com.prettygoodcomputing.m4.player.TOUCHED"
     const val KEY_URL = "url"
     const val KEY_FILES = "files"
@@ -833,6 +842,7 @@ object PlaybackCommands {
     val SEEK_BACKWARD_REPEAT = SessionCommand(ACTION_SEEK_BACKWARD_REPEAT, Bundle.EMPTY)
     val CANCEL_SEEK_REPEAT = SessionCommand(ACTION_CANCEL_SEEK_REPEAT, Bundle.EMPTY)
     val STEP_SPEED = SessionCommand(ACTION_STEP_SPEED, Bundle.EMPTY)
+    val CANCEL_SPEED_OR_SEEK_BACKWARD = SessionCommand(ACTION_CANCEL_SPEED_OR_SEEK_BACKWARD, Bundle.EMPTY)
     val TOUCHED = SessionCommand(ACTION_TOUCHED, Bundle.EMPTY)
 
     fun moveArgs(markFinished: Boolean): Bundle = Bundle().apply { putBoolean(KEY_MARK_FINISHED, markFinished) }

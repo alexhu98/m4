@@ -307,6 +307,7 @@ class SeekRepeatCommandsTest {
             PlaybackCommands.SEEK_BACKWARD_REPEAT,
             PlaybackCommands.CANCEL_SEEK_REPEAT,
             PlaybackCommands.STEP_SPEED,
+            PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD,
         ).forEach {
             assertFalse(it.customAction, notification.isSessionCommandAvailable(it))
         }

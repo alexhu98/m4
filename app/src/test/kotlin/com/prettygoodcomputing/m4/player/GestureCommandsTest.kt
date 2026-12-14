@@ -28,6 +28,7 @@ import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
+import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -192,6 +193,32 @@ class GestureCommandsTest {
         assertTrue("seeked back from $forward", engine.player.currentPosition < forward)
         assertEquals(urls[1], engine.url)
         assertEquals("M4's controller never shows another file, even for a moment", emptyList<String?>(), transitions)
+    }
+
+    // quiet mode's top strip back buttons (PlayerScreenTest has the touch)
+    @Test
+    fun theBackButtonsCommandCancelsASpeedUpWithoutSeekingOrElseSeeksBack() {
+        val m4 = connect()
+        engine.seek(SeekAction.SeekTo(120_000L, exact = true))
+        settle()
+        engine.resume()
+        settle()
+        send(m4, PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
+        send(m4, PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
+        assertEquals(6f, engine.playbackSpeed)
+        val before = engine.player.currentPosition
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD, Bundle.EMPTY))
+        assertEquals(1f, engine.playbackSpeed)
+        assertEquals(1f, engine.player.playbackParameters.speed)
+        assertTrue("no seek back from $before", engine.player.currentPosition >= before)
+
+        val playing = engine.player.currentPosition
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD, Bundle.EMPTY))
+        assertTrue("seeked back from $playing", engine.player.currentPosition < playing)
+        assertEquals(1f, engine.playbackSpeed)
+
+        val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
+        assertFalse(notification.isSessionCommandAvailable(PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD))
     }
 
     @Test

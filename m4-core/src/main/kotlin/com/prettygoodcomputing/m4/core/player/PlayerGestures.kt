@@ -5,12 +5,16 @@ import kotlin.math.max
 
 /**
  * Where a touch lands on the player's gesture panel (PlayerFragment.determineEventType): the side strips, the seek
- * columns beside them, top half forward and bottom half back, the top strip, a turned video's big button, the middle
- * half and the rest. K4's left and right columns differ only in the drawer's side (row 144, Later), so they share a zone.
+ * columns beside them, top half forward and bottom half back, quiet mode's back buttons on the top strip beside the
+ * columns, the top strip, a turned video's big button, the middle half and the rest. K4's left and right columns and
+ * back buttons differ only in the drawer's side (row 144, Later), so each pair shares a zone.
  */
-enum class PanelZone { LEFT_EDGE, RIGHT_EDGE, SEEK_TOP, SEEK_BOTTOM, TOP_EDGE, BIG_BUTTON, CENTER, ANY }
+enum class PanelZone { LEFT_EDGE, RIGHT_EDGE, SEEK_TOP, SEEK_BOTTOM, TOP_BACK, TOP_EDGE, BIG_BUTTON, CENTER, ANY }
 
 enum class SwipeDirection { NONE, UP, DOWN, LEFT, RIGHT }
+
+/** The touch events GesturePanelGestureListener.onTouch acts on: the first finger down, a move and the last lift. */
+enum class TouchPhase { DOWN, MOVE, UP }
 
 /** What a gesture on the video asks the player to do. */
 sealed interface GestureAction {
@@ -29,6 +33,13 @@ sealed interface GestureAction {
 
     // PlayerFragment.enterPictureInPicture, which quiet mode turns off
     data object PictureInPicture : GestureAction
+
+    // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
+    data object StepSpeed : GestureAction
+
+    // the top strip's back button: PlayerController.cancelFastForward while the speed is up, else
+    // PlayerFragment.seekBackward
+    data object CancelSpeedOrSeekBackward : GestureAction
 
     // stops the player and closes it to the file list
     data object CloseToList : GestureAction
@@ -56,11 +67,12 @@ sealed interface GestureAction {
 }
 
 /**
- * K4's PlayerFragment.GesturePanelGestureListener outside quiet mode, which so far gates only the right strip's swipe
- * (P3-D05): touches by zone, swipes on the panel, which ends 50 dp above the bottom. Positions and speeds are in px, as
- * Android's GestureDetector reports them; densityDpi turns K4's dp into px as App.convertDpToPixel does. The top strip's
- * long press asks for picture-in-picture, which the screen turns off in quiet mode (row 153); a plain swipe up or down
- * from a column does nothing (the drawer rows 158, 159 are Later).
+ * K4's PlayerFragment.GesturePanelGestureListener: touches by zone, swipes on the panel, which ends 50 dp above the
+ * bottom. Positions and speeds are in px, as Android's GestureDetector reports them; densityDpi turns K4's dp into px as
+ * App.convertDpToPixel does. The top strip's long press asks for picture-in-picture, which the screen turns off in quiet
+ * mode (row 153). Quiet mode adds the top strip's back buttons and the side strips' top corners, and turns a plain
+ * swipe up or down from a column into the previous or next file, which outside it does nothing (the drawer rows 158,
+ * 159 are Later); the holds are PanelHolds'.
  */
 class PlayerGestures(densityDpi: Int) {
     private val swipeMinDistance = dpToPx(SWIPE_MIN_DISTANCE_DP, densityDpi)
@@ -74,11 +86,11 @@ class PlayerGestures(densityDpi: Int) {
     fun edgeWidth(cutoutWidth: Int): Int = max(cutoutWidth * 2, edgeActionWidth)
 
     /**
-     * determineEventType without quiet mode's top-strip back buttons (rows 174-176, Phase 5): width is the panel's, the
-     * screen's height splits the columns at its half and its width sets the middle half, and a turned video's big
-     * button is the 200 dp beside the right edge that the right column leaves, 80 dp.
+     * determineEventType: width is the panel's, the screen's height splits the columns at its half and its width sets
+     * the middle half, and a turned video's big button is the 200 dp beside the right edge that the right column
+     * leaves, 80 dp. In quiet mode the top strip's 120 dp beside each column is a back button (row 174).
      */
-    fun zone(x: Float, y: Float, width: Int, screen: ScreenSize, rotated: Boolean): PanelZone {
+    fun zone(x: Float, y: Float, width: Int, screen: ScreenSize, rotated: Boolean, quietMode: Boolean = false): PanelZone {
         val edge = edgeWidth(screen.cutoutWidth)
         val topHalf = y < screen.height / 2
         return when {
@@ -86,6 +98,8 @@ class PlayerGestures(densityDpi: Int) {
             x < edge + seekButtonWidth -> if (topHalf) PanelZone.SEEK_TOP else PanelZone.SEEK_BOTTOM
             x > width - edge -> PanelZone.RIGHT_EDGE
             x > width - edge - seekButtonWidth -> if (topHalf) PanelZone.SEEK_TOP else PanelZone.SEEK_BOTTOM
+            y < edge && x < edge + seekButtonWidth * 2 && quietMode -> PanelZone.TOP_BACK
+            y < edge && x > width - seekButtonWidth * 2 - edge && quietMode -> PanelZone.TOP_BACK
             y < edge -> PanelZone.TOP_EDGE
             x > width - edge - bigButtonWidth && rotated -> PanelZone.BIG_BUTTON
             x > screen.width / 4 && x < screen.width * 3 / 4 -> PanelZone.CENTER
@@ -93,13 +107,23 @@ class PlayerGestures(densityDpi: Int) {
         }
     }
 
-    // onDown: a column or the big button seeks at once, unless forward seeks are counted (a forward repeat runs)
-    fun down(zone: PanelZone, forwardCounted: Boolean): GestureAction = when {
-        forwardCounted -> GestureAction.None
-        zone == PanelZone.SEEK_TOP || zone == PanelZone.BIG_BUTTON -> GestureAction.SeekForward
-        zone == PanelZone.SEEK_BOTTOM -> GestureAction.SeekBackward
-        else -> GestureAction.None
-    }
+    // the panel's top band, as tall as the side strips are wide: the top strip's height, across the whole width
+    fun isAtTopEdge(y: Float, cutoutWidth: Int): Boolean = y < edgeWidth(cutoutWidth)
+
+    /**
+     * onDown: a column or the big button seeks at once, unless forward seeks are counted (a forward repeat runs); a
+     * back button, whatever is counted, cancels a speed-up or else seeks back (row 174); in quiet mode a side strip's
+     * top corner steps the speed (row 173).
+     */
+    fun down(zone: PanelZone, forwardCounted: Boolean, atTopEdge: Boolean = false, quietMode: Boolean = false): GestureAction =
+        when (zone) {
+            PanelZone.SEEK_TOP, PanelZone.BIG_BUTTON -> if (forwardCounted) GestureAction.None else GestureAction.SeekForward
+            PanelZone.SEEK_BOTTOM -> if (forwardCounted) GestureAction.None else GestureAction.SeekBackward
+            PanelZone.TOP_BACK -> GestureAction.CancelSpeedOrSeekBackward
+            PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE ->
+                if (quietMode && atTopEdge) GestureAction.StepSpeed else GestureAction.None
+            else -> GestureAction.None
+        }
 
     // onSingleTapConfirmed: a tap on a column or in the centre stops a repeat first; K4 counts a buffering player as
     // playing (playWhenReady)
@@ -120,7 +144,7 @@ class PlayerGestures(densityDpi: Int) {
     fun longPress(zone: PanelZone): GestureAction = when (zone) {
         PanelZone.SEEK_TOP -> GestureAction.SeekForwardRepeat
         PanelZone.SEEK_BOTTOM -> GestureAction.SeekBackwardRepeat
-        PanelZone.TOP_EDGE -> GestureAction.PictureInPicture
+        PanelZone.TOP_EDGE, PanelZone.TOP_BACK -> GestureAction.PictureInPicture
         PanelZone.BIG_BUTTON, PanelZone.CENTER -> GestureAction.CloseToList
         else -> GestureAction.None
     }
@@ -143,14 +167,15 @@ class PlayerGestures(densityDpi: Int) {
 
     /**
      * onFling on the panel, by the zone the swipe started in. From the right strip, up or down steps the brightness
-     * outside quiet mode (row 162; the side strips' quiet-mode swipes are rows 77, 78, 80 and the Later drawer rows),
-     * and from the left strip nothing; from the top strip, left or right lowers or raises the volume (row 154). Those
-     * need no known duration. Elsewhere nothing while the file's saved duration is unknown; sideways jumps; up or down
-     * after more than 64 dp sideways plays the previous or next file, marking this one finished when the swipe drifted
-     * left; a plain swipe up or down from a column does nothing; elsewhere a plain swipe up pushes the file to the
-     * background outside quiet mode with the volume above 0 (row 160), and otherwise stops and closes M4 (P2-D04); a
-     * plain swipe down stops and closes M4, or in quiet mode closes the player under the blank screen (row 299). volume
-     * is the music stream's before the swipe.
+     * outside quiet mode (row 162; in quiet mode the side strips' swipe up is the Later drawer row 177), and from the
+     * left strip nothing; from the top strip and its back buttons, left or right lowers or raises the volume (row 154).
+     * Those need no known duration. Elsewhere nothing while the file's saved duration is unknown; sideways jumps; up or
+     * down after more than 64 dp sideways plays the previous or next file, marking this one finished when the swipe
+     * drifted left; a plain swipe up or down from a column plays the previous or next file in quiet mode (row 178) and
+     * otherwise does nothing; elsewhere a plain swipe up pushes the file to the background outside quiet mode with the
+     * volume above 0 (row 160), and otherwise stops and closes M4 (P2-D04, row 179); a plain swipe down stops and
+     * closes M4, or in quiet mode closes the player under the blank screen (row 299). volume is the music stream's
+     * before the swipe.
      */
     fun fling(
         zone: PanelZone,
@@ -173,7 +198,7 @@ class PlayerGestures(densityDpi: Int) {
                 direction == SwipeDirection.DOWN -> GestureAction.StepBrightness(brighter = false)
                 else -> GestureAction.None
             }
-            PanelZone.TOP_EDGE -> return when (direction) {
+            PanelZone.TOP_EDGE, PanelZone.TOP_BACK -> return when (direction) {
                 SwipeDirection.LEFT -> GestureAction.StepVolume(raise = false, volumeSteps(volume, velocityX))
                 SwipeDirection.RIGHT -> GestureAction.StepVolume(raise = true, volumeSteps(volume, velocityX))
                 else -> GestureAction.None
@@ -188,6 +213,8 @@ class PlayerGestures(densityDpi: Int) {
             direction == SwipeDirection.RIGHT || direction == SwipeDirection.LEFT -> GestureAction.Jump(endX - startX, velocityX)
             direction == SwipeDirection.UP && diagonal -> GestureAction.PlayPrevious(markFinished = drifted)
             direction == SwipeDirection.DOWN && diagonal -> GestureAction.PlayNext(markFinished = drifted)
+            column && quietMode && direction == SwipeDirection.UP -> GestureAction.PlayPrevious(markFinished = false)
+            column && quietMode && direction == SwipeDirection.DOWN -> GestureAction.PlayNext(markFinished = false)
             column -> GestureAction.None
             direction == SwipeDirection.UP && volume > 0 && !quietMode -> GestureAction.PushToBackground
             direction == SwipeDirection.UP -> GestureAction.Exit
@@ -225,6 +252,10 @@ class PlayerGestures(densityDpi: Int) {
         // PlayerFragment.ON_SCALE_ON_FLING_DETECT_TIME
         const val ON_SCALE_ON_FLING_DETECT_TIME = 1500L
 
+        // PlayerFragment.ON_LONG_PRESS_DETECT_TIME and ON_LONG_PRESS_IGNORE_TIME: a hold's window, both ends in
+        const val HOLD_MIN = 500L
+        const val HOLD_MAX = 5000L
+
         // PlayerFragment.EDGE_ACTION_WIDTH_DP, SEEK_BUTTON_WIDTH_DP and BIG_BUTTON_WIDTH_DP
         const val EDGE_ACTION_WIDTH_DP = 30
         const val SEEK_BUTTON_WIDTH_DP = 120
@@ -237,4 +268,56 @@ class PlayerGestures(densityDpi: Int) {
 
         private const val DENSITY_DEFAULT = 160
     }
+}
+
+/**
+ * PlayerFragment's mLastSeekForwardTime and mLastSeekBackwardTime and GesturePanelGestureListener.onTouch, which runs
+ * after the gesture detector on every touch event: in quiet mode, a finger down on a forward column or the big button
+ * and one on a back button keep their times (the down), and a down or move 0.5 to 5 s later, wherever the finger is
+ * then, starts a forward repeat in the top strip's height of a forward column (row 176) or plays the next file on a back
+ * button (row 175), once per finger down. A lift on either clears the back button's time, and stops a running repeat
+ * when the forward time is still kept, that is when no hold fired: a repeat a hold started goes on after the lift, as
+ * in K4. Times are on now's clock.
+ */
+class PanelHolds(private val now: () -> Long) {
+    private var forwardDownAt: Long? = null
+    private var backDownAt: Long? = null
+
+    // onDown, every finger down, before the down's own action
+    fun down(zone: PanelZone) {
+        val at = now()
+        forwardDownAt = if (zone == PanelZone.SEEK_TOP || zone == PanelZone.BIG_BUTTON) at else null
+        backDownAt = if (zone == PanelZone.TOP_BACK) at else null
+    }
+
+    // onTouch: zone and atTopEdge are where the finger is now; repeat is whether a seek repeat runs
+    fun touch(phase: TouchPhase, zone: PanelZone, atTopEdge: Boolean, quietMode: Boolean, repeat: Boolean): GestureAction {
+        val forwardHold = zone == PanelZone.SEEK_TOP && atTopEdge
+        val backHold = zone == PanelZone.TOP_BACK
+        if (!quietMode || !(forwardHold || backHold)) return GestureAction.None
+        return when (phase) {
+            TouchPhase.DOWN, TouchPhase.MOVE -> when {
+                forwardHold && isHeld(forwardDownAt) -> {
+                    forwardDownAt = null
+                    GestureAction.SeekForwardRepeat
+                }
+                backHold && isHeld(backDownAt) -> {
+                    backDownAt = null
+                    GestureAction.PlayNext(markFinished = false)
+                }
+                else -> GestureAction.None
+            }
+            TouchPhase.UP -> {
+                backDownAt = null
+                if (repeat && forwardDownAt != null) {
+                    forwardDownAt = null
+                    GestureAction.CancelSeekRepeat
+                } else {
+                    GestureAction.None
+                }
+            }
+        }
+    }
+
+    private fun isHeld(at: Long?): Boolean = at != null && now() - at in PlayerGestures.HOLD_MIN..PlayerGestures.HOLD_MAX
 }

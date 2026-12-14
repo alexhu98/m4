@@ -96,6 +96,10 @@ class FakePlayerControls : PlayerControls {
         calls += "stepSpeed"
     }
 
+    override fun cancelSpeedOrSeekBackward() {
+        calls += "cancelSpeedOrSeekBackward"
+    }
+
     override fun touched() {
         touches += calls.size
     }

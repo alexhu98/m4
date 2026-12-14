@@ -190,6 +190,8 @@ class PlaybackConnection(
 
     override fun stepSpeed() = send(PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
 
+    override fun cancelSpeedOrSeekBackward() = send(PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD, Bundle.EMPTY)
+
     override fun touched() = send(PlaybackCommands.TOUCHED, Bundle.EMPTY)
 
     private fun send(command: SessionCommand, args: Bundle) = act { it.sendCustomCommand(command, args) }
