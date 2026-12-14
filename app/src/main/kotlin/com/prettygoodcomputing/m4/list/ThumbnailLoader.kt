@@ -121,7 +121,9 @@ class FrameThumbnails(
     private val log: M4Log,
     private val resolve: (String) -> String,
     private val decode: (String, Long, Int) -> Bitmap? = VideoFrameDecoder(context, log)::decodeFrame,
-    private val retrieve: (String, Long) -> Bitmap? = { url, timeMs -> retrieveFrame(context.applicationContext, log, url, timeMs) },
+    private val retrieve: (String, Long) -> Bitmap? = context.applicationContext.let { appContext ->
+        { url: String, timeMs: Long -> retrieveFrame(appContext, log, url, timeMs) }
+    },
     private val findFace: (Bitmap) -> Face? = { detectFace(log, it) },
 ) : ThumbnailSource {
 
