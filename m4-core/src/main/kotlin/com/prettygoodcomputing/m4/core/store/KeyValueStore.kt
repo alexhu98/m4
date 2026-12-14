@@ -5,12 +5,16 @@ interface KeyValueStore {
     fun all(): Map<String, Any?>
     fun getString(key: String): String?
     fun getLong(key: String, default: Long): Long
+    fun getInt(key: String, default: Int): Int
+    fun getBoolean(key: String, default: Boolean): Boolean
     fun edit(changes: KeyValueEditor.() -> Unit)
 }
 
 interface KeyValueEditor {
     fun putString(key: String, value: String)
     fun putLong(key: String, value: Long)
+    fun putInt(key: String, value: Int)
+    fun putBoolean(key: String, value: Boolean)
     fun remove(key: String)
 }
 
