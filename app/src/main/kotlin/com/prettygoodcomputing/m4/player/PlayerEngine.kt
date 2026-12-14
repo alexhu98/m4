@@ -117,9 +117,10 @@ interface PlayerHolder {
  * pause while it plays (P4-D47). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
  * mark the file finished and play the next one, unless the asleep check holds (from 00:00 to 05:59 with a dim screen,
- * untouched), which pauses there, as does a forward repeat reaching the end, and tells asleepListener (row 280); an error moves the file 5 min on, marks it errored and plays the next,
- * or only loads it while the playlist is preloaded. A network error on a streaming link first probes the servers, and
- * if another one answers now, the same file loads again from it at its saved position (row 109). Pushed to the
+ * untouched), which pauses there, as does a forward repeat reaching the end, pushed or not, and tells asleepListener
+ * (row 280); an error moves the file 5 min on, marks it errored and plays the next, or only loads it while the playlist
+ * is preloaded. A network error on a streaming link first probes the servers, and if another one answers now, the same
+ * file loads again from it at its saved position (row 109). Pushed to the
  * background, or with M4's screen in split screen or picture-in-picture, the volume turned down to 0 while it plays
  * pauses it, and for the screen, zeroVolumeListener is told (row 133).
  * A resume fades in and sets the media volume, quiet or full, as do the focus coming back and a take back, through
@@ -130,7 +131,8 @@ interface PlayerHolder {
  * moves on to the next file, the repeat going on there; as the touches, the screen's and the background's have their own.
  * As K4's controller, a pause, a seek the queue doesn't run itself, a jump, fast toggled and the next file going on to
  * one under 3 min count as a touch, and a resume and a move to another file end it but for its time (RecentlyTouched,
- * row 281). As K4's screen and background each have a controller, a push hands the touches to the background's own,
+ * row 281); every Play counts too, and a tapped seek counts before its resume's position check, where K4's don't
+ * (P5-D45). As K4's screen and background each have a controller, a push hands the touches to the background's own,
  * and the screen's start afresh, as K4's screen closes, and so do a new screen's; the background's count the screen's
  * every start and its close to the list (K4's stopBackgroundPlayer) and the push's end by a take back, a Stop or an open.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
@@ -377,7 +379,10 @@ class PlayerEngine(
         if (!isPreloaded) endCloser.playlistEnded()
     }
 
-    override fun resume() = resumePlayer()
+    override fun resume() {
+        touches.touch()
+        resumePlayer()
+    }
 
     // PlayerService.pushToBackground: the playlist plays on at 1x, started again if paused, as adoptPlayer resumes it
     // once handOffPlayer stopped a repeat and pending seeks and gave up the focus, which is then asked for afresh
@@ -522,6 +527,7 @@ class PlayerEngine(
     override fun seekForward() {
         if (released) return
         asleepStopped = false
+        if (!seeks.runsOwnSeek) touches.touch()
         resumePlayer()
         if (asleepHolds()) return
         resumeInternal()
@@ -540,6 +546,7 @@ class PlayerEngine(
     override fun seekBackward() {
         if (released) return
         asleepStopped = false
+        if (!seeks.runsOwnSeek) touches.touch()
         resumePlayer()
         if (asleepHolds()) return
         resumeInternal()
@@ -549,7 +556,7 @@ class PlayerEngine(
         }
     }
 
-    // a seek the queue doesn't run itself
+    // a seek the queue doesn't run itself, touched again past the resume's clear, as K4's seekForward
     private fun tapped() {
         touches.touch()
         autoBounce.reset()
@@ -564,6 +571,7 @@ class PlayerEngine(
     override fun seekBackwardRepeat() {
         if (released) return
         seeks.startBackwardRepeat()
+        autoBounce.reset()
     }
 
     override fun cancelSeekRepeat() = seeks.cancelRepeat()
@@ -762,9 +770,9 @@ class PlayerEngine(
         if (!isPushed) asleepListener?.invoke()
     }
 
-    // the screen's stop holds against the seek that ran into it, as K4's screen controller is released at once; the
-    // background's pause doesn't, as K4's background controller resumes (P5-D47)
-    private fun asleepHolds(): Boolean = asleepStopped && !isPushed
+    // the stop holds against the seek that ran into it, as K4's screen controller is released at once; K4's background
+    // controller resumes past it and plays the next file, which M4's background doesn't (P5-D47)
+    private fun asleepHolds(): Boolean = asleepStopped
 
     // PlayerController.updatePosition's pauseWhenZeroVolume: every second while pushed or in a windowed screen, the
     // volume turned down to 0 while playing pauses, and the screen's controller exits M4; a volume already 0 when the
@@ -795,7 +803,8 @@ class PlayerEngine(
         return ready
     }
 
-    // PlayerController.checkPlaylistChange: the player moved to another file, by its own repeat or by a seek to it
+    // PlayerController.checkPlaylistChange: the player moved to another file, by its own repeat or by a seek to it; the
+    // bounce position worked out for the file it left goes too, where K4 keeps it (P5-D71)
     private fun checkPlaylistChange() {
         val index = player.currentMediaItemIndex
         if (released || !prepared || index == currentIndex || index !in playlist.urls.indices) return
@@ -805,6 +814,7 @@ class PlayerEngine(
         files.update(url) { it.copy(finished = false) }
         seekTo(applyStartPoint(url))
         touches.clear()
+        autoBounce.reset()
         setPlaybackState()
         playlistChangeListener?.invoke(url)
     }

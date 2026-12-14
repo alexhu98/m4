@@ -98,7 +98,8 @@ class SessionPlayer(
 
     // PlayerService.onSkipToNext, onSkipToPrevious, onRewind and onFastForward, and the player screen's seek bar
     // (PlayerController.seekTo, which saves the new position while playing). K4 sends them on to PlayerFragment while
-    // the player is open, as M4's always is, and its seekForward and seekBackward first set the speed back to 1x
+    // the player is open, as M4's always is, and its seekForward and seekBackward first set the speed back to 1x. A seek
+    // bar's seek, the screen's, a car's or the notification's, counts as a touch first, where K4's doesn't (P5-D46)
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
@@ -110,7 +111,10 @@ class SessionPlayer(
                 holder.seekBackward()
             }
             Player.COMMAND_SEEK_FORWARD -> holder.playNext()
-            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> holder.seek(SeekAction.SeekTo(positionMs))
+            Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> {
+                holder.touch()
+                holder.seek(SeekAction.SeekTo(positionMs))
+            }
             else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
         }
         return Futures.immediateVoidFuture()

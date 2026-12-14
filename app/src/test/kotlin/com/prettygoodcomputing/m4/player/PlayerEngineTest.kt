@@ -659,7 +659,7 @@ class PlayerEngineTest {
 
     @Test
     @Covers(281)
-    fun aPauseCountsAsATouchUntilTheResumeAndThenForTenMinutes() {
+    fun aPauseCountsAsATouchUntilTheResumeAndAPlayForTenMinutes() {
         playLong()
         assertFalse("opening isn't a touch", engine.isRecentlyTouched)
 
@@ -668,11 +668,8 @@ class PlayerEngineTest {
         assertTrue("paused, it stays touched", engine.isRecentlyTouched)
 
         engine.resume()
-        assertFalse(engine.isRecentlyTouched)
-        engine.pause()
-        engine.resume()
         touchNow += RecentlyTouched.TOUCHED_TIME - 1
-        assertTrue(engine.isRecentlyTouched)
+        assertTrue("the Play counts, where K4's resume only ends the pause's (P5-D45)", engine.isRecentlyTouched)
         touchNow += 1
         assertFalse(engine.isRecentlyTouched)
     }
@@ -933,7 +930,7 @@ class PlayerEngineTest {
 
     @Test
     @Covers(280)
-    fun asInK4PushedAtNightAForwardRepeatOnAShortFileEndsTheRepeatAndPlaysOnIntoTheNextFile() {
+    fun pushedAtNightAForwardRepeatOnAShortFileStopsInItsLastSecondsWhereK4PlaysOnIntoTheNextFile() {
         val told = asleepTold()
         asleep = true
         setVolume(5)
@@ -946,11 +943,53 @@ class PlayerEngineTest {
         runMainLooperUntil { player.volume == 1f }
 
         engine.seekForwardRepeat()
-        runMainLooperUntil { engine.url == b }
+        runMainLooperUntil { !player.playWhenReady || engine.url == b }
+        runFor(2_000L)
 
+        assertEquals("the stop holds against the repeat's seek (P5-D47)", a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertFalse(engine.isSeekRepeat)
+        assertTrue(engine.isPushed)
         assertTrue(files[a].finished)
+        assertEquals(0, told())
+    }
+
+    // a paused at 958 s of 960 at night, its pause's touch 20 min back, so untouched once a resume clears it
+    private fun pausedInTheLastSecondsLongUntouched(): Pair<String, String> {
+        val (a, b) = openTwoLong()
+        engine.pause()
+        engine.seek(SeekAction.SeekTo(958_000L, exact = true))
+        run(player).untilPendingCommandsAreFullyHandled()
+        touchNow += 2 * RecentlyTouched.TOUCHED_TIME
+        asleep = true
+        return a to b
+    }
+
+    @Test
+    @Covers(280, 281)
+    fun atNightAPlayOnAFilePausedInItsLastSecondsCountsAsATouchFirstSoItPlaysOnIntoTheNext() {
+        val told = asleepTold()
+        val (_, b) = pausedInTheLastSecondsLongUntouched()
+
+        engine.resume()
+        runMainLooperUntil { !player.playWhenReady || engine.url == b }
+
+        assertEquals("touched before the resume's position check, where K4 stops (P5-D45)", b, engine.url)
         assertTrue(player.playWhenReady)
-        assertFalse("the stop's pause ended the repeat", engine.isSeekRepeat)
+        assertEquals(0, told())
+    }
+
+    @Test
+    @Covers(280, 281)
+    fun atNightASeekTapOnAFilePausedInItsLastSecondsCountsAsATouchFirstSoItPlaysOnIntoTheNext() {
+        val told = asleepTold()
+        val (_, b) = pausedInTheLastSecondsLongUntouched()
+
+        engine.seekBackward()
+        runMainLooperUntil { !player.playWhenReady || engine.url == b }
+
+        assertEquals("touched before the resume's position check, where K4 stops (P5-D45)", b, engine.url)
+        assertTrue(player.playWhenReady)
         assertEquals(0, told())
     }
 
@@ -1094,6 +1133,32 @@ class PlayerEngineTest {
         ready()
 
         assertEquals(a, engine.url)
+        assertFalse(files[b].finished)
+    }
+
+    @Test
+    @Covers(118)
+    fun inQuietModeABouncePositionLeftFromAnEndedRepeatNeverMovesOnAndABackwardRepeatWorksOutItsOwn() {
+        quiet = true
+        File(folder.root, "zstream").mkdirs()
+        val a = clip("long-60min.mp4", "zstream/Other 1.mp4")
+        val b = longIn("zstream", "AB ABC-001.mp4")
+        files.update(b) { it.copy(duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.seekForwardRepeat()
+        runMainLooperUntil { player.currentPosition > 60_000L }
+        engine.cancelSeekRepeat()
+
+        engine.seek(SeekAction.SeekTo(2_400_000L))
+        ready()
+        assertEquals("past the part's end with no repeat, where K4 moves on (P5-D71)", a, engine.url)
+
+        engine.seekBackwardRepeat()
+        val from = player.currentPosition
+        runMainLooperUntil { engine.url != a || player.currentPosition < from - 30_000L }
+        assertEquals("the backward repeat's own position is ahead of it", a, engine.url)
+        assertTrue(engine.isSeekRepeat)
         assertFalse(files[b].finished)
     }
 

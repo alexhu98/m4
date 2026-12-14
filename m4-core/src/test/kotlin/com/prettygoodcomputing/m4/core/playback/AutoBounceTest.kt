@@ -103,6 +103,8 @@ class AutoBounceTest {
         val position = bounce.position
         assertFalse("at the position", asks(jav, 180 * minute, at = position))
         assertTrue("past it", asks(jav, 180 * minute, at = position + 1))
+        assertFalse("past it with the repeat ended, where K4 moves on (P5-D71)", asks(jav, 180 * minute, at = position + 1, repeat = false))
+        assertEquals("the position stays for the repeat", position, bounce.position)
 
         quiet = false
         assertFalse("not in quiet mode", asks(jav, 180 * minute, at = position + 1))

@@ -8,7 +8,8 @@ import com.prettygoodcomputing.m4.core.library.Jav
  * a seek repeat, the playing file is cut into parts of about 45 min for JAV and prefixed names and 50 for the others,
  * halved unless fast, at most 65 min, and the bounce position is the end of the first part, less a forward seek; with
  * one part it is the file's end. On the way, fast turns off for the others and back on for JAV, unless toggled by hand
- * since the last JAV file. In quiet mode a ready past the bounce position moves on to the next file.
+ * since the last JAV file. In quiet mode a ready past the bounce position moves on to the next file while a repeat
+ * runs, where K4's moves on with the repeat ended too (P5-D71).
  */
 class AutoBounce {
     // PlayerController.mAutoBouncePosition: 0 until worked out for this repeat on this file
@@ -60,7 +61,7 @@ class AutoBounce {
     ): Boolean {
         if (!url.contains(AUTO_BOUNCE_FOLDER)) return false
         if (position == 0L) recalculate(name, repeat, fast, duration, currentPosition, nextDuration, toggleFast)
-        return quietMode() && position > 0 && currentPosition > position
+        return quietMode() && repeat && position > 0 && currentPosition > position
     }
 
     // PlayerController.recalculateAutoBounce

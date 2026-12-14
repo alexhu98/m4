@@ -71,6 +71,7 @@ class SessionPlayerTest {
         override fun seekForward() = record("seekForward") { engine.seekForward() }
         override fun seekBackward() = record("seekBackward") { engine.seekBackward() }
         override fun seek(action: SeekAction) = record("seek $action") { engine.seek(action) }
+        override fun touch() = record("touch") { engine.touch() }
     }
     private var carMode = false
     private var stops = 0
@@ -246,14 +247,15 @@ class SessionPlayerTest {
     }
 
     @Test
-    fun aSeekWithinTheFileGoesThroughTheHolderWhichSavesTheNewPosition() {
+    @Covers(281)
+    fun aSeekWithinTheFileCountsAsATouchThenGoesThroughTheHolderWhichSavesTheNewPosition() {
         val a = long("a.mp4")
         openAndPlay(a, listOf(a))
 
         sessionPlayer.seekTo(600_000L)
         run(engine.player).untilPendingCommandsAreFullyHandled()
 
-        assertEquals(listOf("seek ${SeekAction.SeekTo(600_000L)}"), calls)
+        assertEquals("touched before the seek's position check (P5-D46)", listOf("touch", "seek ${SeekAction.SeekTo(600_000L)}"), calls)
         assertTrue(engine.player.currentPosition >= 600_000L)
         assertEquals("the record has the new position at once, as PlayerController.seekTo saves it", 600_000L, files[a].position)
     }
