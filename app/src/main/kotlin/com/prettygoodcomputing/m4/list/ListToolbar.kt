@@ -95,8 +95,8 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
  * (contentInsetStartWithNavigation), then Sort, Flag All Finished, Refresh and Delete All Finished as 48 dp actions at
  * the end, in K4's menu order, Sort calling onSortMenu as it opens its popup; Flag All Finished hides for a folder
  * whose name starts with "z" (MainActivity.updateActionBarImpl). A single tap anywhere but the icon and the actions
- * closes M4 and a swipe right or left steps the brightness up or down (MainActivity.ActionBarGestureListener); its long
- * press (row 27) is a later row.
+ * closes M4, a swipe right or left steps the brightness up or down and a long press calls onLongPress
+ * (MainActivity.ActionBarGestureListener).
  */
 @Composable
 internal fun ListToolbar(
@@ -113,6 +113,7 @@ internal fun ListToolbar(
     onDeleteAllFinished: () -> Unit,
     onExit: () -> Unit,
     onBrightness: (brighter: Boolean) -> Unit,
+    onLongPress: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     Row(
@@ -141,7 +142,7 @@ internal fun ListToolbar(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .toolbarTaps(onExit, onBrightness)
+                .toolbarTaps(onExit, onBrightness, onLongPress)
                 .testTag(TOOLBAR_TAP_TAG)
                 .padding(start = 16.dp),
             contentAlignment = Alignment.CenterStart,
@@ -244,11 +245,12 @@ private fun DrawerIcon(description: String) {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun Modifier.toolbarTaps(onTap: () -> Unit, onSwipe: (brighter: Boolean) -> Unit): Modifier {
+private fun Modifier.toolbarTaps(onTap: () -> Unit, onSwipe: (brighter: Boolean) -> Unit, onLongPress: () -> Unit): Modifier {
     val context = LocalContext.current
     val tap = rememberUpdatedState(onTap)
     val swipe = rememberUpdatedState(onSwipe)
-    val taps = remember(context) { ToolbarTaps(context, { tap.value() }, { swipe.value(it) }) }
+    val longPress = rememberUpdatedState(onLongPress)
+    val taps = remember(context) { ToolbarTaps(context, { tap.value() }, { swipe.value(it) }, { longPress.value() }) }
     DisposableEffect(taps) { onDispose(taps::cancel) }
     return pointerInteropFilter { taps.onTouch(it) }
 }
@@ -259,6 +261,7 @@ private class ToolbarTaps(
     context: Context,
     private val onTap: () -> Unit,
     private val onSwipe: (brighter: Boolean) -> Unit,
+    private val onHold: () -> Unit,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val detector = GestureDetector(context, this)
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
@@ -279,6 +282,8 @@ private class ToolbarTaps(
         onTap()
         return true
     }
+
+    override fun onLongPress(e: MotionEvent) = onHold()
 
     override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
         if (e1 == null) return false

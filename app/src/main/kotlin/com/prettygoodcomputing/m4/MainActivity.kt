@@ -33,6 +33,7 @@ import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.LandscapeSide
 import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
+import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
 import com.prettygoodcomputing.m4.core.remote.Cancelable
@@ -108,6 +109,9 @@ class MainActivity : ComponentActivity() {
     // App.mute: the music stream to 0, with Android's volume panel when showUi
     internal var mute: (showUi: Boolean) -> Unit = { showUi -> muteMusic(this, showUi) }
 
+    // mLastVolumeDown, for the screen's lifetime
+    private val listVolumeDown = ListVolumeDown(SystemClock::elapsedRealtime)
+
     // MainActivity.mAutoPlayCancelled, for the screen's lifetime
     private var autoPlayCancelled = false
 
@@ -171,6 +175,11 @@ class MainActivity : ComponentActivity() {
                                 autoPlayBarShown = autoPlayBarShown,
                                 onCancelAutoPlay = ::cancelAutoPlay,
                                 onAutoPlayBarSlid = ::autoPlayBarSlid,
+                                onToolbarLongPress = ::toolbarLongPress,
+                                volumeDown = listVolumeDown,
+                                onSecondVolumeDownAtZero = ::secondVolumeDownAtZero,
+                                blankScreenShown = { blankScreen.isShown },
+                                onRevealBlankScreen = blankScreen::remove,
                             )
                         },
                     ) {
@@ -398,6 +407,18 @@ class MainActivity : ComponentActivity() {
     // without the volume panel, unless silence is false, as the remote's Blank asks (mMuteOnBlankScreen)
     internal fun showBlankScreen(immediate: Boolean = false, silence: Boolean = true) {
         if (blankScreen.show(immediate, SystemClock.elapsedRealtime()) && silence) mute(false)
+    }
+
+    // ActionBarGestureListener.onLongPress: the blank screen in quiet mode, else the music stream muted with the volume
+    // panel
+    private fun toolbarLongPress() {
+        if (quietMode()) showBlankScreen() else mute(true)
+    }
+
+    // onKeyDown's second volume down at 0 in the list: the blank screen at once in quiet mode, else exitApp(), keeping
+    // deleted records
+    private fun secondVolumeDownAtZero() {
+        if (quietMode()) showBlankScreen(immediate = true) else exitFromList()
     }
 
     // MainActivity.onResume: the blank screen removed, the list refreshed, and opening M4 at night with a dim screen

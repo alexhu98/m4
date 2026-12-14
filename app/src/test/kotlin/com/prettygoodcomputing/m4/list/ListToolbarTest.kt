@@ -29,6 +29,7 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
+import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
@@ -63,8 +64,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The list's toolbar, play button and volume keys on Robolectric at xhdpi (2 px per dp) over the real saved data,
  * FileLists and FolderTotals, with SAF folders faked: the title and subtitle, Refresh, the play button, its ring and
- * its long press, the toolbar tap, volume up and down, the media keys. The keys go through the activity's window. File
- * names are synthetic.
+ * its long press, the toolbar tap, volume up and down, with the blank screen's and the second press at 0's callbacks, the
+ * media keys. The keys go through the activity's window. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -95,8 +96,14 @@ class ListToolbarTest {
     private val folderT = FakeLocalFolders.folder("Movies/t")
     private val folderU = FakeLocalFolders.folder("u")
 
+    private var level = 5
+    private var now = BOOT_TIME
+    private var blank = false
+    private var reveals = 0
+    private var secondPresses = 0
+
     private val volume = object : PlayerVolume {
-        override val volume = 5
+        override val volume get() = level
         override val maxVolume = 15
 
         override fun raise() {
@@ -132,6 +139,13 @@ class ListToolbarTest {
                 onMediaButtonRelease = buttons::release,
                 volume = volume,
                 brightness = ScreenBrightness { brightnessSteps += it },
+                volumeDown = ListVolumeDown { now },
+                onSecondVolumeDownAtZero = { secondPresses++ },
+                blankScreenShown = { blank },
+                onRevealBlankScreen = {
+                    blank = false
+                    reveals++
+                },
             )
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
@@ -337,6 +351,40 @@ class ListToolbarTest {
         press(KeyEvent.KEYCODE_VOLUME_UP)
         assertEquals(listOf("lower", "raise"), volumeCalls)
         assertEquals(1, played.size)
+    }
+
+    @Test
+    @Covers(295)
+    fun volumeUpUnderTheBlankScreenOnlyRemovesItAndTheNextOnePlays() {
+        list(folderT, "clip a.mp4")
+        show(folderT)
+        blank = true
+        press(KeyEvent.KEYCODE_VOLUME_UP)
+        assertEquals(1, reveals)
+        assertEquals("nothing plays", 0, played.size)
+        assertEquals("nor the volume", emptyList<String>(), volumeCalls)
+
+        press(KeyEvent.KEYCODE_VOLUME_UP)
+        assertEquals(1, reveals)
+        assertEquals(listOf(url(folderT, "clip a.mp4")), played.map { it.first })
+    }
+
+    @Test
+    @Covers(287)
+    fun atZeroASecondVolumeDownWithinFiveSecondsIsTheSecondPressAndDoesntLower() {
+        show()
+        level = 1
+        press(KeyEvent.KEYCODE_VOLUME_DOWN)
+        level = 0
+        now += ListVolumeDown.DOUBLE_TAP - 1
+        press(KeyEvent.KEYCODE_VOLUME_DOWN)
+        assertEquals(1, secondPresses)
+        assertEquals("only the first lowers", listOf("lower"), volumeCalls)
+
+        now += ListVolumeDown.DOUBLE_TAP
+        press(KeyEvent.KEYCODE_VOLUME_DOWN)
+        assertEquals(1, secondPresses)
+        assertEquals(listOf("lower", "lower"), volumeCalls)
     }
 
     // K4's session in the list: Play and Play/Pause play the saved selection only while it's listed, Stop exits, the rest

@@ -3,9 +3,10 @@ package com.prettygoodcomputing.m4.core.player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Test
 
-/** The player's volume key rules and the volume bar's 5 s on K4's 1 s tick. */
+/** The player's volume key rules, the volume bar's 5 s on K4's 1 s tick and the list's second volume down at 0. */
 class VolumeKeysTest {
     @Test
     fun volumeUpResumesWhilePausedAndRaisesWhilePlaying() {
@@ -21,6 +22,24 @@ class VolumeKeysTest {
         assertEquals(VolumeKeyAction.LOWER, VolumeKeys.action(VolumeKey.DOWN, playing = false, volume = 1))
         assertEquals(VolumeKeyAction.PAUSE, VolumeKeys.action(VolumeKey.DOWN, playing = true, volume = 0))
         assertEquals(VolumeKeyAction.CLOSE_TO_LIST, VolumeKeys.action(VolumeKey.DOWN, playing = false, volume = 0))
+    }
+
+    @Test
+    @Covers(287)
+    fun inTheListASecondVolumeDownAtZeroWithinFiveSecondsOfTheLastIsTheSecondPress() {
+        var now = 1_000_000L
+        val down = ListVolumeDown { now }
+        assertFalse("the first press never is", down.press(volume = 0))
+        now += ListVolumeDown.DOUBLE_TAP - 1
+        assertTrue(down.press(volume = 0))
+        now += 100
+        assertTrue("a repeat after it is too", down.press(volume = 0))
+        now += ListVolumeDown.DOUBLE_TAP
+        assertFalse("5 s after the last isn't", down.press(volume = 0))
+        now += 100
+        assertFalse("above 0 isn't", down.press(volume = 1))
+        now += 100
+        assertTrue("the last press needn't have been at 0", down.press(volume = 0))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.list
 
 import android.media.AudioManager
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -96,6 +97,7 @@ import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ProgressIcon
 import com.prettygoodcomputing.m4.core.player.AutoPlay
+import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.store.FolderTotals
@@ -162,8 +164,10 @@ private const val PLAY_BUTTON_RETURN_MILLIS = 200L
  * the end of each slide calls onAutoPlayBarSlid with whether it slid in, and it takes every touch on it, as the
  * snackbar's. The drawer once open and the sort popup as it opens call onCancelAutoPlay too, as K4's onDrawerOpened and
  * openSortMenu, and a swipe of the pages ending calls the model's pageScrollEnded. The volume keys reach it through its
- * focus, as MainActivity.onKeyDown's list branch, and so do the media keys, which go to onMediaButton and
- * onMediaButtonRelease, as K4's session sends them to MainActivity's list branch.
+ * focus, as MainActivity.onKeyDown's list branch, even under the blank screen, which volume up removes through
+ * onRevealBlankScreen while blankScreenShown, and so do the media keys, which go to onMediaButton and
+ * onMediaButtonRelease, as K4's session sends them to MainActivity's list branch. The toolbar's long press calls
+ * onToolbarLongPress.
  * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
  * Back closes the drawer, or else ends selection mode, or else calls onBack (MainActivity's onBackPressedCallback).
  * onExit is the list's own exits, which keep deleted records; onExitApp is the drawer's Exit. While active is false, as
@@ -194,6 +198,11 @@ fun ListScreen(
     autoPlayBarShown: Boolean = false,
     onCancelAutoPlay: () -> Unit = {},
     onAutoPlayBarSlid: (slidIn: Boolean) -> Unit = {},
+    onToolbarLongPress: () -> Unit = {},
+    volumeDown: ListVolumeDown = remember { ListVolumeDown(SystemClock::elapsedRealtime) },
+    onSecondVolumeDownAtZero: () -> Unit = {},
+    blankScreenShown: () -> Boolean = { false },
+    onRevealBlankScreen: () -> Unit = {},
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val autoPlayBarState = remember { MutableTransitionState(false) }
@@ -243,7 +252,16 @@ fun ListScreen(
             .background(APP_BACKGROUND)
             .onSizeChanged { sized = it.width > 0 && it.height > 0 }
             .focusRequester(focus)
-            .onPreviewKeyEvent { listKey(it, model, volume, onMediaButton, onMediaButtonRelease) }
+            .onPreviewKeyEvent {
+                listKey(it, onMediaButton, onMediaButtonRelease) { up ->
+                    when {
+                        up && blankScreenShown() -> onRevealBlankScreen()
+                        up -> if (!model.playSelected()) volume.raise()
+                        volumeDown.press(volume.volume) -> onSecondVolumeDownAtZero()
+                        else -> volume.lower()
+                    }
+                }
+            }
             .focusable(),
     ) {
         ListDrawer(drawer, onFolders, onSettings, onExitApp) {
@@ -271,6 +289,7 @@ fun ListScreen(
                             onDeleteAllFinished = model::deleteAllFinished,
                             onExit = onExit,
                             onBrightness = brightness::step,
+                            onLongPress = onToolbarLongPress,
                         )
                     }
                     FolderPages(model, active)
@@ -364,15 +383,15 @@ private fun subtitle(model: FolderListModel, totals: FolderTotals, folder: Strin
     return listSubtitle(totals, folder, stringResource(R.string.list_subtitle))
 }
 
-// MainActivity.onKeyDown in the list: volume up plays the selected file, or raises the volume with Android's panel when
-// there is none; volume down lowers it with the panel (row 287's second press at 0 is Phase 5). Each press and repeat
-// acts; the release is taken too. A media key's press goes to onMediaButton and its release to onMediaButtonRelease.
+// MainActivity.onKeyDown in the list: volume up removes the blank screen, or else plays the selected file, or raises
+// the volume with Android's panel when there is none; volume down lowers it with the panel, but for a second press at 0
+// (ListVolumeDown), which blanks the screen or closes M4 instead. Each press and repeat goes to onVolumeKey; the release
+// is taken too. A media key's press goes to onMediaButton and its release to onMediaButtonRelease.
 private fun listKey(
     event: KeyEvent,
-    model: FolderListModel,
-    volume: PlayerVolume,
     onMediaButton: (MediaButton, Int) -> Unit,
     onMediaButtonRelease: (MediaButton) -> Unit,
+    onVolumeKey: (up: Boolean) -> Unit,
 ): Boolean {
     MEDIA_KEYS[event.key]?.let { button ->
         when (event.type) {
@@ -386,12 +405,7 @@ private fun listKey(
         Key.VolumeDown -> false
         else -> return false
     }
-    if (event.type == KeyEventType.KeyDown) {
-        when {
-            !up -> volume.lower()
-            !model.playSelected() -> volume.raise()
-        }
-    }
+    if (event.type == KeyEventType.KeyDown) onVolumeKey(up)
     return true
 }
 

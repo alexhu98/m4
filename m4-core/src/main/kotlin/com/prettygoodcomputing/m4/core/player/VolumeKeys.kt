@@ -22,6 +22,27 @@ object VolumeKeys {
 }
 
 /**
+ * MainActivity.onKeyDown's volume down in the file list, with mLastVolumeDown: a press at volume 0 less than 5 s after
+ * the last volume down, whatever that one did, is the second press, which blanks the screen in quiet mode or closes M4;
+ * every press and repeat counts as the last.
+ */
+class ListVolumeDown(private val now: () -> Long) {
+    private var last = 0L
+
+    fun press(volume: Int): Boolean {
+        val time = now()
+        val second = volume == 0 && last > 0 && time - last < DOUBLE_TAP
+        last = time
+        return second
+    }
+
+    companion object {
+        // MainActivity.VOLUME_DOWN_DOUBLE_TAP
+        const val DOUBLE_TAP = 5_000L
+    }
+}
+
+/**
  * PlayerFragment.showVolumeBar and updateProgress: a show keeps the volume it was given, and the 1 s tick hides the bar
  * once more than 5 s have passed since the last show. Hidden until first shown.
  */

@@ -30,9 +30,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * K4's blank screen on Robolectric, shown over MainActivity's list as the later rows that show it will: it fades in
- * over 200 ms and mutes the music stream without the volume panel; a double tap or a swipe of more than 48 dp closes
- * M4 keeping deleted records, as K4's exitApp(); a long press, or coming back to M4, removes it. File names are synthetic.
+ * K4's blank screen on Robolectric, shown over MainActivity's list as its toolbar and volume keys show it
+ * (ListBlankTest): it fades in over 200 ms and mutes the music stream without the volume panel; a double tap or a swipe
+ * of more than 48 dp closes M4 keeping deleted records, as K4's exitApp(); a long press, or coming back to M4, removes
+ * it. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
