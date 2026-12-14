@@ -1,6 +1,8 @@
 package com.prettygoodcomputing.m4.core.store
 
 import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -9,13 +11,11 @@ import kotlinx.serialization.json.Json
 data class SelectedFolderOptions(
     val sortBy: String = SortBy.NAME.prefValue,
     val showPortraitVideosFirst: Boolean = true,
-    val audioEffectsMode: String = EFFECTS_MODE_OFF,
+    val audioEffectsMode: String = EffectsMode.OFF.prefValue,
 ) {
     val sort: SortBy get() = SortBy.fromPrefValue(sortBy)
 
-    companion object {
-        const val EFFECTS_MODE_OFF = "0"
-    }
+    val effectsMode: EffectsMode get() = AudioEffectSettings.parseEffectsMode(audioEffectsMode)
 }
 
 /**
