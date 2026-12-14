@@ -130,6 +130,7 @@ class PlaybackService : MediaLibraryService() {
         handler.removeCallbacks(pendingStop)
         startedByM4 = true
         engine.backgroundStopped()
+        engine.screenStarted()
         if (session == null) session = newSession()
         showIdleIfNothingShows()
         if (exitedSinceStart) {
@@ -469,6 +470,10 @@ class PlaybackService : MediaLibraryService() {
         // MainActivity.handOffBackgroundPlayer or stopBackgroundPlayer, from its onStart: the url of the file a pushed
         // playlist plays, if it goes back to the screen
         fun takeBackground(autoPlay: Boolean, firstFolder: String): String? = running?.takeBackground(autoPlay, firstFolder)
+
+        fun backgroundStopped() {
+            running?.engine?.backgroundStopped()
+        }
     }
 }
 

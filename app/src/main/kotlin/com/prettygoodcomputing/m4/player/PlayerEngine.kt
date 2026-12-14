@@ -124,8 +124,8 @@ interface PlayerHolder {
  * As K4's controller, a pause, a seek the queue doesn't run itself, a jump, fast toggled and the next file going on to
  * one under 3 min count as a touch, and a resume and a move to another file end it but for its time (RecentlyTouched,
  * row 281). As K4's screen and background each have a controller, a push hands the touches to the background's own,
- * and the screen's start afresh, as K4's screen closes; the background's count the screen's every start (K4's
- * stopBackgroundPlayer) and the push's end by a take back, a Stop or an open.
+ * and the screen's start afresh, as K4's screen closes, and so do a new screen's; the background's count the screen's
+ * every start and its close to the list (K4's stopBackgroundPlayer) and the push's end by a take back, a Stop or an open.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
  * Call it on the looper the player was built on.
  */
@@ -417,10 +417,14 @@ class PlayerEngine(
         closedByStop = true
     }
 
-    // PlayerService.stopBackgroundPlayer, which K4 runs on every start of its screen: the background controller's
-    // stopPlayer counts as a touch for the next push
+    // PlayerService.stopBackgroundPlayer, which K4 runs on every start of its screen and as its player closes to the
+    // list: the background controller's stopPlayer counts as a touch for the next push
     fun backgroundStopped() {
         if (!released) backgroundTouches.touch()
+    }
+
+    fun screenStarted() {
+        if (!released) screenTouches.reset()
     }
 
     // PlayerController.stopPlayer, also for a full focus loss: paused, and the focus given up

@@ -789,4 +789,19 @@ class PlayerEngineTest {
         engine.open(a, listOf(a))
         assertTrue(engine.isRecentlyTouched)
     }
+
+    @Test
+    @Covers(281)
+    fun aNewScreenStartsAfreshAsK4sNextScreenControllerAndLeavesTheBackgroundsTouches() {
+        setVolume(5)
+        val a = playLong()
+        engine.backgroundStopped()
+        engine.stop()
+        engine.screenStarted()
+        engine.open(a, listOf(a))
+        assertFalse(engine.isRecentlyTouched)
+
+        engine.push()
+        assertTrue(engine.isRecentlyTouched)
+    }
 }

@@ -501,6 +501,7 @@ class MainActivity : ComponentActivity() {
             exitApp -> exitApp(removeDeleted = true)
             else -> {
                 M4Application.fileItems.save()
+                PlaybackService.backgroundStopped()
                 list.playerClosed(M4Application.folderSettings.lastPlayItem())
                 setExcludeFromRecents(false)
             }
