@@ -162,15 +162,29 @@ class ThumbnailLoaderTest {
     }
 
     @Test
-    fun aSecondRequestForAFrameBeingMadeTakesItOverWithoutASecondDecode() {
+    fun twoRequestsForAFrameBeingMadeBothGetItFromOneDecode() {
         val first = mutableListOf<Bitmap>()
         val second = mutableListOf<Bitmap>()
         loader.request(localItem, 96) { first += it }
         loader.request(localItem, 96) { second += it }
         scheduler.advanceUntilIdle()
         assertEquals(1, made.size)
-        assertEquals(0, first.size)
+        assertEquals(1, first.size)
         assertEquals(1, second.size)
+    }
+
+    // a row prepared off screen for the same frame (the pager's next lap of a two-folder list) and dropped again
+    // leaves the row on screen its frame
+    @Test
+    fun aSecondRequestCancelledLeavesTheFirstItsFrame() {
+        val first = mutableListOf<Bitmap>()
+        val second = mutableListOf<Bitmap>()
+        loader.request(localItem, 96) { first += it }
+        loader.request(localItem, 96) { second += it }!!.cancel()
+        scheduler.advanceUntilIdle()
+        assertEquals(1, made.size)
+        assertEquals(1, first.size)
+        assertEquals(0, second.size)
     }
 
     @Test

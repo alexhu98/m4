@@ -55,8 +55,8 @@ class ThumbnailLoader(
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
-    // main thread only
-    private val pending = mutableMapOf<String, Request>()
+    // main thread only: the rows waiting for each frame being made, every one still wanted gets it
+    private val pending = mutableMapOf<String, MutableList<Request>>()
     // key -> elapsed time when it can be retried, local failures are never retried
     private val failed = mutableMapOf<String, Long>()
 
@@ -79,16 +79,20 @@ class ThumbnailLoader(
             return null
         }
         val request = Request(key, onLoaded)
-        if (pending.put(key, request) != null) {
+        val waiting = pending[key]
+        if (waiting != null) {
+            waiting.removeAll { !it.wanted }
+            waiting += request
             return request
         }
+        pending[key] = mutableListOf(request)
 
         val url = ThumbnailRules.sourceUrl(item)
         val timeMs = ThumbnailRules.thumbnailTimeMs(item.position, item.duration, item.finished)
         val streaming = MediaFiles.isStreamingLink(url)
         CoroutineScope(if (streaming) streamingDispatcher else localDispatcher).launch {
             val wanted = withContext(mainDispatcher) {
-                val wanted = pending[key]?.wanted == true
+                val wanted = pending[key]?.any { it.wanted } == true
                 if (!wanted) {
                     pending.remove(key)
                 }
@@ -99,14 +103,12 @@ class ThumbnailLoader(
             }
             val thumbnail = source.create(url, timeMs, item.rotated, width)
             withContext(mainDispatcher) {
-                val target = pending.remove(key)
+                val waiting = pending.remove(key).orEmpty()
                 when (thumbnail) {
                     null -> failed[key] = ThumbnailRules.retryAt(streaming, now())
                     else -> {
                         cache.put(key, thumbnail)
-                        if (target?.wanted == true) {
-                            target.onLoaded(thumbnail)
-                        }
+                        waiting.filter { it.wanted }.forEach { it.onLoaded(thumbnail) }
                     }
                 }
             }
