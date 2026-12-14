@@ -7,6 +7,9 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 /** The player screen's controls with no player behind them: each call is recorded, and the record is the test's. */
 class FakePlayerControls : PlayerControls {
     val calls = mutableListOf<String>()
+
+    // touched() is counted apart from calls, with how many calls came before each touch
+    val touches = mutableListOf<Int>()
     override var player: Player? = null
     override var isPlaying = true
     override var url = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2001.mp4"
@@ -91,5 +94,9 @@ class FakePlayerControls : PlayerControls {
 
     override fun stepSpeed() {
         calls += "stepSpeed"
+    }
+
+    override fun touched() {
+        touches += calls.size
     }
 }

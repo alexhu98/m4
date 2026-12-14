@@ -44,15 +44,17 @@ class SeekQueue(
     // PlayerController.isSeekForwardRepeat: forward seeks are counted, by a repeat or by taps while a seek loads
     val isForward: Boolean get() = forwardCount > 0
 
-    // a seek the queue runs itself, which a tap's cancel leaves alone
-    private var repeating = false
+    // PlayerController.mSeekRepeating: a seek the queue runs itself, which a tap's cancel leaves alone and which isn't
+    // a touch (RecentlyTouched)
+    var runsOwnSeek = false
+        private set
     private var lastSeekTime = 0L
     private var positionChangedCount = 0
     private var pending: Cancelable? = null
 
     // the start of PlayerController.seekForward: a tap stops a repeat; true when the seek goes now, else it is queued
     fun forward(): Boolean {
-        if (!repeating) cancelRepeat()
+        if (!runsOwnSeek) cancelRepeat()
         backwardCount = 0
         if (ready) return true
         forwardCount = minOf(MAX_SEEK_FORWARD_COUNT, forwardCount + 1)
@@ -60,7 +62,7 @@ class SeekQueue(
     }
 
     fun backward(): Boolean {
-        if (!repeating) cancelRepeat()
+        if (!runsOwnSeek) cancelRepeat()
         forwardCount = 0
         if (ready) return true
         backwardCount = minOf(MAX_SEEK_BACKWARD_COUNT, backwardCount + 1)
@@ -155,7 +157,7 @@ class SeekQueue(
     private fun process() {
         pending = null
         ready = true
-        repeating = true
+        runsOwnSeek = true
         if (forwardCount > 0) {
             if (!repeat) forwardCount--
             seekForward()
@@ -163,13 +165,13 @@ class SeekQueue(
             if (!repeat) backwardCount--
             seekBackward()
         }
-        repeating = false
+        runsOwnSeek = false
     }
 
     private fun runRepeating(seek: () -> Unit) {
-        repeating = true
+        runsOwnSeek = true
         seek()
-        repeating = false
+        runsOwnSeek = false
     }
 
     fun release() {

@@ -21,6 +21,7 @@ import com.prettygoodcomputing.m4.core.playback.PlayItem
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.Playlist
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
 import com.prettygoodcomputing.m4.core.playback.SaveCadence
 import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.playback.SeekQueue
@@ -100,6 +101,9 @@ interface PlayerHolder {
     // PlayerFragment's diagonal swipes mark the playing file finished before moving on
     fun markFinished()
 
+    // PlayerFragment.onFling's `interactive = true`: any swipe on the video counts as a touch (RecentlyTouched)
+    fun touch()
+
     // releases the player for good
     fun release()
 }
@@ -117,6 +121,9 @@ interface PlayerHolder {
  * pauses it, and for the screen, zeroVolumeListener is told (row 133).
  * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
  * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes.
+ * As K4's controller, a pause, a seek the queue doesn't run itself, a jump, fast toggled and the next file going on to
+ * one under 3 min count as a touch, and a resume and a move to another file end it but for its time (RecentlyTouched,
+ * row 281); a push or a take back starts it afresh, as K4's screen and background have a controller each.
  * Every change to a record goes through FileItemStore.update(url) so it merges onto the record held then.
  * Call it on the looper the player was built on.
  */
@@ -136,6 +143,7 @@ class PlayerEngine(
     private val musicVolume: () -> Int = {
         context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
     },
+    private val touches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
 ) : PlayerHolder {
 
     override val player: ExoPlayer = builder
@@ -161,6 +169,10 @@ class PlayerEngine(
 
     var seekRepeatState = SeekRepeatState()
         private set
+
+    // PlayerController.interactive (row 281)
+    val isRecentlyTouched: Boolean
+        get() = touches.isTouched(seeks.repeat)
 
     private var playlist = Playlist(emptyList())
     private var currentIndex = 0
@@ -295,6 +307,7 @@ class PlayerEngine(
         }
         if (PlaybackRules.endsFastRepeat(files[next].duration)) {
             seeks.cancelFast()
+            touches.touch()
         }
     }
 
@@ -324,6 +337,7 @@ class PlayerEngine(
         if (released) return
         isPushed = true
         lastVolume = 1
+        touches.reset()
         seeks.cancel()
         cancelSpeed()
         focus.unregisterNoisy()
@@ -337,6 +351,7 @@ class PlayerEngine(
         if (released) return
         isPushed = false
         lastVolume = 1
+        touches.reset()
         seeks.cancel()
     }
 
@@ -346,7 +361,10 @@ class PlayerEngine(
         if (released) return
         if (prepared) {
             when (focus.request()) {
-                true -> resumeInternal()
+                true -> {
+                    touches.clear()
+                    resumeInternal()
+                }
                 false -> {
                     if (seeks.repeat) seeks.cancel()
                     focus.showRefused(isPushed)
@@ -419,6 +437,7 @@ class PlayerEngine(
     }
 
     private fun pauseInternal() {
+        touches.touch()
         seeks.cancel()
         if (prepared && player.playWhenReady) {
             if (player.playerError != null) pausedInError = true
@@ -431,6 +450,7 @@ class PlayerEngine(
         if (released) return
         resumePlayer()
         resumeInternal()
+        if (!seeks.runsOwnSeek) touches.touch()
         if (seeks.forward()) {
             seek(PlaybackRules.seekForward(player.currentPosition, player.duration, seeks.fast))
         }
@@ -440,6 +460,7 @@ class PlayerEngine(
         if (released) return
         resumePlayer()
         resumeInternal()
+        if (!seeks.runsOwnSeek) touches.touch()
         if (seeks.backward()) {
             seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration))
         }
@@ -457,7 +478,11 @@ class PlayerEngine(
 
     override fun cancelSeekRepeat() = seeks.cancelRepeat()
 
-    override fun toggleSeekRepeatFast() = seeks.toggleFast()
+    // PlayerController.toggleSeekRepeatFast(isInteractive = true)
+    override fun toggleSeekRepeatFast() {
+        touches.touch()
+        seeks.toggleFast()
+    }
 
     override val isSeekRepeat get() = seeks.repeat
 
@@ -513,6 +538,7 @@ class PlayerEngine(
     override fun jump(swipeDistance: Float, swipeVelocity: Float) {
         if (released) return
         val item = files[url]
+        if (item.duration > 0) touches.touch()
         val action = PlaybackRules.jump(item.position, item.duration, swipeDistance, swipeVelocity, playingDuration)
         if (action is SeekAction.SeekTo) {
             seeks.cancelPending()
@@ -524,6 +550,8 @@ class PlayerEngine(
         if (released || url.isEmpty()) return
         files.update(url) { it.copy(finished = true) }
     }
+
+    override fun touch() = touches.touch()
 
     override fun release() {
         if (released) return
@@ -651,6 +679,7 @@ class PlayerEngine(
         updateLastPlayItem()
         files.update(url) { it.copy(finished = false) }
         seekTo(applyStartPoint(url))
+        touches.clear()
         setPlaybackState()
         playlistChangeListener?.invoke(url)
     }

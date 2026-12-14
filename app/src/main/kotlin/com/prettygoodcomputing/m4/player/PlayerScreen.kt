@@ -118,6 +118,9 @@ interface PlayerControls {
     // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
     fun stepSpeed()
 
+    // PlayerFragment.onFling's `interactive = true`: the swipe counts as a touch for the night's asleep check (row 281)
+    fun touched()
+
     // PlayerFragment.applyZoom: the zoom kept on the playing file's record, which auto-fit restores on its next open
     fun saveZoom(resizeMode: Int, scaleFactor: Float)
 
@@ -569,10 +572,12 @@ private class PlayerTouches(
         act(gestures.longPress(zone(e)))
     }
 
-    // every fling shows the overlay, whatever it did, so after a volume swipe with its seek bar; none within 1.5 s of a pinch
+    // every fling counts as a touch, before what it asks for, and shows the overlay, whatever it did, so after a volume
+    // swipe with its seek bar; none within 1.5 s of a pinch
     override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
         if (e1 == null) return false
         if (gestures.isAfterPinch(state.now(), pinchEndedAt)) return true
+        controls.touched()
         act(gestures.fling(zone(e1), e1.x, e1.y, e2.x, e2.y, velocityX, velocityY, controls.savedDuration, volume.volume, quietMode.value()))
         state.showOverlay()
         return true

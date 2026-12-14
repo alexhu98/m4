@@ -279,6 +279,23 @@ class PlayerScreenTest {
         assertEquals(listOf(true), finishes)
     }
 
+    // PlayerFragment.onFling's `interactive = true`, before what the swipe asks for (the engine's side: GestureCommandsTest)
+    @Test
+    @Covers(281)
+    fun everySwipeCountsAsATouchBeforeWhatItAsksForAndATapDoesnt() {
+        touchAfterEarlierTests()
+        tap(leftOfCentre())
+        assertEquals(emptyList<Int>(), controls.touches)
+
+        swipeBy(150f, 0f)
+        assertEquals(listOf("jump 300 right"), controls.calls)
+        assertEquals("before the jump", listOf(0), controls.touches)
+
+        swipeBy(0f, 100f, from = Offset(10f * PX_PER_DP, panel.height / 4f))
+        assertEquals("the left strip's swipe does nothing else", listOf("jump 300 right"), controls.calls)
+        assertEquals(listOf(0, 1), controls.touches)
+    }
+
     @Test
     @Covers(163)
     fun swipeNeedsMoreThan48DpAndMoreThan1000PxPerSecond() {

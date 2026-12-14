@@ -25,6 +25,7 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.MediaSourceType
 import com.prettygoodcomputing.m4.core.playback.PlayItem
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
 import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -64,6 +65,9 @@ class PlayerEngineTest {
     private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, error -> errors += error }, { 0L })
     private val endTimers = FakeTimers()
     private var closed = false
+
+    // the touches' own clock, an hour after the phone started, so their minutes need no playing
+    private var touchNow = 3_600_000L
     private val renderers = RenderersFactory { handler, video, audio, _, _ ->
         val clockHandler = clock.createHandler(handler.looper, null)
         arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
@@ -78,6 +82,7 @@ class PlayerEngineTest {
         timers = ClockTimers(clock, Looper.getMainLooper()),
         elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+        touches = RecentlyTouched { touchNow },
     )
     private val player get() = engine.player
     private val transitions = mutableListOf<Int>()
@@ -639,5 +644,107 @@ class PlayerEngineTest {
         runFor(3_000L)
 
         assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(281)
+    fun aPauseCountsAsATouchUntilTheResumeAndThenForTenMinutes() {
+        playLong()
+        assertFalse("opening isn't a touch", engine.isRecentlyTouched)
+
+        engine.pause()
+        touchNow += 2 * RecentlyTouched.TOUCHED_TIME
+        assertTrue("paused, it stays touched", engine.isRecentlyTouched)
+
+        engine.resume()
+        assertFalse(engine.isRecentlyTouched)
+        engine.pause()
+        engine.resume()
+        touchNow += RecentlyTouched.TOUCHED_TIME - 1
+        assertTrue(engine.isRecentlyTouched)
+        touchNow += 1
+        assertFalse(engine.isRecentlyTouched)
+    }
+
+    @Test
+    @Covers(281)
+    fun aTappedSeekOrAJumpCountsUntilTheFileChanges() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.seekBackward()
+        touchNow += 2 * RecentlyTouched.TOUCHED_TIME
+        assertTrue("touched until the file changes", engine.isRecentlyTouched)
+
+        engine.playNext()
+        run(player).untilPendingCommandsAreFullyHandled()
+        assertEquals(b, engine.url)
+        assertFalse(engine.isRecentlyTouched)
+
+        engine.jump(120f, 1500f)
+        touchNow += 2 * RecentlyTouched.TOUCHED_TIME
+        assertTrue(engine.isRecentlyTouched)
+        engine.playPrevious()
+        run(player).untilPendingCommandsAreFullyHandled()
+        assertFalse(engine.isRecentlyTouched)
+
+        files.update(a) { it.copy(duration = 0L) }
+        engine.jump(120f, 1500f)
+        assertFalse("not while the saved duration is unknown", engine.isRecentlyTouched)
+    }
+
+    @Test
+    @Covers(281)
+    fun asInK4MovingOnToAFileUnderThreeMinutesOrNeverPlayedCountsAsATouch() {
+        val a = long("a.mp4")
+        val b = short("b.mp4")
+        files.update(b) { it.copy(duration = 5_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+
+        engine.playNext()
+        run(player).untilPendingCommandsAreFullyHandled()
+
+        assertEquals(b, engine.url)
+        assertTrue(engine.isRecentlyTouched)
+    }
+
+    @Test
+    @Covers(281)
+    fun aRepeatsOwnSeeksArentTouchesAndItsFastToggleCountsFiveMinutes() {
+        playLong()
+        clock.advanceTime(SeekQueue.SEEK_REPEAT_DELAY_LONG + 1)
+        run(player).untilPendingCommandsAreFullyHandled()
+        val seeks = SeekLog(player, clock)
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { seeks.size >= 3 }
+        assertFalse(engine.isRecentlyTouched)
+
+        engine.toggleSeekRepeatFast()
+        val touchedAt = touchNow
+        val fastFrom = seeks.size
+        runMainLooperUntil { seeks.size >= fastFrom + 2 }
+        assertTrue(engine.isSeekRepeat)
+        touchNow = touchedAt + RecentlyTouched.TOUCHED_TIME_SHORT - 1
+        assertTrue(engine.isRecentlyTouched)
+        touchNow = touchedAt + RecentlyTouched.TOUCHED_TIME_SHORT
+        assertFalse("the repeat's next seek resumed, and 5 min have gone", engine.isRecentlyTouched)
+    }
+
+    @Test
+    @Covers(281)
+    fun pushedOrTakenBackItStartsUntouchedAsK4sOtherController() {
+        setVolume(5)
+        playLong()
+        engine.pause()
+        engine.push()
+        assertFalse(engine.isRecentlyTouched)
+
+        engine.pause()
+        engine.takeBack()
+        assertFalse(engine.isRecentlyTouched)
     }
 }

@@ -523,6 +523,7 @@ class PlaybackSessionCallback(
                 .add(PlaybackCommands.SEEK_BACKWARD_REPEAT)
                 .add(PlaybackCommands.CANCEL_SEEK_REPEAT)
                 .add(PlaybackCommands.STEP_SPEED)
+                .add(PlaybackCommands.TOUCHED)
         }
         return result.setAvailableSessionCommands(sessionCommands.build()).build()
     }
@@ -633,6 +634,8 @@ class PlaybackSessionCallback(
             }
             PlaybackCommands.ACTION_CANCEL_SEEK_REPEAT -> engine.cancelSeekRepeat()
             PlaybackCommands.ACTION_STEP_SPEED -> engine.stepSpeed()
+            // PlayerFragment.onFling's `interactive = true`
+            PlaybackCommands.ACTION_TOUCHED -> engine.touch()
             // PlayerService.onCustomAction's onSeekForwardRepeat, which MainActivity turns into a stop or a start
             PlaybackCommands.ACTION_SEEK_REPEAT -> when (engine.isSeekRepeat) {
                 true -> engine.cancelSeekRepeat()
@@ -773,11 +776,11 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
 
 /**
  * The session's own commands: M4 alone opens or preloads a playlist at a file, plays another file in it, plays the
- * previous file, jumps, starts and stops a seek repeat and steps the speed; Next file and Stop are also the
- * notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or starts one, is K4's
- * onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on the way. While a
- * playlist is only preloaded, or a Stop closed it, or none was opened, every command but open, preload and Stop is
- * refused until a playlist opens. Playlist ended goes the other way, from the session to M4's controller.
+ * previous file, jumps, starts and stops a seek repeat, steps the speed and marks a swipe as a touch; Next file and
+ * Stop are also the notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or
+ * starts one, is K4's onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on
+ * the way. While a playlist is only preloaded, or a Stop closed it, or none was opened, every command but open, preload
+ * and Stop is refused until a playlist opens. Playlist ended goes the other way, from the session to M4's controller.
  */
 object PlaybackCommands {
     const val ACTION_OPEN = "com.prettygoodcomputing.m4.player.OPEN"
@@ -795,6 +798,7 @@ object PlaybackCommands {
     const val ACTION_SEEK_BACKWARD_REPEAT = "com.prettygoodcomputing.m4.player.SEEK_BACKWARD_REPEAT"
     const val ACTION_CANCEL_SEEK_REPEAT = "com.prettygoodcomputing.m4.player.CANCEL_SEEK_REPEAT"
     const val ACTION_STEP_SPEED = "com.prettygoodcomputing.m4.player.STEP_SPEED"
+    const val ACTION_TOUCHED = "com.prettygoodcomputing.m4.player.TOUCHED"
     const val KEY_URL = "url"
     const val KEY_FILES = "files"
     const val KEY_MARK_FINISHED = "markFinished"
@@ -816,6 +820,7 @@ object PlaybackCommands {
     val SEEK_BACKWARD_REPEAT = SessionCommand(ACTION_SEEK_BACKWARD_REPEAT, Bundle.EMPTY)
     val CANCEL_SEEK_REPEAT = SessionCommand(ACTION_CANCEL_SEEK_REPEAT, Bundle.EMPTY)
     val STEP_SPEED = SessionCommand(ACTION_STEP_SPEED, Bundle.EMPTY)
+    val TOUCHED = SessionCommand(ACTION_TOUCHED, Bundle.EMPTY)
 
     fun moveArgs(markFinished: Boolean): Bundle = Bundle().apply { putBoolean(KEY_MARK_FINISHED, markFinished) }
 

@@ -27,6 +27,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -48,7 +49,7 @@ import org.robolectric.Shadows.shadowOf
 /**
  * The session commands the player screen's swipes and seek columns send, on a real session over the engine with
  * Media3's fake renderers: the previous and next file with the playing one marked finished on the way, the jump, and
- * the columns' seeks.
+ * the columns' seeks, and every swipe's touch.
  */
 @RunWith(RobolectricTestRunner::class)
 class GestureCommandsTest {
@@ -60,6 +61,7 @@ class GestureCommandsTest {
     private val files = FileItemStore(stores, { 1_000L })
     private val clock = FakeClock(true)
     private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+    private var touchNow = 3_600_000L
     private val renderers = RenderersFactory { handler, video, audio, _, _ ->
         val clockHandler = clock.createHandler(handler.looper, null)
         arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
@@ -74,6 +76,7 @@ class GestureCommandsTest {
         timers = ClockTimers(clock, Looper.getMainLooper()),
         elapsedRealtime = clock::elapsedRealtime,
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+        touches = RecentlyTouched { touchNow },
     )
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))
         .setId("GestureCommandsTest")
@@ -240,5 +243,22 @@ class GestureCommandsTest {
         commands.forEach { assertFalse(it.customAction, notification.isSessionCommandAvailable(it)) }
         val m4 = connect()
         commands.forEach { assertTrue(it.customAction, m4.isSessionCommandAvailable(it)) }
+    }
+
+    @Test
+    @Covers(281)
+    fun aSwipesTouchFromM4CountsAndNoOtherControllerMaySendIt() {
+        val m4 = connect()
+        m4.play()
+        settle()
+        touchNow += RecentlyTouched.TOUCHED_TIME
+        assertFalse(engine.isRecentlyTouched)
+
+        val notification = connect(bundleOf(MediaController.KEY_MEDIA_NOTIFICATION_CONTROLLER_FLAG to true))
+        assertFalse(notification.isSessionCommandAvailable(PlaybackCommands.TOUCHED))
+        assertFalse(engine.isRecentlyTouched)
+
+        assertEquals(SessionResult.RESULT_SUCCESS, send(m4, PlaybackCommands.TOUCHED, Bundle.EMPTY))
+        assertTrue(engine.isRecentlyTouched)
     }
 }

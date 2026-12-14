@@ -190,6 +190,8 @@ class PlaybackConnection(
 
     override fun stepSpeed() = send(PlaybackCommands.STEP_SPEED, Bundle.EMPTY)
 
+    override fun touched() = send(PlaybackCommands.TOUCHED, Bundle.EMPTY)
+
     private fun send(command: SessionCommand, args: Bundle) = act { it.sendCustomCommand(command, args) }
 
     fun release() {
