@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.core.store
 import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -21,12 +22,14 @@ data class SelectedFolderOptions(
 /**
  * K4's saved folder data (DataStore): the selected folders, joined by new lines in `data-store`; each folder's
  * options in `selected-folder-options`; the last selected folder and last played file in `data-store`; and each
- * folder's last selected file in `last-selected-item-map`.
+ * folder's last selected file in `last-selected-item-map`. The options listeners are told after every write of a folder's
+ * options, as K4's listener on the `selected-folder-options` file is.
  */
 class FolderSettings(stores: KeyValueStores) {
     private val dataStore = stores.open(FileItemStore.DATA_STORE)
     private val folderOptions = stores.open(SELECTED_FOLDER_OPTIONS)
     private val lastSelectedItems = stores.open(LAST_SELECTED_ITEM_MAP)
+    private val optionsListeners = CopyOnWriteArrayList<() -> Unit>()
 
     @Synchronized
     fun selectedFolders(): List<String> {
@@ -48,9 +51,27 @@ class FolderSettings(stores: KeyValueStores) {
         return runCatching { JSON.decodeFromString<SelectedFolderOptions>(json) }.getOrElse { SelectedFolderOptions() }
     }
 
-    @Synchronized
     internal fun setOptions(folder: String, options: SelectedFolderOptions) {
+        synchronized(this) { writeOptions(folder, options) }
+        optionsListeners.forEach { it() }
+    }
+
+    // K4's DataStore.setAudioEffectsMode, which keeps the folder's list and sort scores
+    fun setAudioEffectsMode(folder: String, mode: EffectsMode) {
+        synchronized(this) { writeOptions(folder, options(folder).copy(audioEffectsMode = mode.prefValue)) }
+        optionsListeners.forEach { it() }
+    }
+
+    private fun writeOptions(folder: String, options: SelectedFolderOptions) {
         folderOptions.edit { putString(FolderUrls.optionsKey(folder), JSON.encodeToString(options)) }
+    }
+
+    fun addOptionsListener(listener: () -> Unit) {
+        optionsListeners += listener
+    }
+
+    fun removeOptionsListener(listener: () -> Unit) {
+        optionsListeners -= listener
     }
 
     @Synchronized

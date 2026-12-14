@@ -93,6 +93,7 @@ class PlaybackService : MediaLibraryService() {
             servers = M4Application.streamingServer,
             asleepCheck = { M4Application.timeProfile.nightTimeInteractiveRequired() },
             quietMode = { M4Application.timeProfile.quietMode() },
+            mediaVolume = { M4Application.timeProfile.mediaVolume() },
         )
         library = CarLibrary(
             CarBrowseTree(M4Application.folderSettings::selectedFolders, M4Application.fileLists::cachedByName, M4Application::folderName),

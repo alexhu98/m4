@@ -122,6 +122,8 @@ interface PlayerHolder {
  * if another one answers now, the same file loads again from it at its saved position (row 109). Pushed to the
  * background, or with M4's screen in split screen or picture-in-picture, the volume turned down to 0 while it plays
  * pauses it, and for the screen, zeroVolumeListener is told (row 133).
+ * A resume fades in and sets the media volume, quiet or full, as does the focus coming back, through AudioEffects, which
+ * plays the folder's Audio Effects mode (rows 232-234, 237-239).
  * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
  * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes. Every ready first asks AutoBounce
  * (rows 118, 119): during a repeat in zstream it may turn fast off or on, and in quiet mode past the end of the part it
@@ -156,6 +158,10 @@ class PlayerEngine(
     private val asleepCheck: () -> Boolean = { false },
     // TimeProfile.quietMode, read at each auto bounce check (row 118)
     private val quietMode: () -> Boolean = { false },
+    // TimeProfile.getMediaVolume, read at each resume and focus gain (row 233)
+    private val mediaVolume: () -> Float = { 1f },
+    effectsSupported: Boolean = AudioEffects.isSupported(),
+    newDynamics: (audioSessionId: Int) -> AudioEffects.Dynamics = AudioEffects::platformDynamics,
 ) : PlayerHolder {
 
     override val player: ExoPlayer = builder
@@ -165,6 +171,8 @@ class PlayerEngine(
         .setHandleAudioBecomingNoisy(false)
         .setSeekParameters(SeekParameters.NEXT_SYNC)
         .build()
+
+    private val effects = AudioEffects(context, player, settings, log, timers, elapsedRealtime, effectsSupported, newDynamics)
 
     var playlistChangeListener: ((String) -> Unit)? = null
 
@@ -421,7 +429,11 @@ class PlayerEngine(
             isStopped = false
             closedByStop = false
             pausedInError = false
+            if (!player.playWhenReady) {
+                effects.fadeIn()
+            }
             player.playWhenReady = true
+            effects.setVolume(mediaVolume())
             player.setPlaybackSpeed(playbackSpeed)
             setPlaybackState()
             focus.registerNoisy()
@@ -478,6 +490,9 @@ class PlayerEngine(
 
     // PlayerController.onAudioFocusChange
     private fun focusChanged(change: FocusRules.Change) {
+        if (change == FocusRules.Change.GAIN && !released) {
+            effects.setVolume(mediaVolume())
+        }
         when (focusRules.onChange(change, prepared && player.playWhenReady, !released)) {
             FocusRules.Action.NONE -> {}
             FocusRules.Action.STOP -> {
@@ -637,6 +652,7 @@ class PlayerEngine(
         isPushed = false
         setPlaybackState()
         player.playWhenReady = false
+        effects.release()
         player.release()
         prepared = false
         tick?.cancel()

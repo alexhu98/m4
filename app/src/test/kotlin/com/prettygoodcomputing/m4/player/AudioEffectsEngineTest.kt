@@ -1,0 +1,328 @@
+package com.prettygoodcomputing.m4.player
+
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Looper
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.test.utils.FakeAudioRenderer
+import androidx.media3.test.utils.FakeClock
+import androidx.media3.test.utils.FakeVideoRenderer
+import androidx.media3.test.utils.robolectric.RobolectricUtil
+import androidx.media3.test.utils.robolectric.TestPlayerRunHelper.run
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.ErrorReporter
+import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
+import com.prettygoodcomputing.m4.core.store.FileItemStore
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.FolderUrls
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.FakeTimers
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.AudioDeviceInfoBuilder
+
+/**
+ * The engine's Audio Effects on Robolectric: Media3's fake renderers and a fake clock drive the player, the fade's steps
+ * and the effect's timers, and a fake effect stands in for DynamicsProcessing, so its channel count can change. The
+ * 16 min clip has no sound track, so the sound starting is sent to the player's analytics as its audio sink would.
+ * Every volume the player takes is recorded with the fake clock's time.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AudioEffectsEngineTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val audio = shadowOf(context.getSystemService(AudioManager::class.java))
+    private val stores = SharedPreferencesStores(context)
+    private val files = FileItemStore(stores, { 1_000L })
+    private val settings = FolderSettings(stores)
+    private val clock = FakeClock(10_000L, true)
+    private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
+    private val renderers = RenderersFactory { handler, video, audio, _, _ ->
+        val clockHandler = clock.createHandler(handler.looper, null)
+        arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
+    }
+
+    // TimeProfile.mediaVolume
+    private var mediaVolume = 1f
+
+    // the output's channel count the fake effect reports
+    private var outputChannels = 2
+    private val effects = mutableListOf<FakeDynamics>()
+    private val volumes = mutableListOf<Pair<Long, Float>>()
+    private val soundStarts = mutableListOf<Long>()
+    private lateinit var engine: PlayerEngine
+    private val player get() = engine.player
+
+    private inner class FakeDynamics(val audioSessionId: Int) : AudioEffects.Dynamics {
+        val createdAt = clock.elapsedRealtime()
+        val plans = mutableListOf<Pair<Long, AudioEffectSettings.Plan>>()
+        var released = false
+
+        override val channelCount: Int get() = outputChannels
+
+        override fun apply(plan: AudioEffectSettings.Plan) {
+            plans += clock.elapsedRealtime() to plan
+        }
+
+        override fun release() {
+            released = true
+        }
+
+        val enabledAt: Long? get() = plans.firstOrNull { it.second.enabled }?.first
+
+        val lastPlan: AudioEffectSettings.Plan? get() = plans.lastOrNull()?.second
+    }
+
+    private fun newEngine(supported: Boolean = true) {
+        engine = PlayerEngine(
+            context,
+            files,
+            settings,
+            resolve = { it },
+            log = log,
+            endCloser = PlaylistEndCloser(FakeTimers()) {},
+            timers = ClockTimers(clock, Looper.getMainLooper()),
+            elapsedRealtime = clock::elapsedRealtime,
+            builder = ExoPlayer.Builder(context, renderers).setClock(clock),
+            mediaVolume = { mediaVolume },
+            effectsSupported = supported,
+            newDynamics = { FakeDynamics(it).also { effect -> effects += effect } },
+        )
+        player.addListener(object : Player.Listener {
+            override fun onVolumeChanged(volume: Float) {
+                volumes += clock.elapsedRealtime() to volume
+            }
+        })
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
+                soundStarts += clock.elapsedRealtime()
+            }
+        })
+    }
+
+    @After
+    fun releaseEngine() {
+        if (::engine.isInitialized) engine.release()
+    }
+
+    private fun long(name: String): String {
+        val file = File(folder.root, name)
+        javaClass.getResourceAsStream("/clips/long-16min.mp4")!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        return Uri.fromFile(file).toString()
+    }
+
+    // a file link's folder is the link itself (FolderUrls.parseSelectedFolder), so each clip has its own mode
+    private fun setMode(url: String, mode: EffectsMode) = settings.setAudioEffectsMode(FolderUrls.parseSelectedFolder(url), mode)
+
+    private fun runMainLooperUntil(condition: () -> Boolean) = RobolectricUtil.runMainLooperUntil { condition() }
+
+    private fun runFor(millis: Long) {
+        val end = clock.elapsedRealtime() + millis
+        runMainLooperUntil { clock.elapsedRealtime() >= end }
+    }
+
+    // the audio sink's first advancing position after a resume or a move to another file
+    private fun soundStarts() = player.analyticsCollector.onAudioPositionAdvancing(clock.currentTimeMillis())
+
+    private fun playing(vararg urls: String): String {
+        engine.open(urls[0], urls.toList())
+        run(player).untilState(Player.STATE_READY)
+        soundStarts()
+        return urls[0]
+    }
+
+    private fun volumesAfter(time: Long) = volumes.filter { it.first > time }.map { it.first - time to it.second }
+
+    // the fade's steps every 20 ms from the sound's start, (t / 200 ms)², and none after full
+    private fun assertFadesInFrom(start: Long, to: Float) {
+        runMainLooperUntil { volumes.last().second == to && clock.elapsedRealtime() >= start + 200L }
+        runFor(100L)
+        val expected = (1..10).map { step -> step * 20L to to * (step / 10f) * (step / 10f) }
+        val actual = volumesAfter(start)
+        assertEquals("steps' times", expected.map { it.first }, actual.map { it.first })
+        expected.zip(actual).forEach { (want, got) -> assertEquals("volume at ${want.first} ms", want.second, got.second, 0.0001f) }
+    }
+
+    @Test
+    @Covers(232)
+    fun theVolumeFadesInOver200msFromWhenTheSoundStarts() {
+        newEngine()
+        val a = long("a.mp4")
+        engine.open(a, listOf(a))
+        assertEquals("silent from the resume", 0f, player.volume)
+        run(player).untilState(Player.STATE_READY)
+        runFor(500L)
+        assertEquals("silent until the sound starts", 0f, player.volume)
+        soundStarts()
+        assertFadesInFrom(soundStarts.last(), 1f)
+
+        engine.pause()
+        engine.resume()
+        assertEquals("a resume fades in again", 0f, player.volume)
+        runFor(500L)
+        assertEquals("silent until the sound starts", 0f, player.volume)
+        val resumed = clock.elapsedRealtime()
+        soundStarts()
+        assertFadesInFrom(resumed, 1f)
+    }
+
+    @Test
+    @Covers(232)
+    fun movingToAnotherFileWhilePlayingFadesIn() {
+        newEngine()
+        playing(long("a.mp4"), long("b.mp4"))
+        runMainLooperUntil { player.volume == 1f }
+        engine.playNext()
+        assertEquals("a move to another file fades in", 0f, player.volume)
+        runFor(300L)
+        val started = clock.elapsedRealtime()
+        soundStarts()
+        assertFadesInFrom(started, 1f)
+    }
+
+    @Test
+    @Covers(233)
+    fun quietModePlaysAtTheQuietVolumeAndOtherwiseAtFull() {
+        newEngine()
+        mediaVolume = 0.05f
+        val a = playing(long("a.mp4"))
+        assertFadesInFrom(soundStarts.last(), 0.05f)
+
+        mediaVolume = 1f
+        engine.pause()
+        engine.resume()
+        soundStarts()
+        runMainLooperUntil { player.volume == 1f }
+
+        mediaVolume = 0.05f
+        audio.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals("the focus coming back sets the volume again (P4-D17)", 0.05f, player.volume)
+        assertEquals(a, engine.url)
+    }
+
+    @Test
+    @Covers(234)
+    fun theFoldersModeIsPlayedAndAChangeAppliesAtOnce() {
+        newEngine()
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a, b)
+        val effect = effects.single()
+        runMainLooperUntil { player.volume == 1f && effect.lastPlan?.postGainDb == AudioEffectSettings.NORMALIZE_POST_GAIN_DB }
+        assertTrue("Normalize's +31 dB at full volume", effect.lastPlan!!.enabled)
+
+        setMode(a, EffectsMode.LOUD)
+        runMainLooperUntil { effect.lastPlan?.postGainDb == AudioEffectSettings.LOUD_POST_GAIN_DB }
+        assertTrue(effect.lastPlan!!.enabled)
+
+        setMode(a, EffectsMode.OFF)
+        runMainLooperUntil { effect.lastPlan?.enabled == false }
+        assertEquals(1f, player.volume)
+
+        setMode(a, EffectsMode.LOUD)
+        runMainLooperUntil { effect.lastPlan?.enabled == true }
+        engine.playNext()
+        soundStarts()
+        runMainLooperUntil { engine.url == b && effect.lastPlan?.enabled == false && player.volume == 1f }
+        assertEquals("the next file's folder is Off", 1, effects.size)
+    }
+
+    @Test
+    fun withTheEffectOnTheQuietVolumeIsHeldSilentUntilTheEffectHasBeenOn100ms() {
+        newEngine()
+        mediaVolume = 0.05f
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a)
+        val effect = effects.single()
+        runMainLooperUntil { player.volume == 1f }
+        val enabledAt = checkNotNull(effect.enabledAt)
+        val firstSound = volumes.first { it.second > 0f }.first
+        assertEquals("silent until the effect settled", enabledAt + AudioEffects.EFFECT_SETTLE_DELAY, firstSound)
+        assertEquals("the player at full, the quiet volume off the effect's gain", 1f, player.volume)
+        runFor(300L)
+        assertEquals(
+            AudioEffectSettings.NORMALIZE_POST_GAIN_DB + AudioEffectSettings.toDb(0.05f),
+            effect.lastPlan!!.postGainDb,
+            0.001f,
+        )
+    }
+
+    @Test
+    fun aChangedChannelCountAfterAnOutputComesRebuildsTheEffect() {
+        newEngine()
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a)
+        val first = effects.single()
+        runMainLooperUntil { first.lastPlan?.enabled == true }
+
+        val headphones = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES).build()
+        audio.addOutputDevice(headphones, true)
+        runFor(1_000L)
+        assertEquals("the same channels keep the effect", 1, effects.size)
+
+        outputChannels = 6
+        val unplugged = clock.elapsedRealtime()
+        audio.removeOutputDevice(headphones, true)
+        runMainLooperUntil { effects.size == 2 }
+        assertTrue(first.released)
+        assertEquals(
+            "checked 500 ms after the change, rebuilt 100 ms later",
+            unplugged + AudioEffects.ROUTE_SETTLE_DELAY + AudioEffects.EFFECT_SETTLE_DELAY,
+            effects[1].createdAt,
+        )
+        runMainLooperUntil { effects[1].lastPlan?.enabled == true }
+    }
+
+    @Test
+    fun beforeAndroid9ItPlaysWithoutTheEffect() {
+        newEngine(supported = false)
+        mediaVolume = 0.05f
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a)
+        assertFadesInFrom(soundStarts.last(), 0.05f)
+        assertTrue("no effect", effects.isEmpty())
+    }
+
+    @Test
+    fun aNewAudioSessionAttachesAgainAndReleaseLetsTheEffectGo() {
+        newEngine()
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a)
+        val first = effects.single()
+        player.audioSessionId = first.audioSessionId + 1
+        runMainLooperUntil { first.released }
+        soundStarts()
+        assertEquals(first.audioSessionId + 1, effects.last().audioSessionId)
+
+        engine.release()
+        assertTrue(effects.last().released)
+        val applied = effects.last().plans.size
+        setMode(a, EffectsMode.LOUD)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("no change after the release", applied, effects.last().plans.size)
+    }
+}
