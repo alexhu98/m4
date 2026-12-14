@@ -264,6 +264,57 @@ class ListActionsScreenTest {
         assertTrue(shown(c))
     }
 
+    // MainActivity.deleteFiles (MainActivity.kt:1427-1440) with deleteAllFinished's folder (1472): both types while the
+    // finished files count, and one type without them, so the page is rescanned 1 s on though rows are left
+    @Test
+    @Covers(70)
+    fun deleteAllFinishedThatLeavesOneTypeInAMixedFolderRescansItAfter1s() {
+        val jav = url(folderT, "AB CDE-1.mp4")
+        list(folderT, "AB CDE-1.mp4", "clip a.mp4", "clip b.mp3")
+        finished(jav)
+        settings.setLastSelectedItems(mapOf(folderT to b))
+        show()
+        compose.onNodeWithTag(DELETE_ALL_FINISHED_TAG).performClick()
+        compose.waitForIdle()
+        idle(ListActions.INTERACTIVE_DELAY)
+        assertTrue(files[jav].deleted)
+        assertEquals("", settings.lastSelectedItems()[folderT])
+        list(folderT, "clip a.mp4", "clip b.mp3", "clip n.mp4")
+
+        idle(FolderListModel.REFRESH_DELAY - CLICK_SLACK)
+        assertEquals(listOf(a, b), model.fileList(folderT))
+        idle(CLICK_SLACK * 2)
+        assertEquals(listOf(a, b, url(folderT, "clip n.mp4")), model.fileList(folderT))
+        refreshing(false)
+    }
+
+    // the rescan's other cases fall to refreshIfEmpty: both types left unfinished, and the selection bar's Delete, which
+    // passes no folder (MainActivity.kt:1302), so K4 counts no types
+    @Test
+    @Covers(70)
+    fun aDeleteThatLeavesBothTypesOrComesFromTheSelectionBarDoesntRescan() {
+        val jav = url(folderT, "AB CDE-1.mp4")
+        list(folderT, "AB CDE-1.mp4", "clip a.mp4", "clip b.mp3", "clip c.mp4")
+        finished(c)
+        settings.setLastSelectedItems(mapOf(folderT to b))
+        show()
+        compose.onNodeWithTag(DELETE_ALL_FINISHED_TAG).performClick()
+        compose.waitForIdle()
+        idle(ListActions.INTERACTIVE_DELAY)
+        assertTrue(files[c].deleted)
+        list(folderT, "AB CDE-1.mp4", "clip a.mp4", "clip b.mp3", "clip n.mp4")
+        idle(FolderListModel.REFRESH_DELAY * 2)
+        assertEquals(listOf(jav, a, b), model.fileList(folderT))
+        assertEquals(b, settings.lastSelectedItems()[folderT])
+
+        select(jav)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        assertTrue(files[jav].deleted)
+        idle(FolderListModel.REFRESH_DELAY * 2)
+        assertEquals(listOf(a, b), model.fileList(folderT))
+    }
+
     private companion object {
         const val NOW = 1_700_000_000_000L
         const val BOOT_TIME = 10_000_000L

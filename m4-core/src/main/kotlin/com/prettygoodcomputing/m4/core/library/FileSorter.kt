@@ -20,7 +20,7 @@ enum class SortBy(val prefValue: String) {
 class FileSorter {
     private val scores = mutableMapOf<String, Long>()
 
-    // the order K4 shows: the comparator, then for size and duration the non-JAV part of K4's alternateVideoType
+    // the order K4 shows: the comparator, then K4's alternateVideoType, which TimeProfile.alternateVideoType keeps on
     @Synchronized
     fun sort(items: List<FileItem>, sortBy: SortBy, portraitFirst: Boolean = true): List<FileItem> {
         if (items.size <= 1) {
@@ -30,14 +30,51 @@ class FileSorter {
             scores.clear()
         }
         val sorted = items.sortedWith(comparator(items, sortBy, portraitFirst && hasRotatedVideo(items)))
+        return alternateVideoType(sorted, sortBy)
+    }
+
+    // size and duration: unfinished JAV, the other unfinished files reversed, then the finished JAV and other files;
+    // name and date: the smaller type spread through the larger
+    private fun alternateVideoType(sorted: List<FileItem>, sortBy: SortBy): List<FileItem> {
+        val (jav, others) = sorted.partition { Jav.isJav(it.name) }
         return when (sortBy) {
-            SortBy.SIZE, SortBy.DURATION -> {
-                val (finished, remaining) = sorted.partition { it.finished }
-                remaining.reversed() + finished
-            }
-            SortBy.NAME, SortBy.DATE -> sorted
+            SortBy.SIZE, SortBy.DURATION -> interleaveBySize(jav, others)
+            SortBy.NAME, SortBy.DATE -> interleave(jav, others)
         }
     }
+
+    private fun interleaveBySize(jav: List<FileItem>, others: List<FileItem>): List<FileItem> {
+        val (finishedJav, remainingJav) = jav.partition { it.finished }
+        val (finishedOthers, remainingOthers) = others.partition { it.finished }
+        return remainingJav + remainingOthers.reversed() + finishedJav + finishedOthers
+    }
+
+    // DataStore.interleaveLists: list2's files go into list1 one place apart, a place further each time the step passes
+    // the ratio; the shorter list is always list1, starting at index 1 when it is the JAV list and 0 when it isn't
+    private fun interleave(list1: List<FileItem>, list2: List<FileItem>, insertIndex: Int = 1): List<FileItem> = when {
+        list1.isEmpty() -> list2
+        list2.isEmpty() -> list1
+        ratio(list2, list1) < 1.0 -> interleave(list2, list1, 0)
+        else -> {
+            var index = insertIndex
+            val interval = ratio(list2, list1)
+            var step = 0.0
+            list1.toMutableList().also { merged ->
+                list2.forEach {
+                    var increment = 1
+                    merged.add(minOf(merged.size, index), it)
+                    step += 1.0
+                    if (step >= interval) {
+                        step -= interval
+                        increment++
+                    }
+                    index += increment
+                }
+            }
+        }
+    }
+
+    private fun ratio(list1: List<FileItem>, list2: List<FileItem>) = list1.size.toDouble() / list2.size.toDouble()
 
     // the selection once the list changes: the same file while it is listed; for a file that left the list, compared in the comparator's order, not the shown one
     @Synchronized

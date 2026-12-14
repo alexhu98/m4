@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.Jav
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ResumeAction
 import com.prettygoodcomputing.m4.core.library.SortBy
@@ -301,22 +302,25 @@ class FolderListModel(
         act(finishedFiles()) { actions?.flag(it) }
     }
 
+    // a folder whose files are of both types only while the finished ones count is rescanned 1 s after, emptied or not
     fun deleteAllFinished() {
         onAction()
-        act(finishedFiles()) { actions?.delete(it) }
+        val listed = lists.cached(currentFolder).map { files[it] }
+        val leavesOneType = Jav.hasBothFileTypes(listed, includeFinished = true) && !Jav.hasBothFileTypes(listed)
+        act(finishedFiles(), rescanAfter = leavesOneType) { actions?.delete(it) }
     }
 
     private fun finishedFiles(): List<String> = lists.cached(currentFolder).filter { files[it].finished }
 
     private fun actOnSelection(action: suspend (List<String>) -> Unit) {
         val selected = selection
-        act(selected, action)
+        act(selected, action = action)
         endSelection()
     }
 
     // MainActivity.moveFiles, flagFiles and deleteFiles: notifyItemsRemoved takes the files off the page on screen at
-    // once, then the action runs and an emptied page is rescanned
-    private fun act(urls: List<String>, action: suspend (List<String>) -> Unit) {
+    // once, then the action runs and an emptied page, or every page with rescanAfter, is rescanned
+    private fun act(urls: List<String>, rescanAfter: Boolean = false, action: suspend (List<String>) -> Unit) {
         val folder = currentFolder
         if (folder.isNotEmpty()) {
             val removed = urls.toHashSet()
@@ -324,8 +328,15 @@ class FolderListModel(
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             action(urls)
-            refreshIfEmpty()
+            if (rescanAfter) refreshWithDelay() else refreshIfEmpty()
         }
+    }
+
+    // MainActivity.refreshWithDelay: the page on screen loses its selection and is rescanned 1 s later without the spinner
+    private fun refreshWithDelay() {
+        setSelectedItem("")
+        postRescan()
+        recordChanges++
     }
 
     // MainActivity.refreshIfEmpty: the page on screen, once empty, loses its selection and is rescanned 1 s later
@@ -333,13 +344,17 @@ class FolderListModel(
     private fun refreshIfEmpty() {
         if (fileList(currentFolder).isEmpty()) {
             setSelectedItem("")
-            cancelPendingRefresh()
-            pendingRefresh = timers.post(REFRESH_DELAY) {
-                pendingRefresh = null
-                rescan()
-            }
+            postRescan()
         }
         recordChanges++
+    }
+
+    private fun postRescan() {
+        cancelPendingRefresh()
+        pendingRefresh = timers.post(REFRESH_DELAY) {
+            pendingRefresh = null
+            rescan()
+        }
     }
 
     private fun rescan() {

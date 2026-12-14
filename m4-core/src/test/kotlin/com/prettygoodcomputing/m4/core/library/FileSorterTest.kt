@@ -135,6 +135,81 @@ class FileSorterTest {
         }
     }
 
+    private fun javCase(vararg names: String) = names.map { FileItem(url("jav", it)) }
+
+    private fun sortedNames(items: List<FileItem>, sortBy: SortBy) = FileSorter().sort(items.shuffled(java.util.Random(7)), sortBy).map { it.name }
+
+    // DataStore.interleaveLists (DataStore.kt:319-342) on alternateVideoType's JAV and other lists (372-381): the shorter
+    // list is the base, starting at index 1 when it is the JAV list, and the longer one goes in a place apart, one place
+    // further each time the step passes the ratio
+    @Test
+    @Covers(57)
+    fun byNameTheSmallerTypeIsSpreadThroughTheLarger() {
+        val j = (1..4).map { "AB CDE-10$it.mp4" }
+        val o = (1..7).map { "clip $it.mp4" }
+        mapOf(
+            listOf(j[0], o[0]) to listOf(j[0], o[0]),
+            listOf(j[0], o[0], o[1], o[2]) to listOf(j[0], o[0], o[1], o[2]),
+            listOf(j[0], j[1], o[0], o[1], o[2], o[3]) to listOf(j[0], o[0], o[1], j[1], o[2], o[3]),
+            listOf(j[0], j[1], j[2]) + o.take(7) to listOf(j[0], o[0], o[1], o[2], j[1], o[3], o[4], j[2], o[5], o[6]),
+            listOf(j[0], j[1], j[2], o[0]) to listOf(j[0], j[1], j[2], o[0]),
+            j + listOf(o[0], o[1]) to listOf(j[0], j[1], o[0], j[2], j[3], o[1]),
+            j to j,
+            o to o,
+        ).forEach { (names, expected) ->
+            assertEquals("$names", expected, sortedNames(javCase(*names.toTypedArray()), SortBy.NAME))
+        }
+    }
+
+    // the same step after the date comparator (DataStore.kt:417-420): the oldest JAV file, then the others in date order
+    @Test
+    @Covers(57)
+    fun byDateTheSmallerTypeIsSpreadThroughTheLargerInDateOrder() {
+        val items = listOf(
+            FileItem(url("jav", "AB XYZ-2.mp4"), lastModified = 40L),
+            FileItem(url("jav", "AB XYZ-1.mp4"), lastModified = 10L),
+            FileItem(url("jav", "clip c.mp4"), lastModified = 30L),
+            FileItem(url("jav", "clip a.mp4"), lastModified = 50L),
+            FileItem(url("jav", "clip b.mp4"), lastModified = 20L),
+            FileItem(url("jav", "clip d.mp4"), lastModified = 60L),
+        )
+        assertEquals(
+            listOf("AB XYZ-1.mp4", "clip b.mp4", "clip c.mp4", "AB XYZ-2.mp4", "clip a.mp4", "clip d.mp4"),
+            sortedNames(items, SortBy.DATE),
+        )
+    }
+
+    // DataStore.interleaveListsBySize (DataStore.kt:365-370) for size and duration: unfinished JAV files in the
+    // comparator's order (largest first), the other unfinished files reversed (smallest first), then the finished JAV
+    // and the finished other files, each in the comparator's order
+    @Test
+    @Covers(57)
+    fun bySizeAndDurationUnfinishedJavComesFirstLargestFirst() {
+        val mb = 1024L * 1024L
+        fun item(name: String, size: Long, finished: Boolean = false) =
+            FileItem(url("jav", name), fileSize = size * mb, duration = size * 1000L, finished = finished)
+        val items = listOf(
+            item("AB XYZ-900.mp4", 900),
+            item("AB XYZ-100.mp4", 100),
+            item("AB XYZ-500.mp4", 500, finished = true),
+            item("clip 800.mp4", 800),
+            item("clip 300.mp4", 300),
+            item("clip 200.mp4", 200),
+            item("clip 600.mp4", 600, finished = true),
+            item("clip 400.mp4", 400, finished = true),
+        )
+        val expected = listOf(
+            "AB XYZ-900.mp4", "AB XYZ-100.mp4",
+            "clip 200.mp4", "clip 300.mp4", "clip 800.mp4",
+            "AB XYZ-500.mp4",
+            "clip 600.mp4", "clip 400.mp4",
+        )
+        assertEquals(expected, sortedNames(items, SortBy.SIZE))
+        assertEquals(expected, sortedNames(items, SortBy.DURATION))
+        val onlyJav = items.filter { Jav.isJav(it.name) }
+        assertEquals(listOf("AB XYZ-900.mp4", "AB XYZ-100.mp4", "AB XYZ-500.mp4"), sortedNames(onlyJav, SortBy.SIZE))
+    }
+
     @Test
     fun sortByPreferenceValuesAreK4s() {
         assertEquals(SortBy.NAME, SortBy.fromPrefValue(K4Library.SORT_BY_NAME))
