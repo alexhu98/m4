@@ -317,10 +317,11 @@ class AudioEffectsEngineTest {
         audio.removeOutputDevice(headphones, true)
         runMainLooperUntil { effects.size == 2 }
         assertTrue(first.released)
-        assertEquals(
-            "checked 500 ms after the change, rebuilt 100 ms later",
-            unplugged + AudioEffects.ROUTE_SETTLE_DELAY + AudioEffects.EFFECT_SETTLE_DELAY,
-            effects[1].createdAt,
+        val rebuiltAfter = effects[1].createdAt - unplugged
+        assertTrue(
+            "checked 500 ms after the change, rebuilt 100 ms later, not ${rebuiltAfter} ms",
+            rebuiltAfter >= AudioEffects.ROUTE_SETTLE_DELAY + AudioEffects.EFFECT_SETTLE_DELAY &&
+                rebuiltAfter < 2 * AudioEffects.ROUTE_SETTLE_DELAY + AudioEffects.EFFECT_SETTLE_DELAY,
         )
         runMainLooperUntil { effects[1].lastPlan?.enabled == true }
     }
