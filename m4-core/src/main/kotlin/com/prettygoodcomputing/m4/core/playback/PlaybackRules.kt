@@ -27,6 +27,7 @@ object PlaybackRules {
     const val SEEK_FORWARD_OFFSET_SHORT = 9 * 1000
     const val SEEK_BACKWARD_OFFSET = 15 * 1000
     const val SEEK_BACKWARD_OFFSET_SHORT = 8 * 1000
+    const val NORMAL_DURATION = 40 * 60 * 1000L
     const val SHORT_DURATION = 15 * 60 * 1000L
     const val REALLY_SHORT_DURATION = 3 * 60 * 1000L
     const val NEAR_BEGINNING = 10 * 1000

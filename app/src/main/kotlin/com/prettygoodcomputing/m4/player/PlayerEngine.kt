@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.Bounce
 import com.prettygoodcomputing.m4.core.playback.FocusRules
 import com.prettygoodcomputing.m4.core.playback.PlayItem
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
@@ -304,9 +305,17 @@ class PlayerEngine(
 
     override fun playNext() = playNext(recreate = false)
 
+    // PlayerController.playNext: during a repeat with one type left it stops as at the playlist's end (row 117), and in
+    // a bounce folder it may play the previous file instead (row 116)
     private fun playNext(recreate: Boolean, resume: Boolean = true) {
         if (released) return
-        val index = playlist.findNext(currentIndex, files::get)
+        if (seeks.repeat && Bounce.stopsWhenOneTypeLeft(playlist, currentIndex, files::get)) {
+            log.v(TAG, "playNext() finished because single file type")
+            playlistEnded()
+            return
+        }
+        val offset = PlaybackRules.seekForwardOffset(playingDuration, seeks.fast)
+        val index = Bounce.nextIndex(playlist, currentIndex, url, files::get, offset)
         if (index == Playlist.PLAYLIST_ENDED) {
             playlistEnded()
             return

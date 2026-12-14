@@ -966,4 +966,78 @@ class PlayerEngineTest {
         assertTrue(player.playWhenReady)
         assertEquals(0, told())
     }
+
+    // a long clip in a subfolder, whose name K4's bounce reads in the link (zstream) or not (t)
+    private fun longIn(subfolder: String, name: String): String {
+        File(folder.root, subfolder).mkdirs()
+        return long("$subfolder/$name")
+    }
+
+    @Test
+    @Covers(116)
+    fun inABounceFolderTheNextFileOfTheSameTypeGivesWayToThePreviousOneOfTheOther() {
+        val jav = longIn("zstream", "AB ABC-001.mp4")
+        val a = longIn("zstream", "Other 1.mp4")
+        val b = longIn("zstream", "Other 2.mp4")
+        files.update(jav) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(a, listOf(jav, a, b))
+        ready()
+        engine.seek(SeekAction.SeekTo(950_000L))
+
+        runMainLooperUntil { engine.url != a }
+
+        assertEquals(jav, engine.url)
+        assertTrue(files[a].finished)
+        assertTrue(player.playWhenReady)
+        assertTrue("the JAV file resumes where it was", player.currentPosition in 120_000L..121_000L)
+    }
+
+    @Test
+    @Covers(117)
+    fun duringARepeatWithOneTypeLeftAndTheNextFileNeverPlayedItStopsAsAtThePlaylistsEnd() {
+        val a = longIn("t", "Other 1.mp4")
+        val b = longIn("t", "Other 2.mp4")
+        val c = longIn("t", "Other 3.mp4")
+        engine.open(a, listOf(a, b, c))
+        ready()
+        engine.seek(SeekAction.SeekTo(900_000L))
+        ready()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { !player.playWhenReady || engine.url != a }
+        endTimers.advanceTo(PlaylistEndCloser.FINISH_DELAY)
+
+        assertEquals(a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertTrue(files[a].finished)
+        assertFalse(engine.isSeekRepeat)
+        assertTrue(closed)
+    }
+
+    @Test
+    @Covers(117)
+    fun withOneTypeLeftARepeatGoesOnToANextFileOfAtMostSixtyFiveMinutesAndNextWithoutARepeatAlwaysGoesOn() {
+        val a = longIn("t", "Other 1.mp4")
+        val b = longIn("t", "Other 2.mp4")
+        val c = longIn("t", "Other 3.mp4")
+        files.update(b) { it.copy(duration = 960_000L) }
+        engine.open(a, listOf(a, b, c))
+        ready()
+        engine.seek(SeekAction.SeekTo(900_000L))
+        ready()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { !player.playWhenReady || engine.url != a }
+
+        assertEquals(b, engine.url)
+        assertTrue(engine.isSeekRepeat)
+
+        engine.cancelSeekRepeat()
+        engine.playNext()
+
+        assertEquals("c, never played, plays without a repeat", c, engine.url)
+        assertTrue(player.playWhenReady)
+        endTimers.advanceTo(PlaylistEndCloser.FINISH_DELAY)
+        assertFalse(closed)
+    }
 }
