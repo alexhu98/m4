@@ -111,7 +111,11 @@ class ListBlankTest {
 
         setVolume(VOLUME)
         quiet = true
+        compose.mainClock.autoAdvance = false
         longPressToolbar()
+        assertTrue("fading in", alpha() < 1f)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
         blankScreen().assertIsDisplayed()
         assertEquals("faded in", 1f, alpha())
         assertEquals(0, volume())
@@ -145,6 +149,7 @@ class ListBlankTest {
         assertFalse("5 s after the last press", shown())
 
         idle(ListVolumeDown.DOUBLE_TAP - 1_000)
+        compose.mainClock.autoAdvance = false
         press(KeyEvent.KEYCODE_VOLUME_DOWN)
         assertTrue(shown())
         assertEquals("at once", 1f, alpha())

@@ -409,15 +409,17 @@ class MainActivity : ComponentActivity() {
         if (blankScreen.show(immediate, SystemClock.elapsedRealtime()) && silence) mute(false)
     }
 
-    // ActionBarGestureListener.onLongPress: the blank screen in quiet mode, else the music stream muted with the volume
-    // panel
+    // ActionBarGestureListener.onLongPress, only while the list shows: the blank screen in quiet mode, else the music
+    // stream muted with the volume panel
     private fun toolbarLongPress() {
+        if (player != null) return
         if (quietMode()) showBlankScreen() else mute(true)
     }
 
-    // onKeyDown's second volume down at 0 in the list: the blank screen at once in quiet mode, else exitApp(), keeping
-    // deleted records
+    // onKeyDown's second volume down at 0 in the list, only while it shows: the blank screen at once in quiet mode, else
+    // exitApp(), keeping deleted records
     private fun secondVolumeDownAtZero() {
+        if (player != null) return
         if (quietMode()) showBlankScreen(immediate = true) else exitFromList()
     }
 
