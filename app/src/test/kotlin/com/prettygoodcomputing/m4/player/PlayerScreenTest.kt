@@ -55,6 +55,7 @@ class PlayerScreenTest {
                 PlayerScreen(
                     controls,
                     onFinish = { finishes += it },
+                    onExitOrBlankScreen = { controls.calls += "exit or blank screen" },
                     onPushToBackground = { pushes++ },
                     state = state,
                     volume = volume,
@@ -226,12 +227,18 @@ class PlayerScreenTest {
         assertEquals(listOf("playNext markFinished=false", "playNext markFinished=true"), controls.calls)
     }
 
+    // MainActivity turns the exit into the blank screen in quiet mode (PlayerBlankTest)
     @Test
     @Covers(161)
-    fun swipeDownStopsAndExitsM4() {
+    fun swipeDownStopsAndExitsM4OrBlanksTheScreenOnlyOnce() {
+        touchAfterEarlierTests()
         swipeBy(0f, 100f, from = Offset(panel.width / 2f, panel.height / 4f))
-        assertEquals(listOf("stop"), controls.calls)
-        assertEquals(listOf(true), finishes)
+        assertEquals(listOf("stop", "exit or blank screen"), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+
+        quietMode = true
+        swipeBy(0f, 100f, from = Offset(panel.width / 2f, panel.height / 4f))
+        assertEquals("the player has gone", listOf("stop", "exit or blank screen"), controls.calls)
     }
 
     @Test

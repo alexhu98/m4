@@ -106,7 +106,7 @@ class PlayerGesturesTest {
     @Test
     fun theFasterAxisDecidesAndATieIsSideways() {
         assertEquals(GestureAction.Jump(200f, 2000f), fling(200f, 200f, 2000f, 2000f))
-        assertEquals(GestureAction.Exit, fling(0f, 200f, 1999f, 2000f))
+        assertEquals(GestureAction.ExitOrBlankScreen, fling(0f, 200f, 1999f, 2000f))
         assertEquals("a sideways swipe too short in x is nothing", GestureAction.None, fling(50f, 200f, 2000f, 1000f))
     }
 
@@ -136,7 +136,7 @@ class PlayerGesturesTest {
             assertEquals(GestureAction.None, fling(0f, -300f, 0f, -3000f, zone = zone))
         }
         for (zone in listOf(PanelZone.BIG_BUTTON, PanelZone.ANY)) {
-            assertEquals(GestureAction.Exit, fling(0f, 300f, 0f, 3000f, zone = zone))
+            assertEquals(GestureAction.ExitOrBlankScreen, fling(0f, 300f, 0f, 3000f, zone = zone))
             assertEquals(GestureAction.PushToBackground, fling(0f, -300f, 0f, -3000f, zone = zone))
         }
     }
@@ -148,7 +148,8 @@ class PlayerGesturesTest {
         assertEquals(GestureAction.PushToBackground, fling(0f, -300f, 0f, -3000f, volume = 1))
         assertEquals("volume 0", GestureAction.Exit, fling(0f, -300f, 0f, -3000f, volume = 0))
         assertEquals("quiet mode", GestureAction.Exit, fling(0f, -300f, 0f, -3000f, quietMode = true))
-        assertEquals("a swipe down always exits", GestureAction.Exit, fling(0f, 300f, 0f, 3000f))
+        assertEquals("a swipe down exits or blanks", GestureAction.ExitOrBlankScreen, fling(0f, 300f, 0f, 3000f))
+        assertEquals("in quiet mode too", GestureAction.ExitOrBlankScreen, fling(0f, 300f, 0f, 3000f, quietMode = true, volume = 0))
         assertEquals("diagonal", GestureAction.PlayPrevious(markFinished = false), fling(129f, -300f, 1000f, -3000f))
         assertEquals("from a column", GestureAction.None, fling(0f, -300f, 0f, -3000f, zone = PanelZone.SEEK_BOTTOM))
         assertEquals("no saved duration", GestureAction.None, fling(0f, -300f, 0f, -3000f, duration = 0L))

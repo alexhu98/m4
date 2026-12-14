@@ -36,6 +36,10 @@ sealed interface GestureAction {
     // stops the player and closes M4
     data object Exit : GestureAction
 
+    // PlayerFragment.exitPlayer(true, true): stops the player and closes M4, or in quiet mode closes it to the list under
+    // the blank screen
+    data object ExitOrBlankScreen : GestureAction
+
     // MainActivity's push: the file plays on in the service and M4 closes
     data object PushToBackground : GestureAction
 
@@ -144,8 +148,9 @@ class PlayerGestures(densityDpi: Int) {
      * need no known duration. Elsewhere nothing while the file's saved duration is unknown; sideways jumps; up or down
      * after more than 64 dp sideways plays the previous or next file, marking this one finished when the swipe drifted
      * left; a plain swipe up or down from a column does nothing; elsewhere a plain swipe up pushes the file to the
-     * background outside quiet mode with the volume above 0 (row 160), and otherwise, as every plain swipe down, stops
-     * and closes M4 (P2-D04). volume is the music stream's before the swipe.
+     * background outside quiet mode with the volume above 0 (row 160), and otherwise stops and closes M4 (P2-D04); a
+     * plain swipe down stops and closes M4, or in quiet mode closes the player under the blank screen (row 299). volume
+     * is the music stream's before the swipe.
      */
     fun fling(
         zone: PanelZone,
@@ -185,7 +190,8 @@ class PlayerGestures(densityDpi: Int) {
             direction == SwipeDirection.DOWN && diagonal -> GestureAction.PlayNext(markFinished = drifted)
             column -> GestureAction.None
             direction == SwipeDirection.UP && volume > 0 && !quietMode -> GestureAction.PushToBackground
-            direction == SwipeDirection.UP || direction == SwipeDirection.DOWN -> GestureAction.Exit
+            direction == SwipeDirection.UP -> GestureAction.Exit
+            direction == SwipeDirection.DOWN -> GestureAction.ExitOrBlankScreen
             else -> GestureAction.None
         }
     }

@@ -306,8 +306,9 @@ class PlayerScreenState(
  * overlay hidden while it animates. From Android 13 the overlay over a video is drawn by the text shader on the video's
  * layer (TextShaderState), white or black by the video behind each panel. The screen holds the focus, so the volume
  * keys reach it, and runs the window full screen in landscape while it shows (PlayerWindow). onFinish closes the
- * player after a gesture or a volume key stopped it: to the file list, or, with exitApp, out of M4. onPushToBackground
- * leaves the file playing for the service to take, after a swipe up (row 160).
+ * player after a gesture or a volume key stopped it: to the file list, or, with exitApp, out of M4; onExitOrBlankScreen
+ * does so after a swipe down stopped it, which in quiet mode closes to the list under the blank screen instead (row
+ * 299). onPushToBackground leaves the file playing for the service to take, after a swipe up (row 160).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -315,6 +316,7 @@ fun PlayerScreen(
     controls: PlayerControls,
     onFinish: (exitApp: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onExitOrBlankScreen: () -> Unit = { onFinish(true) },
     onPushToBackground: () -> Unit = {},
     state: PlayerScreenState = LocalContext.current.let { context -> remember(context) { PlayerScreenState(clock = InfoClock(context)) } },
     volume: PlayerVolume = LocalContext.current.let { context -> remember(context) { StreamVolume(context.applicationContext) } },
@@ -330,6 +332,7 @@ fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
+    val exitOrBlankScreen = rememberUpdatedState(onExitOrBlankScreen)
     val push = rememberUpdatedState(onPushToBackground)
     val currentDisplay = rememberUpdatedState(display)
     val currentWindow = rememberUpdatedState(pictureInPicture)
@@ -345,7 +348,8 @@ fun PlayerScreen(
     }
     val touches = remember(context, controls, state, volume, brightness, zoom) {
         PlayerTouches(
-            context, controls, state, volume, brightness, zoom, currentDisplay, finish, push, pictureInPictureByLongPress, currentQuietMode,
+            context, controls, state, volume, brightness, zoom, currentDisplay, finish, exitOrBlankScreen, push, pictureInPictureByLongPress,
+            currentQuietMode,
         )
     }
     DisposableEffect(touches) { onDispose(touches::cancel) }
@@ -514,6 +518,7 @@ private class PlayerTouches(
     private val zoom: VideoZoomState,
     private val display: State<PlayerDisplay>,
     private val onFinish: State<(Boolean) -> Unit>,
+    private val onExitOrBlankScreen: State<() -> Unit>,
     private val onPushToBackground: State<() -> Unit>,
     private val enterPictureInPicture: State<() -> Boolean>,
     private val quietMode: State<() -> Boolean>,
@@ -592,6 +597,7 @@ private class PlayerTouches(
             GestureAction.PictureInPicture -> enterPictureInPicture.value()
             GestureAction.CloseToList -> finish(exitApp = false)
             GestureAction.Exit -> finish(exitApp = true)
+            GestureAction.ExitOrBlankScreen -> finish { onExitOrBlankScreen.value() }
             GestureAction.PushToBackground -> pushToBackground()
             is GestureAction.Jump -> controls.jump(action.distance, action.velocity)
             is GestureAction.PlayPrevious -> controls.playPrevious(action.markFinished)
@@ -663,11 +669,13 @@ private class PlayerTouches(
     }
 
     // PlayerFragment.exitPlayer and finish: stop the player, then leave, once
-    private fun finish(exitApp: Boolean) {
+    private fun finish(exitApp: Boolean) = finish { onFinish.value(exitApp) }
+
+    private fun finish(leave: () -> Unit) {
         if (finished) return
         finished = true
         controls.stop()
-        onFinish.value(exitApp)
+        leave()
     }
 
     // PlayerFragment.finish with mPushToBackground: the player is handed on unstopped, once

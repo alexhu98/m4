@@ -2,7 +2,10 @@ package com.prettygoodcomputing.m4
 
 import android.app.ActivityManager
 import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -27,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.library.LibraryText
@@ -109,6 +113,9 @@ class MainActivity : ComponentActivity() {
     // App.mute: the music stream to 0, with Android's volume panel when showUi
     internal var mute: (showUi: Boolean) -> Unit = { showUi -> muteMusic(this, showUi) }
 
+    // mScreenOffBroadcastReceiver: the screen turned off while the blank screen shows closes M4, keeping deleted records
+    private var screenOffReceiver: BroadcastReceiver? = null
+
     // mLastVolumeDown, for the screen's lifetime
     private val listVolumeDown = ListVolumeDown(SystemClock::elapsedRealtime)
 
@@ -188,6 +195,7 @@ class MainActivity : ComponentActivity() {
                             PlayerScreen(
                                 playback,
                                 onFinish = ::closePlayer,
+                                onExitOrBlankScreen = { closePlayer(exitApp = true, blankScreenIfQuietMode = true) },
                                 onPushToBackground = ::pushToBackground,
                                 state = state,
                                 brightness = brightness,
@@ -350,6 +358,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         PlaybackService.screen = sessionScreen
+        registerScreenOffReceiver()
         val fromNotification = intent?.action == Intent.ACTION_VIEW && !intent?.dataString.isNullOrEmpty()
         val autoPlay = AutoPlay.isOn(M4Application.timeProfile.dayTimeAutoPlay(), fromNotification, isInMultiWindowMode, autoPlayCancelled)
         val handedBack = PlaybackService.takeBackground(autoPlay, M4Application.folderSettings.selectedFolderAt(0))
@@ -462,6 +471,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        unregisterScreenOffReceiver()
         orientationListener.disable()
         landscapeSide.cancel()
         playback.release()
@@ -477,18 +487,44 @@ class MainActivity : ComponentActivity() {
     }
 
     // MainActivity.onPlayerFragmentFinish, once the player was stopped: exitApp, or the list with the records saved and
-    // the file that played selected
-    internal fun closePlayer(exitApp: Boolean) {
+    // the file that played selected; asked for, quiet mode turns the exit into the list with the file that played
+    // selected under the blank screen, leaving the records and Recents as they are
+    internal fun closePlayer(exitApp: Boolean, blankScreenIfQuietMode: Boolean = false) {
         if (player == null) return
         player = null
         cancelAutoPlay()
-        if (exitApp) {
-            exitApp(removeDeleted = true)
-            return
+        when {
+            exitApp && blankScreenIfQuietMode && quietMode() -> {
+                list.playerClosed(M4Application.folderSettings.lastPlayItem())
+                showBlankScreen()
+            }
+            exitApp -> exitApp(removeDeleted = true)
+            else -> {
+                M4Application.fileItems.save()
+                list.playerClosed(M4Application.folderSettings.lastPlayItem())
+                setExcludeFromRecents(false)
+            }
         }
-        M4Application.fileItems.save()
-        list.playerClosed(M4Application.folderSettings.lastPlayItem())
-        setExcludeFromRecents(false)
+    }
+
+    // registered from onStart until it fires or the screen is destroyed
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (!blankScreen.isShown) return
+                blankScreen.remove()
+                unregisterScreenOffReceiver()
+                exitApp(removeDeleted = false)
+            }
+        }
+        ContextCompat.registerReceiver(this, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)
+        screenOffReceiver = receiver
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        screenOffReceiver?.let(::unregisterReceiver)
+        screenOffReceiver = null
     }
 
     // MainActivity.cancelAutoPlay, which dismisses the auto-play bar; the list's actions, drawer and sort popup call it
