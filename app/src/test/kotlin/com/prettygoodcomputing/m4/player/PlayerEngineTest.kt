@@ -1071,6 +1071,31 @@ class PlayerEngineTest {
     }
 
     @Test
+    @Covers(118)
+    fun theScreensStartDropsTheBackgroundsBouncePositionSoTheNextPushDoesntMoveOnWithoutARepeat() {
+        setVolume(5)
+        File(folder.root, "zstream").mkdirs()
+        val a = clip("long-60min.mp4", "zstream/Other 1.mp4")
+        val b = longIn("zstream", "AB ABC-001.mp4")
+        files.update(b) { it.copy(duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.push()
+        engine.seekForwardRepeat()
+        runMainLooperUntil { player.currentPosition > 60_000L }
+
+        engine.backgroundStopped()
+        engine.takeBack()
+        engine.push()
+        quiet = true
+        engine.seek(SeekAction.SeekTo(2_400_000L))
+        ready()
+
+        assertEquals(a, engine.url)
+        assertFalse(files[b].finished)
+    }
+
+    @Test
     @Covers(119)
     fun aFastRepeatInZstreamStaysFastOverAJavFileAndTurnsOffForTheNextFileOfTheOtherType() {
         val jav = longIn("zstream", "AB ABC-001.mp4")

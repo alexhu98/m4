@@ -452,9 +452,12 @@ class PlayerEngine(
     }
 
     // PlayerService.stopBackgroundPlayer, which K4 runs on every start of its screen and as its player closes to the
-    // list: the background controller's stopPlayer counts as a touch for the next push
+    // list: the background controller's stopPlayer counts as a touch for the next push, and its pauseInternal resets
+    // the background's auto bounce
     fun backgroundStopped() {
-        if (!released) backgroundTouches.touch()
+        if (released) return
+        backgroundTouches.touch()
+        backgroundBounce.reset()
     }
 
     fun screenStarted() {
