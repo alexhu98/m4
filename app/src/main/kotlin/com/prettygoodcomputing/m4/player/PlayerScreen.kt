@@ -56,7 +56,6 @@ import com.prettygoodcomputing.m4.core.player.OverlayTimer
 import com.prettygoodcomputing.m4.core.player.PlayerGestures
 import com.prettygoodcomputing.m4.core.player.PictureInPicture
 import com.prettygoodcomputing.m4.core.player.PlayerOrientation
-import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.core.player.ScreenOnTimer
 import com.prettygoodcomputing.m4.core.player.ScreenSize
 import com.prettygoodcomputing.m4.core.player.VolumeBarTimer
@@ -327,7 +326,7 @@ fun PlayerScreen(
     display: PlayerDisplay = currentPlayerDisplay(),
     textShader: TextShaderState = remember { TextShaderState() },
     pictureInPicture: PictureInPictureWindow = PictureInPictureWindow.NONE,
-    quietMode: () -> Boolean = QuietMode::isOn,
+    quietMode: () -> Boolean = { M4Application.timeProfile.quietMode() },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)

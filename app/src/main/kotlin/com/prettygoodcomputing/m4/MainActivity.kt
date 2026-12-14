@@ -32,7 +32,6 @@ import com.prettygoodcomputing.m4.core.player.LandscapeSide
 import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
-import com.prettygoodcomputing.m4.core.player.QuietMode
 import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.store.FolderUrls
 import com.prettygoodcomputing.m4.folders.FoldersActivity
@@ -95,7 +94,7 @@ class MainActivity : ComponentActivity() {
         get() = player != null
 
     // TimeProfile.quietMode, which turns picture-in-picture, the right strip's swipes and the swipe up's push off
-    internal var quietMode: () -> Boolean = QuietMode::isOn
+    internal var quietMode: () -> Boolean = { M4Application.timeProfile.quietMode() }
 
     private var inPictureInPicture by mutableStateOf(false)
 

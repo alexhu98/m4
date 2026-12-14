@@ -13,6 +13,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
+import com.prettygoodcomputing.m4.core.player.TimeProfile
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.core.store.FreeSpace
@@ -21,16 +22,18 @@ import com.prettygoodcomputing.m4.core.store.MediaScan
 import com.prettygoodcomputing.m4.core.store.VolumeNames
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.core.store.KeyValueStore
 import com.prettygoodcomputing.m4.core.streaming.StreamingMedia
 import com.prettygoodcomputing.m4.core.streaming.StreamingServer
 import com.prettygoodcomputing.m4.store.DeviceStorage
 import com.prettygoodcomputing.m4.store.RetrieverMediaInfo
 import com.prettygoodcomputing.m4.store.SafFolders
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.player.systemScreenBrightness
 import com.prettygoodcomputing.m4.streaming.NetworkWatch
 import com.prettygoodcomputing.m4.streaming.StreamingSetting
 
-class M4Application : Application() {
+open class M4Application : Application() {
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +41,8 @@ class M4Application : Application() {
         val stores = SharedPreferencesStores(this)
         fileItems = FileItemStore(stores, System::currentTimeMillis)
         folderSettings = FolderSettings(stores)
+        preferences = stores.open(StreamingSetting.fileName(this))
+        timeProfile = TimeProfile(preferences, brightness = { systemScreenBrightness(this, log) })
         val setting = StreamingSetting(this)
         streamingServer = StreamingServer(setting::value, log)
         streamingMedia = StreamingMedia(streamingServer, log)
@@ -85,6 +90,13 @@ class M4Application : Application() {
 
         lateinit var bluetoothPlayGuard: BluetoothPlayGuard
             private set
+
+        // K4's default preferences file, root_preferences.xml's settings
+        lateinit var preferences: KeyValueStore
+            private set
+
+        lateinit var timeProfile: TimeProfile
+            internal set
 
         lateinit var fileLists: FileLists
             private set

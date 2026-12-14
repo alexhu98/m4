@@ -69,17 +69,20 @@ class SystemBrightness(
         }
     }
 
-    private fun read(): Int =
-        try {
-            Settings.System.getInt(resolver, Settings.System.SCREEN_BRIGHTNESS)
-        } catch (e: Exception) {
-            log.logException(TAG, e)
-            -1
-        }
+    private fun read(): Int = systemScreenBrightness(context, log)
 
     internal companion object {
-        private const val TAG = "M4Brightness"
+        const val TAG = "M4Brightness"
 
         val askedForAccess = AtomicBoolean(false)
     }
 }
+
+/** App.getScreenBrightness: the system's screen brightness, 0-255, or -1 when it can't be read. */
+fun systemScreenBrightness(context: Context, log: M4Log): Int =
+    try {
+        Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+    } catch (e: Exception) {
+        log.logException(SystemBrightness.TAG, e)
+        -1
+    }

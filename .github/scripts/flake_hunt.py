@@ -11,12 +11,12 @@ import threading
 import time
 from pathlib import Path
 
-RUNNER = "androidx.test.runner.AndroidJUnitRunner"
 MODULES = {
     "app": ("com.prettygoodcomputing.m4", "app/build/outputs/apk/debug/app-debug.apk",
-            "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"),
+            "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk", "com.prettygoodcomputing.m4.M4TestRunner"),
     "remote": ("com.prettygoodcomputing.m4.remote", "remote/build/outputs/apk/debug/remote-debug.apk",
-               "remote/build/outputs/apk/androidTest/debug/remote-debug-androidTest.apk"),
+               "remote/build/outputs/apk/androidTest/debug/remote-debug-androidTest.apk",
+               "androidx.test.runner.AndroidJUnitRunner"),
 }
 TEST_NAME = re.compile(r"^[A-Za-z_][\w.$]*#[A-Za-z_]\w*$")
 STATUS_START, STATUS_OK = 1, 0
@@ -207,7 +207,7 @@ class StallWatch(threading.Thread):
 class Hunt:
     def __init__(self, args):
         self.args = args
-        package, self.app_apk, self.test_apk = MODULES[args.module]
+        package, self.app_apk, self.test_apk, self.runner = MODULES[args.module]
         self.package = package
         self.test_package = package + ".test"
         self.names = parse_tests(args.tests, package)
@@ -247,7 +247,7 @@ class Hunt:
 
     def instrument(self, names):
         call = ["shell", "am", "instrument", "-r", "-w", "-e", "class", shlex.quote(",".join(names)),
-                "-e", "additionalTestOutputDir", self.output_dir(), f"{self.test_package}/{RUNNER}"]
+                "-e", "additionalTestOutputDir", self.output_dir(), f"{self.test_package}/{self.runner}"]
         timeout = max(self.args.call_timeout, self.args.call_timeout * len(names) // 2)
         if self.args.deadline:
             left = int(self.args.deadline + DEADLINE_GRACE - time.time())
