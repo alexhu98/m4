@@ -22,6 +22,8 @@
     <string name="action_audio_effects_off">Off</string>
     <string name="action_audio_effects_normalize">Normalize</string>
     <string name="action_audio_effects_loud">Loud</string>
+    <string name="info_audio_effects_normalize">Normalize</string>
+    <string name="info_audio_effects_loud">Loud</string>
     <string name="auto_play">Auto Play:</string>
     <string name="auto_play_cancel">Cancel</string>
     <string name="blank_screen_description">Double tap to exit</string>

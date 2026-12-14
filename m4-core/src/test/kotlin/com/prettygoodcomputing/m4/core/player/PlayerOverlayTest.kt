@@ -116,6 +116,15 @@ class PlayerOverlayTest {
     }
 
     @Test
+    fun infoBarPutsTheFoldersAudioEffectsAfterTheFileSize() {
+        val mb = 1024L * 1024L
+        assertEquals(listOf("1920  x 960", "984M  Normalize"), OverlayText.infoLines(false, null, 1920, 960, 984 * mb, "Normalize"))
+        assertEquals(listOf("Paused", "984M  Loud"), OverlayText.infoLines(false, "Paused", 0, 0, 984 * mb, "Loud"))
+        assertEquals("with the file size unknown, as K4's", listOf("  Loud"), OverlayText.infoLines(false, null, 0, 0, 0, "Loud"))
+        assertEquals("off says nothing", listOf("984M"), OverlayText.infoLines(false, null, 0, 0, 984 * mb, ""))
+    }
+
+    @Test
     fun fileNameDropsTheFolderAndTheLastExtension() {
         assertEquals("Show 102.mkv", OverlayText.fileName("content://x/tree/primary%3AV/document/primary%3AV%2FShow%20102.mkv.streaming"))
         assertEquals("", OverlayText.fileName(""))

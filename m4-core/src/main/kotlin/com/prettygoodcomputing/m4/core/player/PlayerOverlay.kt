@@ -92,13 +92,14 @@ object OverlayText {
     }
 
     // the info bar: "↱ " leading a turned video's first line, paused while not playing, the video's size (the player's,
-    // else the record's) and the file size; the effects label waits for row 234 (P3-D34)
-    fun infoLines(rotated: Boolean, paused: String?, width: Int, height: Int, fileSize: Long): List<String> {
+    // else the record's) and the file size, the folder's Audio Effects after it unless they are off
+    fun infoLines(rotated: Boolean, paused: String?, width: Int, height: Int, fileSize: Long, effectsLabel: String = ""): List<String> {
         val text = buildString {
             if (rotated) append(ROTATED_MARK)
             paused?.let { append(it).append('\n') }
             if (width != 0 && height != 0) append("$width  x $height\n")
             append(LibraryText.formatFileSize(fileSize))
+            if (effectsLabel.isNotEmpty()) append("  $effectsLabel")
         }
         return lines(*text.split('\n').toTypedArray())
     }

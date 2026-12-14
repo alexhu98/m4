@@ -364,9 +364,12 @@ class PlayerGesturesTest {
         }
         for (zone in listOf(PanelZone.ANY, PanelZone.TOP_EDGE, PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE)) {
             assertEquals(GestureAction.None, gestures.tap(zone, playing = false, repeat = true))
+        }
+        for (zone in listOf(PanelZone.ANY, PanelZone.LEFT_EDGE, PanelZone.RIGHT_EDGE, PanelZone.BIG_BUTTON)) {
             assertEquals(GestureAction.None, gestures.doubleTap(zone))
         }
         assertEquals(GestureAction.PauseOrResume, gestures.doubleTap(PanelZone.CENTER))
+        assertEquals(GestureAction.CycleEffectsMode, gestures.doubleTap(PanelZone.TOP_EDGE))
         assertEquals(GestureAction.None, gestures.doubleTap(PanelZone.SEEK_TOP))
         assertEquals(GestureAction.CloseToList, gestures.longPress(PanelZone.CENTER))
         assertEquals(GestureAction.CloseToList, gestures.longPress(PanelZone.BIG_BUTTON))

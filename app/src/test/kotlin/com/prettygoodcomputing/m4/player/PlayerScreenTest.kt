@@ -1,10 +1,13 @@
 package com.prettygoodcomputing.m4.player
 
+import android.content.Context
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.isRoot
@@ -13,6 +16,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.IntSize
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicLong
@@ -47,6 +54,8 @@ class PlayerScreenTest {
     private var quietMode = false
     private var panel = IntSize.Zero
     private var shown by mutableStateOf(true)
+    private val settings = FolderSettings(SharedPreferencesStores(ApplicationProvider.getApplicationContext<Context>()))
+    private var effectsSupported by mutableStateOf(true)
 
     @Before
     fun show() {
@@ -61,6 +70,7 @@ class PlayerScreenTest {
                     volume = volume,
                     brightness = brightness,
                     quietMode = { quietMode },
+                    effects = remember(effectsSupported) { PlayerEffects(settings, effectsSupported) },
                 )
             }
         }
@@ -450,15 +460,17 @@ class PlayerScreenTest {
     private val rightStrip = Offset(790f * PX_PER_DP, 200f * PX_PER_DP)
     private val topStrip = Offset(400f * PX_PER_DP, 10f * PX_PER_DP)
 
-    // the top strip's long press opens picture-in-picture (PictureInPictureScreenTest)
+    // the top strip's long press opens picture-in-picture (PictureInPictureScreenTest), and its double tap cycles the
+    // Audio Effects
     @Test
     fun theStripsTakeNoTapNorTheSideOnesAPressAndTheLeftOneNoSwipe() {
         controls.isPlaying = false
         for (at in listOf(leftStrip, rightStrip, topStrip)) {
             tap(at)
-            compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(at) }
-            idle(TAP_CONFIRM_MILLIS)
-            if (at != topStrip) longPress(at)
+            if (at != topStrip) {
+                doubleTap(at)
+                longPress(at)
+            }
         }
         swipe(leftStrip, leftStrip + Offset(0f, 150f * PX_PER_DP))
         swipe(leftStrip, leftStrip + Offset(0f, -150f * PX_PER_DP))
@@ -632,6 +644,66 @@ class PlayerScreenTest {
         assertEquals(emptyList<Boolean>(), finishes)
     }
 
+    private fun doubleTap(at: Offset) {
+        compose.onNodeWithTag(GESTURE_PANEL_TAG).performTouchInput { doubleClick(at) }
+        idle(TAP_CONFIRM_MILLIS)
+    }
+
+    private fun savedEffectsMode() = settings.options(PLAYING_FOLDER).effectsMode
+
+    private fun assertInfoBar(text: String) = compose.onNodeWithTag(INFO_BAR_TAG).assertTextEquals(text)
+
+    @Test
+    @Covers(152)
+    fun aDoubleTapOnTheTopStripCyclesTheFoldersAudioEffectsAndTheInfoBarShowsThem() {
+        controls.savedFileSize = 984L * 1024 * 1024
+        doubleTap(topStrip)
+        assertEquals(EffectsMode.NORMALIZE, savedEffectsMode())
+        assertTrue(state.overlayShown)
+        assertTrue("with its seek bar", state.content(controls, "Paused").seekBarShown)
+        assertInfoBar("1920  x 1080\n984M  Normalize")
+        doubleTap(topStrip)
+        assertEquals(EffectsMode.LOUD, savedEffectsMode())
+        assertInfoBar("1920  x 1080\n984M  Loud")
+        doubleTap(topStrip)
+        assertEquals("and back to off", EffectsMode.OFF, savedEffectsMode())
+        assertInfoBar("1920  x 1080\n984M")
+        assertEquals(emptyList<String>(), controls.calls)
+        assertEquals(emptyList<Boolean>(), finishes)
+    }
+
+    @Test
+    @Covers(152)
+    fun inQuietModeTheTopStripBetweenTheBackButtonsCyclesTheAudioEffectsAndTheBackButtonsDont() {
+        quietMode = true
+        doubleTap(leftBackButton)
+        doubleTap(rightBackButton)
+        assertEquals(EffectsMode.OFF, savedEffectsMode())
+        assertEquals("each finger down seeks back", List(4) { "cancelSpeedOrSeekBackward" }, controls.calls)
+        doubleTap(topStrip)
+        assertEquals(EffectsMode.NORMALIZE, savedEffectsMode())
+    }
+
+    @Test
+    @Covers(152)
+    fun withNoFileOrBeforeAndroid9TheTopStripsDoubleTapDoesNothing() {
+        controls.savedFileSize = 984L * 1024 * 1024
+        settings.setAudioEffectsMode(PLAYING_FOLDER, EffectsMode.LOUD)
+        val url = controls.url
+        controls.url = ""
+        doubleTap(topStrip)
+        assertEquals(EffectsMode.LOUD, savedEffectsMode())
+        assertFalse("nor shows the overlay", state.overlayShown)
+        controls.url = url
+        effectsSupported = false
+        compose.waitForIdle()
+        doubleTap(topStrip)
+        assertEquals(EffectsMode.LOUD, savedEffectsMode())
+        assertFalse(state.overlayShown)
+        tap()
+        assertInfoBar("1920  x 1080\n984M")
+    }
+
     private fun onRoot() = compose.onNode(isRoot())
 
     private companion object {
@@ -639,5 +711,8 @@ class PlayerScreenTest {
         const val LATER_TOUCHES_STEP = 60_000L
         const val PX_PER_DP = 2
         const val TAP_CONFIRM_MILLIS = 1_000L
+
+        // FakePlayerControls' file's folder
+        const val PLAYING_FOLDER = "content://test/tree/primary%3AVideos"
     }
 }

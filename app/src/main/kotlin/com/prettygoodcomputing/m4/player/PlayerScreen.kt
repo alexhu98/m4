@@ -49,6 +49,7 @@ import androidx.media3.common.VideoSize
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.player.GestureAction
 import com.prettygoodcomputing.m4.core.player.OverlayHold
@@ -276,7 +277,7 @@ class PlayerScreenState(
         changes++
     }
 
-    fun content(controls: PlayerControls, paused: String): OverlayContent {
+    fun content(controls: PlayerControls, paused: String, effectsLabel: String = ""): OverlayContent {
         changes
         val url = controls.url
         val content = if (url.isEmpty()) {
@@ -301,6 +302,7 @@ class PlayerScreenState(
                     if (videoSize.width == 0) controls.savedWidth else videoSize.width,
                     if (videoSize.height == 0) controls.savedHeight else videoSize.height,
                     controls.savedFileSize,
+                    effectsLabel,
                 ),
                 clock = clockText,
                 audioOnly = !hasVideo,
@@ -340,6 +342,7 @@ fun PlayerScreen(
     textShader: TextShaderState = remember { TextShaderState() },
     pictureInPicture: PictureInPictureWindow = PictureInPictureWindow.NONE,
     quietMode: () -> Boolean = { M4Application.timeProfile.quietMode() },
+    effects: PlayerEffects = remember { PlayerEffects(M4Application.folderSettings) },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
@@ -348,6 +351,7 @@ fun PlayerScreen(
     val currentDisplay = rememberUpdatedState(display)
     val currentWindow = rememberUpdatedState(pictureInPicture)
     val currentQuietMode = rememberUpdatedState(quietMode)
+    val currentEffects = rememberUpdatedState(effects)
     // the full screen as the long press found it, which the rules read again on leaving picture-in-picture: the display
     // read as the window comes back is part way between the two windows for a frame
     val fullScreen = remember(state) { mutableStateOf<ScreenSize?>(null) }
@@ -360,7 +364,7 @@ fun PlayerScreen(
     val touches = remember(context, controls, state, volume, brightness, zoom) {
         PlayerTouches(
             context, controls, state, volume, brightness, zoom, currentDisplay, finish, exitOrBlankScreen, push, pictureInPictureByLongPress,
-            currentQuietMode,
+            currentQuietMode, currentEffects,
         )
     }
     DisposableEffect(touches) { onDispose(touches::cancel) }
@@ -450,7 +454,12 @@ fun PlayerScreen(
         }
     }
     VideoZoomAnimation(zoom)
-    val content = state.content(controls, stringResource(R.string.media_paused))
+    val effectsLabel = when (effects.mode(controls.url)) {
+        EffectsMode.NORMALIZE -> stringResource(R.string.info_audio_effects_normalize)
+        EffectsMode.LOUD -> stringResource(R.string.info_audio_effects_loud)
+        EffectsMode.OFF, null -> ""
+    }
+    val content = state.content(controls, stringResource(R.string.media_paused), effectsLabel)
     val drawn = rememberUpdatedState(content)
     val player = controls.player
     var layerSize by remember { mutableStateOf(IntSize.Zero) }
@@ -534,6 +543,7 @@ private class PlayerTouches(
     private val onPushToBackground: State<() -> Unit>,
     private val enterPictureInPicture: State<() -> Boolean>,
     private val quietMode: State<() -> Boolean>,
+    private val effects: State<PlayerEffects>,
 ) : GestureDetector.SimpleOnGestureListener() {
     private val gestures = PlayerGestures(context.resources.displayMetrics.densityDpi)
     private val holds = PanelHolds(state.now)
@@ -638,6 +648,7 @@ private class PlayerTouches(
                 controls.cancelSeekRepeat()
                 state.showOverlay()
             }
+            GestureAction.CycleEffectsMode -> if (effects.value.cycle(controls.url)) state.showOverlay()
             GestureAction.PictureInPicture -> enterPictureInPicture.value()
             GestureAction.CloseToList -> finish(exitApp = false)
             GestureAction.Exit -> finish(exitApp = true)

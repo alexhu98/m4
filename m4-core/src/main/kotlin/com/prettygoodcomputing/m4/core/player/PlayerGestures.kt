@@ -37,6 +37,9 @@ sealed interface GestureAction {
     // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
     data object StepSpeed : GestureAction
 
+    // PlayerFragment.cycleEffectsMode: the playing file's folder's Audio Effects go on to the next mode
+    data object CycleEffectsMode : GestureAction
+
     // the top strip's back button: PlayerController.cancelFastForward while the speed is up, else
     // PlayerFragment.seekBackward
     data object CancelSpeedOrSeekBackward : GestureAction
@@ -138,8 +141,11 @@ class PlayerGestures(densityDpi: Int) {
         else -> GestureAction.None
     }
 
-    fun doubleTap(zone: PanelZone): GestureAction =
-        if (zone == PanelZone.CENTER) GestureAction.PauseOrResume else GestureAction.None
+    fun doubleTap(zone: PanelZone): GestureAction = when (zone) {
+        PanelZone.CENTER -> GestureAction.PauseOrResume
+        PanelZone.TOP_EDGE -> GestureAction.CycleEffectsMode
+        else -> GestureAction.None
+    }
 
     fun longPress(zone: PanelZone): GestureAction = when (zone) {
         PanelZone.SEEK_TOP -> GestureAction.SeekForwardRepeat
