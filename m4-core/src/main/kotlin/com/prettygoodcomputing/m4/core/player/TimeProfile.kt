@@ -21,9 +21,9 @@ class TimeProfile(
     fun thumbnailsEnabled(): Boolean = quietMode()
 
     fun mediaVolume(): Float =
-        if (quietMode()) settings.getInt(QUIET_MODE_VOLUME, QUIET_MODE_VOLUME_DEFAULT).coerceIn(1, 100) / 100f else 1f
+        if (quietMode()) settings.getInt(QUIET_MODE_VOLUME, QUIET_MODE_VOLUME_DEFAULT).coerceIn(QUIET_MODE_VOLUME_MIN, QUIET_MODE_VOLUME_MAX) / 100f else 1f
 
-    fun dayTimeAutoPlay(): Boolean = settings.getBoolean(AUTO_PLAY_ENABLED, true) && now().hour in 10..18
+    fun dayTimeAutoPlay(): Boolean = settings.getBoolean(AUTO_PLAY_ENABLED, AUTO_PLAY_ENABLED_DEFAULT) && now().hour in 10..18
 
     /** True at most once per 12 h, and only then writes the time, as K4's nightTimeSilenceMode. */
     fun nightTimeSilence(): Boolean {
@@ -42,17 +42,22 @@ class TimeProfile(
     }
 
     private fun quietMode(dim: Boolean): Boolean =
-        if (dim) settings.getBoolean(NIGHT_TIME_QUIET_MODE_ENABLED, true) else settings.getBoolean(DAY_TIME_QUIET_MODE_ENABLED, false)
+        if (dim) settings.getBoolean(NIGHT_TIME_QUIET_MODE_ENABLED, NIGHT_TIME_QUIET_MODE_DEFAULT) else settings.getBoolean(DAY_TIME_QUIET_MODE_ENABLED, DAY_TIME_QUIET_MODE_DEFAULT)
 
     private fun isDim(time: ZonedDateTime): Boolean =
         brightness() < if (time.hour in 5..8) DIM_BRIGHTNESS_EARLY_MORNING else DIM_BRIGHTNESS
 
     companion object {
         const val AUTO_PLAY_ENABLED = "auto_play_enabled"
+        const val AUTO_PLAY_ENABLED_DEFAULT = true
         const val NIGHT_TIME_QUIET_MODE_ENABLED = "night_time_quiet_mode_enabled"
+        const val NIGHT_TIME_QUIET_MODE_DEFAULT = true
         const val DAY_TIME_QUIET_MODE_ENABLED = "day_time_quiet_mode_enabled"
+        const val DAY_TIME_QUIET_MODE_DEFAULT = false
         const val QUIET_MODE_VOLUME = "quiet_mode_volume"
         const val QUIET_MODE_VOLUME_DEFAULT = 5
+        const val QUIET_MODE_VOLUME_MIN = 1
+        const val QUIET_MODE_VOLUME_MAX = 100
         const val NIGHT_TIME_SILENCE_LAST = "night_time_silence_mode_last"
 
         private const val DIM_BRIGHTNESS = 10

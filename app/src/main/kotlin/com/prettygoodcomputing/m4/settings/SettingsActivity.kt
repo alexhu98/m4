@@ -22,7 +22,13 @@ class SettingsActivity : ComponentActivity() {
         val setting = StreamingSetting(this)
         setContent {
             M4Theme {
-                SettingsScreen(setting::value, setting::setValue, M4Application.streamingServer::getActive, onUp = ::finish)
+                SettingsScreen(
+                    M4Application.preferences,
+                    setting::value,
+                    setting::setValue,
+                    M4Application.streamingServer::getActive,
+                    onUp = ::finish,
+                )
             }
         }
     }

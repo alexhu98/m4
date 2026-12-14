@@ -3,23 +3,31 @@ package com.prettygoodcomputing.m4.settings
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.SeekBar
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.M4Application
+import com.prettygoodcomputing.m4.core.player.TimeProfile
 import com.prettygoodcomputing.m4.streaming.StreamingSetting
 import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.TimePin
 import java.time.Duration
+import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,7 +40,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlertDialog
 
 /**
- * The Settings screen as its own activity on Robolectric: Up and Back close it, and its Streaming Server Path edits
+ * The Settings screen as its own activity on Robolectric: Up and Back close it, its switches and Quiet mode volume set
+ * what the time profile reads, and its Streaming Server Path edits
  * the setting MainActivity's server reads. Addresses are documentation ones (192.0.2.x), never reached.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -53,7 +62,7 @@ class SettingsScreenTest {
 
     // K4's dialog: its message, the text typed over the setting, then OK or Cancel
     private fun edit(text: String, button: Int) {
-        compose.onNodeWithTag(STREAMING_SERVER_TAG).performClick()
+        compose.onNodeWithTag(STREAMING_SERVER_TAG).performScrollTo().performClick()
         idle()
         val dialog = ShadowAlertDialog.getLatestAlertDialog()
         assertTrue(dialog.isShowing)
@@ -64,11 +73,33 @@ class SettingsScreenTest {
         assertFalse(dialog.isShowing)
     }
 
-    private fun editText(view: View): EditText? = when (view) {
-        is EditText -> view
-        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { editText(view.getChildAt(it)) }
-        else -> null
+    // K4's rules on the settings as the screen left them, at the given hour and brightness
+    private fun profile(time: LocalTime = TimePin.EVENING, brightness: Int = TimePin.BRIGHT) =
+        TimePin.profile(M4Application.preferences, time, brightness)
+
+    private fun seekBar(scenario: ActivityScenario<SettingsActivity>): SeekBar {
+        var bar: SeekBar? = null
+        scenario.onActivity { bar = find(it.window.decorView) }
+        return bar!!
     }
+
+    // A finger put down mid-bar, moved past an end and lifted there
+    private fun drag(bar: SeekBar, toX: Float, lift: Boolean = true) {
+        val y = bar.height / 2f
+        bar.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, bar.width / 2f, y, 0))
+        bar.dispatchTouchEvent(MotionEvent.obtain(0, 50, MotionEvent.ACTION_MOVE, toX, y, 0))
+        if (lift) bar.dispatchTouchEvent(MotionEvent.obtain(0, 100, MotionEvent.ACTION_UP, toX, y, 0))
+        idle()
+    }
+
+    private inline fun <reified T : View> find(view: View): T? = views(view).filterIsInstance<T>().firstOrNull()
+
+    private fun views(view: View): Sequence<View> = sequenceOf(view) + when (view) {
+        is ViewGroup -> (0 until view.childCount).asSequence().flatMap { views(view.getChildAt(it)) }
+        else -> emptySequence()
+    }
+
+    private fun editText(view: View): EditText? = find(view)
 
     @Test
     @Covers(75)
@@ -98,7 +129,7 @@ class SettingsScreenTest {
     @Covers(81)
     fun okSavesTheServersAsTypedAndCancelLeavesThem() {
         launch().use {
-            compose.onNodeWithText("Streaming").assertIsDisplayed()
+            compose.onNodeWithText("Streaming").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag(STREAMING_SERVER_SUMMARY_TAG, useUnmergedTree = true).assertDoesNotExist()
 
             edit("http://192.0.2.1:8003/", DialogInterface.BUTTON_POSITIVE)
@@ -117,7 +148,7 @@ class SettingsScreenTest {
     fun theDialogOpensOnTheFieldWithTheKeyboardUp() {
         setting.setValue("http://192.0.2.1:8003/")
         launch().use {
-            compose.onNodeWithTag(STREAMING_SERVER_TAG).performClick()
+            compose.onNodeWithTag(STREAMING_SERVER_TAG).performScrollTo().performClick()
             idle()
 
             val dialog = ShadowAlertDialog.getLatestAlertDialog()
@@ -136,7 +167,7 @@ class SettingsScreenTest {
     fun aTurnOfThePhoneKeepsTheTextTypedInTheDialog() {
         setting.setValue("http://192.0.2.1:8003/")
         launch().use { scenario ->
-            compose.onNodeWithTag(STREAMING_SERVER_TAG).performClick()
+            compose.onNodeWithTag(STREAMING_SERVER_TAG).performScrollTo().performClick()
             idle()
             editText(ShadowAlertDialog.getLatestAlertDialog().window!!.decorView)!!.setText("http://192.0.2.9:8003/")
 
@@ -158,5 +189,99 @@ class SettingsScreenTest {
             compose.onNodeWithTag(STREAMING_SERVER_SUMMARY_TAG, useUnmergedTree = true)
                 .assertTextEquals("http://192.0.2.1:8003/, http://192.0.2.2:8003/\nIn use: http://192.0.2.1:8003/")
         }
+    }
+
+    @Test
+    @Covers(76)
+    fun enableAutoPlayIsOnAndTurningItOffStopsDaytimeAutoPlay() {
+        launch().use {
+            compose.onNodeWithText("General").assertIsDisplayed()
+            compose.onNodeWithText("Automatically play the last video").assertIsDisplayed()
+            compose.onNodeWithTag(AUTO_PLAY_TAG).assertIsOn()
+            assertTrue(profile(time = NOON).dayTimeAutoPlay())
+
+            compose.onNodeWithTag(AUTO_PLAY_TAG).performClick()
+            idle()
+
+            compose.onNodeWithTag(AUTO_PLAY_TAG).assertIsOff()
+            assertFalse(M4Application.preferences.getBoolean(TimeProfile.AUTO_PLAY_ENABLED, true))
+            assertFalse(profile(time = NOON).dayTimeAutoPlay())
+        }
+        launch().use {
+            compose.onNodeWithTag(AUTO_PLAY_TAG).assertIsOff().performClick()
+            idle()
+            assertTrue(profile(time = NOON).dayTimeAutoPlay())
+        }
+    }
+
+    @Test
+    @Covers(77)
+    fun nightTimeQuietModeIsOnAndTurningItOffEndsQuietModeOnADimScreen() {
+        launch().use {
+            compose.onNodeWithText("Audio").assertIsDisplayed()
+            compose.onNodeWithText("Reduce volume when brightness level is low").assertIsDisplayed()
+            compose.onNodeWithTag(NIGHT_TIME_QUIET_MODE_TAG).assertIsOn()
+            assertTrue(profile(brightness = DIM).quietMode())
+
+            compose.onNodeWithTag(NIGHT_TIME_QUIET_MODE_TAG).performClick()
+            idle()
+
+            compose.onNodeWithTag(NIGHT_TIME_QUIET_MODE_TAG).assertIsOff()
+            assertFalse(profile(brightness = DIM).quietMode())
+            assertFalse(profile().quietMode())
+        }
+    }
+
+    @Test
+    @Covers(78)
+    fun dayTimeQuietModeIsOffAndTurningItOnStartsQuietModeOnABrightScreen() {
+        launch().use {
+            compose.onNodeWithText("Reduce volume when brightness level is normal or high").assertIsDisplayed()
+            compose.onNodeWithTag(DAY_TIME_QUIET_MODE_TAG).assertIsOff()
+            assertFalse(profile().quietMode())
+
+            compose.onNodeWithTag(DAY_TIME_QUIET_MODE_TAG).performClick()
+            idle()
+
+            compose.onNodeWithTag(DAY_TIME_QUIET_MODE_TAG).assertIsOn()
+            assertTrue(profile().quietMode())
+            assertTrue(profile(brightness = DIM).quietMode())
+        }
+    }
+
+    @Test
+    @Covers(79)
+    fun quietModeVolumeShowsFiveAndADragSetsItWithinOneToAHundredWhenTheFingerLifts() {
+        launch().use { scenario ->
+            compose.onNodeWithText("Percent of the full volume in quiet mode, for this phone").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag(QUIET_MODE_VOLUME_VALUE_TAG).assertTextEquals("5")
+            assertEquals(0.05f, profile(brightness = DIM).mediaVolume())
+            val bar = seekBar(scenario)
+            assertEquals(1, bar.min)
+            assertEquals(100, bar.max)
+
+            drag(bar, toX = bar.width + 100f, lift = false)
+            compose.onNodeWithTag(QUIET_MODE_VOLUME_VALUE_TAG).assertTextEquals("100")
+            assertEquals(0.05f, profile(brightness = DIM).mediaVolume())
+
+            bar.dispatchTouchEvent(MotionEvent.obtain(0, 100, MotionEvent.ACTION_UP, bar.width + 100f, bar.height / 2f, 0))
+            idle()
+            assertEquals(100, M4Application.preferences.getInt(TimeProfile.QUIET_MODE_VOLUME, 0))
+            assertEquals(1f, profile(brightness = DIM).mediaVolume())
+            assertEquals(1f, profile().mediaVolume())
+
+            drag(bar, toX = -100f)
+            compose.onNodeWithTag(QUIET_MODE_VOLUME_VALUE_TAG).assertTextEquals("1")
+            assertEquals(1, M4Application.preferences.getInt(TimeProfile.QUIET_MODE_VOLUME, 0))
+            assertEquals(0.01f, profile(brightness = DIM).mediaVolume())
+        }
+        launch().use {
+            compose.onNodeWithTag(QUIET_MODE_VOLUME_VALUE_TAG).performScrollTo().assertTextEquals("1")
+        }
+    }
+
+    private companion object {
+        val NOON: LocalTime = LocalTime.of(12, 0)
+        const val DIM = 1
     }
 }

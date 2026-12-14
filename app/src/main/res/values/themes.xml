@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- K4's AppTheme on its settings' switches and seek bar: color_accent for the on and filled parts, and
+         text_color_secondary for the rest, as AppCompat's colorControlNormal -->
+    <style name="SettingsWidgets">
+        <item name="android:colorAccent">#FFAAAAAA</item>
+        <item name="android:colorControlActivated">#FFAAAAAA</item>
+        <item name="android:colorControlNormal">#FFAAAAAA</item>
+    </style>
+</resources>

@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.store.FolderUrls
 import com.prettygoodcomputing.m4.settings.SettingsScreen
@@ -44,7 +45,7 @@ class FoldersLookCheck {
 
     @Test
     fun theSettingsScreen() = render("settings") {
-        SettingsScreen({ "http://192.0.2.1:8003/" }, {}, { "" }, onUp = {})
+        SettingsScreen(M4Application.preferences, { "http://192.0.2.1:8003/" }, {}, { "" }, onUp = {})
     }
 
     private fun render(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
