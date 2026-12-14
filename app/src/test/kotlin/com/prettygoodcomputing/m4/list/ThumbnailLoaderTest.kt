@@ -228,6 +228,12 @@ class ThumbnailLoaderTest {
     }
 
     @Test
+    fun aFrameThatRunsOutOfMemoryGivesNoThumbnail() {
+        val thumbnails = FrameThumbnails(context, log, { it }, { _, _, _ -> throw OutOfMemoryError() }, { _, _ -> null }, { null })
+        assertNull(thumbnails.create("content://probe/document/x%2Fclip.mp4", 0L, rotated = false, width = 96))
+    }
+
+    @Test
     @Covers(15)
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aFaceZoomsTheLandscapeCropIn() {

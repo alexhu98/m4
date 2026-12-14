@@ -134,31 +134,38 @@ class FrameThumbnails(
 
     override fun create(url: String, timeMs: Long, rotated: Boolean, width: Int): Bitmap? {
         log.v(TAG, "createThumbnail() timeMs = $timeMs, rotated = $rotated")
-        val sourceUrl = resolve(url)
-        val frame = decode(sourceUrl, timeMs, ThumbnailRules.FRAME_SIZE) ?: retrieve(sourceUrl, timeMs)
-        if (frame == null) {
-            log.v(TAG, "createThumbnail() failed")
-            return null
+        try {
+            val sourceUrl = resolve(url)
+            val frame = decode(sourceUrl, timeMs, ThumbnailRules.FRAME_SIZE) ?: retrieve(sourceUrl, timeMs)
+            if (frame == null) {
+                log.v(TAG, "createThumbnail() failed")
+                return null
+            }
+            val portrait = rotated || frame.height > frame.width
+            val cropRect = when (portrait) {
+                true -> ThumbnailRules.portraitCropRect(frame.width, frame.height, ThumbnailRules.ASPECT_RATIO)
+                false -> ThumbnailRules.landscapeCropRect(frame.width, frame.height, ThumbnailRules.ASPECT_RATIO)
+            }
+            val face = if (portrait) null else findFace(frame)
+            val (left, top, cropWidth, cropHeight) = when (face) {
+                null -> cropRect
+                else -> ThumbnailRules.faceCropRect(frame.width, cropRect, face.x, face.y, face.eyesDistance)
+            }
+            val scale = width.toFloat() / cropWidth
+            val matrix = Matrix()
+            matrix.postScale(scale, scale)
+            val thumbnail = Bitmap.createBitmap(frame, left, top, cropWidth, cropHeight, matrix, true)
+            if (thumbnail != frame) {
+                frame.recycle()
+            }
+            log.v(TAG, "createThumbnail() ${thumbnail.width}x${thumbnail.height}")
+            return thumbnail
+        } catch (ex: Exception) {
+            log.logException(TAG, ex)
+        } catch (ex: OutOfMemoryError) {
+            log.logException(TAG, ex)
         }
-        val portrait = rotated || frame.height > frame.width
-        val cropRect = when (portrait) {
-            true -> ThumbnailRules.portraitCropRect(frame.width, frame.height, ThumbnailRules.ASPECT_RATIO)
-            false -> ThumbnailRules.landscapeCropRect(frame.width, frame.height, ThumbnailRules.ASPECT_RATIO)
-        }
-        val face = if (portrait) null else findFace(frame)
-        val (left, top, cropWidth, cropHeight) = when (face) {
-            null -> cropRect
-            else -> ThumbnailRules.faceCropRect(frame.width, cropRect, face.x, face.y, face.eyesDistance)
-        }
-        val scale = width.toFloat() / cropWidth
-        val matrix = Matrix()
-        matrix.postScale(scale, scale)
-        val thumbnail = Bitmap.createBitmap(frame, left, top, cropWidth, cropHeight, matrix, true)
-        if (thumbnail != frame) {
-            frame.recycle()
-        }
-        log.v(TAG, "createThumbnail() ${thumbnail.width}x${thumbnail.height}")
-        return thumbnail
+        return null
     }
 
     private companion object {
