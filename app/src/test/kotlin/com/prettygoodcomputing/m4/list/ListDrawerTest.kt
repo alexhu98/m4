@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.list
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusable
@@ -466,6 +467,30 @@ class ListDrawerTest {
         compose.onNodeWithTag(SORT_POPUP_TAG).assertIsDisplayed()
         compose.onNodeWithTag(EFFECTS_POPUP_TAG).assertDoesNotExist()
         assertEquals(EffectsMode.OFF, settings.options(folderT).effectsMode)
+    }
+
+    @Test
+    @Covers(58)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withoutTheEffectAudioEffectsTextAndArrowAreGreyedToHalfAlpha() {
+        show(effectsSupported = false)
+        compose.onNodeWithContentDescription("Sort").performClick()
+        val popup = compose.onNodeWithTag(SORT_POPUP_TAG)
+        val origin = popup.fetchSemanticsNode().boundsInRoot.topLeft
+        val image = popup.captureToImage().asAndroidBitmap()
+        val markWidth = (48.dp.value * compose.density.density).toInt()
+        val endPadding = (16.dp.value * compose.density.density).toInt()
+        fun brightest(item: String, mark: Boolean): Int {
+            val row = sortItem(item).fetchSemanticsNode().boundsInRoot.translate(-origin)
+            val markStart = row.right.toInt() - markWidth
+            val xs = if (mark) markStart until row.right.toInt() - endPadding else row.left.toInt() until markStart
+            return xs.maxOf { x -> (row.top.toInt() until row.bottom.toInt()).maxOf { y -> AndroidColor.red(image.getPixel(x, y)) } }
+        }
+
+        assertTrue("an enabled item's text is white", brightest("Sort by Name", mark = false) >= 0xF0)
+        assertEquals("text at half alpha on #222222", 0x90.toDouble(), brightest("Audio Effects", mark = false).toDouble(), 8.0)
+        assertTrue("an enabled item's box is #AAAAAA", brightest("Sort by Name", mark = true) >= 0xA0)
+        assertEquals("arrow at half alpha on #222222", 0x66.toDouble(), brightest("Audio Effects", mark = true).toDouble(), 8.0)
     }
 
     @Test
