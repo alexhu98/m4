@@ -942,6 +942,8 @@ class PlayerEngineTest {
         engine.open(a, listOf(a, b))
         ready()
         engine.push()
+        // the fade-in done first, so that its steps can't hold back the repeat's second seek past the tick's end check
+        runMainLooperUntil { player.volume == 1f }
 
         engine.seekForwardRepeat()
         runMainLooperUntil { engine.url == b }

@@ -142,8 +142,14 @@ class AudioEffectsEngineTest {
         runMainLooperUntil { clock.elapsedRealtime() >= end }
     }
 
-    // the audio sink's first advancing position after a resume or a move to another file
-    private fun soundStarts() = player.analyticsCollector.onAudioPositionAdvancing(clock.currentTimeMillis())
+    // the audio sink's first advancing position after a resume or a move to another file; the analytics may hand it on
+    // later on the clock, so it returns when the listeners had it
+    private fun soundStarts(): Long {
+        val count = soundStarts.size
+        player.analyticsCollector.onAudioPositionAdvancing(clock.currentTimeMillis())
+        runMainLooperUntil { soundStarts.size > count }
+        return soundStarts.last()
+    }
 
     private fun playing(vararg urls: String): String {
         engine.open(urls[0], urls.toList())
@@ -182,9 +188,7 @@ class AudioEffectsEngineTest {
         assertEquals("a resume fades in again", 0f, player.volume)
         runFor(500L)
         assertEquals("silent until the sound starts", 0f, player.volume)
-        val resumed = clock.elapsedRealtime()
-        soundStarts()
-        assertFadesInFrom(resumed, 1f)
+        assertFadesInFrom(soundStarts(), 1f)
     }
 
     @Test
@@ -196,9 +200,7 @@ class AudioEffectsEngineTest {
         engine.playNext()
         assertEquals("a move to another file fades in", 0f, player.volume)
         runFor(300L)
-        val started = clock.elapsedRealtime()
-        soundStarts()
-        assertFadesInFrom(started, 1f)
+        assertFadesInFrom(soundStarts(), 1f)
     }
 
     @Test
