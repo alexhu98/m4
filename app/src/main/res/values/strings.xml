@@ -20,6 +20,7 @@
     <string name="action_sort_by_duration">Sort by Duration</string>
     <string name="auto_play">Auto Play:</string>
     <string name="auto_play_cancel">Cancel</string>
+    <string name="blank_screen_description">Double tap to exit</string>
     <string name="channel_playing">Playing</string>
     <string name="drag_handle">Drag handle</string>
     <string name="drawer_exit">Exit</string>

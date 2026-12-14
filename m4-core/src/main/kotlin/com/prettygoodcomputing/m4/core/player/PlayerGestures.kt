@@ -60,6 +60,7 @@ sealed interface GestureAction {
  */
 class PlayerGestures(densityDpi: Int) {
     private val swipeMinDistance = dpToPx(SWIPE_MIN_DISTANCE_DP, densityDpi)
+    private val swipeThresholdVelocity = dpToPx(SWIPE_THRESHOLD_VELOCITY_DP, densityDpi)
     private val swipePlayNextDistance = dpToPx(SWIPE_PLAY_NEXT_DISTANCE_DP, densityDpi)
     private val edgeActionWidth = dpToPx(EDGE_ACTION_WIDTH_DP, densityDpi)
     private val seekButtonWidth = dpToPx(SEEK_BUTTON_WIDTH_DP, densityDpi)
@@ -196,6 +197,11 @@ class PlayerGestures(densityDpi: Int) {
     // MainActivity.ActionBarGestureListener.onFling: more than 48 dp sideways, at any speed GestureDetector calls a fling
     fun isToolbarSwipe(startX: Float, endX: Float): Boolean = isSwipe(startX, endX)
 
+    // MainActivity.BlankScreenGestureListener.onFling: more than 48 dp either way, faster than 36 dp/s either way
+    fun isBlankScreenSwipe(distanceX: Float, distanceY: Float, velocityX: Float, velocityY: Float): Boolean =
+        (abs(distanceX) > swipeMinDistance || abs(distanceY) > swipeMinDistance) &&
+            (abs(velocityX) > swipeThresholdVelocity || abs(velocityY) > swipeThresholdVelocity)
+
     // onFling: a swipe within 1.5 s of a pinch's end is skipped, as the pinch's last lift often reads as one
     fun isAfterPinch(now: Long, pinchEndedAt: Long?): Boolean =
         pinchEndedAt != null && now - pinchEndedAt < ON_SCALE_ON_FLING_DETECT_TIME
@@ -203,8 +209,10 @@ class PlayerGestures(densityDpi: Int) {
     private fun isSwipe(a: Float, b: Float, swipeDistance: Int = 0): Boolean = abs(a - b) > max(swipeDistance, swipeMinDistance)
 
     companion object {
-        // App.SWIPE_MIN_DISTANCE_DP, PlayerFragment.SWIPE_PLAY_NEXT_DISTANCE and VOLUME_SWIPE_THRESHOLD_VELOCITY (px/s)
+        // App.SWIPE_MIN_DISTANCE_DP and SWIPE_THRESHOLD_VELOCITY_DP (dp/s), PlayerFragment.SWIPE_PLAY_NEXT_DISTANCE and
+        // VOLUME_SWIPE_THRESHOLD_VELOCITY (px/s)
         const val SWIPE_MIN_DISTANCE_DP = 48
+        const val SWIPE_THRESHOLD_VELOCITY_DP = 36
         const val SWIPE_PLAY_NEXT_DISTANCE_DP = 64
         const val SWIPE_THRESHOLD_VELOCITY = 1000
 

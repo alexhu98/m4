@@ -187,6 +187,15 @@ class PlayerGesturesTest {
     }
 
     @Test
+    fun aBlankScreenSwipeNeedsMoreThan48DpAndMoreThan36DpPerSecondEitherWay() {
+        assertTrue(gestures.isBlankScreenSwipe(97f, 0f, 73f, 0f))
+        assertTrue(gestures.isBlankScreenSwipe(0f, -97f, 0f, -73f))
+        assertTrue("the distance and the speed may lie on different axes", gestures.isBlankScreenSwipe(97f, 10f, 5f, 73f))
+        assertFalse(gestures.isBlankScreenSwipe(96f, 96f, 1000f, 1000f))
+        assertFalse(gestures.isBlankScreenSwipe(500f, 500f, 72f, -72f))
+    }
+
+    @Test
     fun aFingerDownInAColumnOrOnTheBigButtonSeeksUnlessForwardSeeksAreCounted() {
         assertEquals(GestureAction.SeekForward, gestures.down(PanelZone.SEEK_TOP, forwardCounted = false))
         assertEquals(GestureAction.SeekForward, gestures.down(PanelZone.BIG_BUTTON, forwardCounted = false))

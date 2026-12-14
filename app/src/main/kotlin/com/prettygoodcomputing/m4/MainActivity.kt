@@ -21,9 +21,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.library.LibraryText
@@ -99,6 +102,12 @@ class MainActivity : ComponentActivity() {
 
     private var inPictureInPicture by mutableStateOf(false)
 
+    // K4's blankScreenPanel, over the list, the player and the drawer
+    internal val blankScreen = BlankScreenState()
+
+    // App.mute: the music stream to 0, with Android's volume panel when showUi
+    internal var mute: (showUi: Boolean) -> Unit = { showUi -> muteMusic(this, showUi) }
+
     // MainActivity.mAutoPlayCancelled, for the screen's lifetime
     private var autoPlayCancelled = false
 
@@ -141,43 +150,46 @@ class MainActivity : ComponentActivity() {
         setContent {
             M4Theme {
                 val state = player
-                ListSlide(
-                    listShown = state == null,
-                    list = {
-                        ListScreen(
-                            list,
-                            M4Application::folderName,
-                            M4Application.folderTotals,
-                            onExit = ::exitFromList,
-                            onExitApp = ::exitFromDrawer,
-                            onBack = ::finish,
-                            onFolders = ::openFolders,
-                            onSettings = ::openSettings,
-                            onMediaButton = mediaButtons::press,
-                            onMediaButtonRelease = mediaButtons::release,
-                            brightness = brightness,
-                            active = state == null,
-                            autoPlayBar = autoPlayBarName,
-                            autoPlayBarShown = autoPlayBarShown,
-                            onCancelAutoPlay = ::cancelAutoPlay,
-                            onAutoPlayBarSlid = ::autoPlayBarSlid,
-                        )
-                    },
-                ) {
-                    if (state != null) {
-                        BackHandler(onBack = ::leavePlayer)
-                        PlayerScreen(
-                            playback,
-                            onFinish = ::closePlayer,
-                            onPushToBackground = ::pushToBackground,
-                            state = state,
-                            brightness = brightness,
-                            zoom = videoZoom,
-                            wideScreen = wideScreen,
-                            pictureInPicture = pictureInPicture,
-                            quietMode = { quietMode() },
-                        )
+                Box(Modifier.fillMaxSize()) {
+                    ListSlide(
+                        listShown = state == null,
+                        list = {
+                            ListScreen(
+                                list,
+                                M4Application::folderName,
+                                M4Application.folderTotals,
+                                onExit = ::exitFromList,
+                                onExitApp = ::exitFromDrawer,
+                                onBack = ::finish,
+                                onFolders = ::openFolders,
+                                onSettings = ::openSettings,
+                                onMediaButton = mediaButtons::press,
+                                onMediaButtonRelease = mediaButtons::release,
+                                brightness = brightness,
+                                active = state == null,
+                                autoPlayBar = autoPlayBarName,
+                                autoPlayBarShown = autoPlayBarShown,
+                                onCancelAutoPlay = ::cancelAutoPlay,
+                                onAutoPlayBarSlid = ::autoPlayBarSlid,
+                            )
+                        },
+                    ) {
+                        if (state != null) {
+                            BackHandler(onBack = ::leavePlayer)
+                            PlayerScreen(
+                                playback,
+                                onFinish = ::closePlayer,
+                                onPushToBackground = ::pushToBackground,
+                                state = state,
+                                brightness = brightness,
+                                zoom = videoZoom,
+                                wideScreen = wideScreen,
+                                pictureInPicture = pictureInPicture,
+                                quietMode = { quietMode() },
+                            )
+                        }
                     }
+                    BlankScreen(blankScreen, onExit = { exitApp(removeDeleted = false) })
                 }
             }
         }
@@ -382,11 +394,19 @@ class MainActivity : ComponentActivity() {
         playback.attach(url)
     }
 
-    // MainActivity.onResume: the list refreshed, and opening M4 at night with a dim screen mutes, at most once in 12 h
+    // MainActivity.showBlankScreen(VISIBLE): unless it already shows, its time is kept and the music stream muted
+    // without the volume panel, unless silence is false, as the remote's Blank asks (mMuteOnBlankScreen)
+    internal fun showBlankScreen(immediate: Boolean = false, silence: Boolean = true) {
+        if (blankScreen.show(immediate, SystemClock.elapsedRealtime()) && silence) mute(false)
+    }
+
+    // MainActivity.onResume: the blank screen removed, the list refreshed, and opening M4 at night with a dim screen
+    // mutes, at most once in 12 h
     override fun onResume() {
         super.onResume()
+        blankScreen.remove()
         list.resume(SystemClock.elapsedRealtime())
-        if (M4Application.timeProfile.nightTimeSilence()) muteMusic(this)
+        if (M4Application.timeProfile.nightTimeSilence()) mute(true)
     }
 
     // MainActivity.onPause and onUserLeaveHint: the changed records saved, deleted ones kept
