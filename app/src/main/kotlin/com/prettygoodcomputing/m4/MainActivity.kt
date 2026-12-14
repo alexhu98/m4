@@ -35,6 +35,7 @@ import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.player.AutoPlay
+import com.prettygoodcomputing.m4.core.player.FlipListener
 import com.prettygoodcomputing.m4.core.player.LandscapeSide
 import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.core.player.ListVolumeDown
@@ -115,6 +116,17 @@ class MainActivity : ComponentActivity() {
 
     // mScreenOffBroadcastReceiver: the screen turned off while the blank screen shows closes M4, keeping deleted records
     private var screenOffReceiver: BroadcastReceiver? = null
+
+    // PlayerController.interactive = true, the player's file counted as touched
+    internal var touched: () -> Unit = { playback.touched() }
+
+    // a flip closes the player only once the phone has been seen away from that side since the player showed, so a phone
+    // already lying face down (or up) isn't taken for a flip by the first readings or a nudge
+    private var faceDownArmed = false
+    private var faceUpArmed = false
+
+    // Sensey's flip detection, from onCreate to onDestroy
+    internal val flipSensor by lazy { FlipSensor(this, flipListener) }
 
     // mLastVolumeDown, for the screen's lifetime
     private val listVolumeDown = ListVolumeDown(SystemClock::elapsedRealtime)
@@ -214,6 +226,7 @@ class MainActivity : ComponentActivity() {
             override fun onOrientationChanged(orientation: Int) = onOrientation(orientation)
         }
         if (orientationListener.canDetectOrientation()) orientationListener.enable()
+        flipSensor.start()
         if (savedInstanceState == null) requestStartupPermissions()
         PlaybackService.start(this)
     }
@@ -242,7 +255,7 @@ class MainActivity : ComponentActivity() {
         }
         cancelAutoPlay()
         setExcludeFromRecents(list.folderIndex != 0)
-        player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
+        showPlayer()
         playback.open(url, files)
     }
 
@@ -332,9 +345,7 @@ class MainActivity : ComponentActivity() {
         override fun zeroVolume() = exitApp(removeDeleted = false)
 
         override fun asleep() {
-            if (player == null) return
-            playback.stop()
-            closePlayer(exitApp = true, blankScreenIfQuietMode = true)
+            if (player != null) exitPlayerOrBlankScreen()
         }
 
         override fun toggleBrightness() = brightness.toggle()
@@ -416,14 +427,66 @@ class MainActivity : ComponentActivity() {
         list.selectFolder(0)
         cancelAutoPlay()
         setExcludeFromRecents(false)
-        player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
+        showPlayer()
         playback.attach(url)
+    }
+
+    // MainActivity.showPlayer: the player with its overlay, neither side armed for a flip
+    private fun showPlayer() {
+        faceDownArmed = false
+        faceUpArmed = false
+        player = PlayerScreenState(clock = InfoClock(this)).apply { showOverlay() }
     }
 
     // MainActivity.showBlankScreen(VISIBLE): unless it already shows, its time is kept and the music stream muted
     // without the volume panel, unless silence is false, as the remote's Blank asks (mMuteOnBlankScreen)
     internal fun showBlankScreen(immediate: Boolean = false, silence: Boolean = true) {
         if (blankScreen.show(immediate, SystemClock.elapsedRealtime()) && silence) mute(false)
+    }
+
+    // PlayerFragment.exitPlayer(true, true): the player stopped and closed to the blank screen in quiet mode, else M4
+    // closed
+    private fun exitPlayerOrBlankScreen() {
+        playback.stop()
+        closePlayer(exitApp = true, blankScreenIfQuietMode = true)
+    }
+
+    // MainActivity's FlipListener, in quiet mode: face down or up closes the player to the blank screen once that side
+    // is armed, and blanks the list; standing on an edge within 10 s of the blank screen showing removes it, and keeps
+    // the player's file touched while it stays there
+    private val flipListener = object : FlipListener {
+        override fun onFaceDown() = flipped(faceDownArmed)
+
+        override fun onFaceUp() = flipped(faceUpArmed)
+
+        override fun onNotFaceDown() {
+            faceDownArmed = true
+        }
+
+        override fun onNotFaceUp() {
+            faceUpArmed = true
+        }
+
+        override fun onFaceEdge() {
+            when {
+                !blankScreen.isShown -> return
+                !quietMode() -> return
+                SystemClock.elapsedRealtime() - blankScreen.shownAt > SHORT_FACE_DOWN_TIME -> return
+                else -> blankScreen.remove()
+            }
+        }
+
+        override fun onFaceEdgeUnconfirmed() {
+            if (player != null) touched()
+        }
+    }
+
+    private fun flipped(armed: Boolean) {
+        when {
+            !quietMode() -> return
+            player != null -> if (armed) exitPlayerOrBlankScreen()
+            !blankScreen.isShown -> showBlankScreen()
+        }
     }
 
     // ActionBarGestureListener.onLongPress, only while the list shows: the blank screen in quiet mode, else the music
@@ -479,6 +542,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        flipSensor.stop()
         unregisterScreenOffReceiver()
         orientationListener.disable()
         landscapeSide.cancel()
@@ -598,5 +662,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val TAG = "M4MainActivity"
+
+        // MainActivity.SHORT_FACE_DOWN_TIME
+        const val SHORT_FACE_DOWN_TIME = 10_000L
     }
 }

@@ -118,7 +118,8 @@ interface PlayerControls {
     // PlayerFragment.pressTopCorner: the speed steps 1x, 3x, 6x, back to 1x
     fun stepSpeed()
 
-    // PlayerFragment.onFling's `interactive = true`: the swipe counts as a touch for the night's asleep check (row 281)
+    // PlayerFragment.onFling's and MainActivity.onFaceEdgeUnconfirmed's `interactive = true`: the swipe, or the phone
+    // standing on its edge, counts as a touch for the night's asleep check (rows 281, 285)
     fun touched()
 
     // PlayerFragment.applyZoom: the zoom kept on the playing file's record, which auto-fit restores on its next open

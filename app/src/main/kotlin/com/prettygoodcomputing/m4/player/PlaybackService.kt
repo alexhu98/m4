@@ -647,7 +647,7 @@ class PlaybackSessionCallback(
             }
             PlaybackCommands.ACTION_CANCEL_SEEK_REPEAT -> engine.cancelSeekRepeat()
             PlaybackCommands.ACTION_STEP_SPEED -> engine.stepSpeed()
-            // PlayerFragment.onFling's `interactive = true`
+            // PlayerFragment.onFling's and MainActivity.onFaceEdgeUnconfirmed's `interactive = true`
             PlaybackCommands.ACTION_TOUCHED -> engine.touch()
             // PlayerService.onCustomAction's onSeekForwardRepeat, which MainActivity turns into a stop or a start
             PlaybackCommands.ACTION_SEEK_REPEAT -> when (engine.isSeekRepeat) {
