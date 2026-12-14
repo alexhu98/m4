@@ -142,10 +142,16 @@ class SeekQueue(
         }
     }
 
-    // PlayerController.schedulePendingSeek, on every STATE_READY
+    // PlayerController.schedulePendingSeek, on every STATE_READY, unless auto bounce moved on (AutoBounce)
     fun onReady() {
-        pending?.cancel()
+        dropScheduled()
         pending = timers.post(delay(elapsedRealtime())) { process() }
+    }
+
+    // schedulePendingSeek's removeCallbacks: the run posted on the last ready doesn't come
+    fun dropScheduled() {
+        pending?.cancel()
+        pending = null
     }
 
     fun delay(now: Long): Long = when (repeat) {
@@ -174,10 +180,7 @@ class SeekQueue(
         runsOwnSeek = false
     }
 
-    fun release() {
-        pending?.cancel()
-        pending = null
-    }
+    fun release() = dropScheduled()
 
     companion object {
         const val MAX_SEEK_FORWARD_COUNT = 5

@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.playback.AutoBounce
 import com.prettygoodcomputing.m4.core.playback.Bounce
 import com.prettygoodcomputing.m4.core.playback.FocusRules
 import com.prettygoodcomputing.m4.core.playback.PlayItem
@@ -122,7 +123,9 @@ interface PlayerHolder {
  * background, or with M4's screen in split screen or picture-in-picture, the volume turned down to 0 while it plays
  * pauses it, and for the screen, zeroVolumeListener is told (row 133).
  * Seeks go through K4's SeekQueue, which the player's events tell when a seek has loaded. The repeat, whether forward
- * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes.
+ * seeks are counted, fast and the speed go to seekRepeatListener whenever one changes. Every ready first asks AutoBounce
+ * (rows 118, 119): during a repeat in zstream it may turn fast off or on, and in quiet mode past the end of the part it
+ * moves on to the next file, the repeat going on there; as the touches, the screen's and the background's have their own.
  * As K4's controller, a pause, a seek the queue doesn't run itself, a jump, fast toggled and the next file going on to
  * one under 3 min count as a touch, and a resume and a move to another file end it but for its time (RecentlyTouched,
  * row 281). As K4's screen and background each have a controller, a push hands the touches to the background's own,
@@ -151,6 +154,8 @@ class PlayerEngine(
     private val backgroundTouches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
     // TimeProfile.nightTimeInteractiveRequired, read at each check (row 280)
     private val asleepCheck: () -> Boolean = { false },
+    // TimeProfile.quietMode, read at each auto bounce check (row 118)
+    private val quietMode: () -> Boolean = { false },
 ) : PlayerHolder {
 
     override val player: ExoPlayer = builder
@@ -187,6 +192,14 @@ class PlayerEngine(
 
     private val touches: RecentlyTouched
         get() = if (isPushed) backgroundTouches else screenTouches
+
+    private val screenBounce = AutoBounce()
+    private val backgroundBounce = AutoBounce()
+
+    // PlayerController's mAutoBouncePosition and auto fast flags, of the screen's controller or, while pushed, the
+    // background's
+    private val autoBounce: AutoBounce
+        get() = if (isPushed) backgroundBounce else screenBounce
 
     private var playlist = Playlist(emptyList())
     private var currentIndex = 0
@@ -300,6 +313,7 @@ class PlayerEngine(
             }
         }
         resumeInternal()
+        autoBounce.reset()
         return ready
     }
 
@@ -333,6 +347,7 @@ class PlayerEngine(
             seeks.cancelFast()
             touches.touch()
         }
+        autoBounce.reset()
     }
 
     override fun playPrevious() {
@@ -346,6 +361,7 @@ class PlayerEngine(
         val start = applyStartPoint(previous)
         url = previous
         seekTo(index, start)
+        autoBounce.reset()
     }
 
     private fun playlistEnded() {
@@ -360,6 +376,7 @@ class PlayerEngine(
     fun push() {
         if (released) return
         screenTouches.reset()
+        screenBounce.clear()
         isPushed = true
         lastVolume = 1
         seeks.cancel()
@@ -441,7 +458,9 @@ class PlayerEngine(
     }
 
     fun screenStarted() {
-        if (!released) screenTouches.reset()
+        if (released) return
+        screenTouches.reset()
+        screenBounce.clear()
     }
 
     // PlayerController.stopPlayer, also for a full focus loss: paused, and the focus given up
@@ -473,6 +492,7 @@ class PlayerEngine(
     private fun pauseInternal() {
         touches.touch()
         seeks.cancel()
+        autoBounce.reset()
         if (prepared && player.playWhenReady) {
             if (player.playerError != null) pausedInError = true
             player.playWhenReady = false
@@ -486,7 +506,7 @@ class PlayerEngine(
         resumePlayer()
         if (asleepHolds()) return
         resumeInternal()
-        if (!seeks.runsOwnSeek) touches.touch()
+        if (!seeks.runsOwnSeek) tapped()
         if (seeks.forward()) {
             val action = PlaybackRules.seekForward(player.currentPosition, player.duration, seeks.fast)
             if (action is SeekAction.PlayNext && seeks.repeat && isAsleep()) {
@@ -504,15 +524,22 @@ class PlayerEngine(
         resumePlayer()
         if (asleepHolds()) return
         resumeInternal()
-        if (!seeks.runsOwnSeek) touches.touch()
+        if (!seeks.runsOwnSeek) tapped()
         if (seeks.backward()) {
             seek(PlaybackRules.seekBackward(player.currentPosition, playingDuration))
         }
     }
 
+    // a seek the queue doesn't run itself
+    private fun tapped() {
+        touches.touch()
+        autoBounce.reset()
+    }
+
     override fun seekForwardRepeat() {
         if (released) return
         seeks.startForwardRepeat()
+        autoBounce.reset()
     }
 
     override fun seekBackwardRepeat() {
@@ -526,6 +553,7 @@ class PlayerEngine(
     override fun toggleSeekRepeatFast() {
         touches.touch()
         seeks.toggleFast()
+        autoBounce.fastToggled(seeks.fast)
     }
 
     override val isSeekRepeat get() = seeks.repeat
@@ -582,7 +610,10 @@ class PlayerEngine(
     override fun jump(swipeDistance: Float, swipeVelocity: Float) {
         if (released) return
         val item = files[url]
-        if (item.duration > 0) touches.touch()
+        if (item.duration > 0) {
+            touches.touch()
+            autoBounce.reset()
+        }
         val action = PlaybackRules.jump(item.position, item.duration, swipeDistance, swipeVelocity, playingDuration)
         if (action is SeekAction.SeekTo) {
             seeks.cancelPending()
@@ -685,6 +716,19 @@ class PlayerEngine(
         tick?.cancel()
         tick = if (released) null else timers.post(PlaybackRules.UPDATE_POSITION_INTERVAL) { updatePosition() }
     }
+
+    // PlayerController.shouldAutoBounce, whose fast toggles are neither a touch nor a reset
+    private fun autoBounces(): Boolean = autoBounce.shouldBounce(
+        url = url,
+        name = files[url].name,
+        repeat = seeks.repeat,
+        fast = seeks.fast,
+        duration = playingDuration,
+        currentPosition = player.currentPosition,
+        nextDuration = { Bounce.nextDuration(playlist, currentIndex, files::get) },
+        toggleFast = seeks::toggleFast,
+        quietMode = quietMode,
+    )
 
     // PlayerController's `nightTimeInteractiveRequired() && !interactive`, read before the stop's pause marks a touch
     private fun isAsleep(): Boolean = asleepCheck() && !isRecentlyTouched
@@ -816,9 +860,17 @@ class PlayerEngine(
             checkPlaylistChange()
         }
 
+        // PlayerController.schedulePendingSeek
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY && prepared && !released) {
-                seeks.onReady()
+                seeks.dropScheduled()
+                when (autoBounces()) {
+                    true -> {
+                        log.v(TAG, "autoBounce() playNext")
+                        playNext()
+                    }
+                    false -> seeks.onReady()
+                }
             }
         }
 

@@ -50,7 +50,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * The Media3 engine on Robolectric, with Media3's fake renderers and a fake clock that also drives the position tick.
  * The clips are synthetic: short-5s.mp4 is ffmpeg's testsrc at 32x32, 2 fps, with a sine tone; long-16min.mp4 is a grey
- * 16x16 frame at 1 fps for 960 s; every frame is a key frame, so seeks land where they are asked to.
+ * 16x16 frame at 1 fps for 960 s, and long-60min.mp4 the same for 3600 s; every frame is a key frame, so seeks land
+ * where they are asked to.
  */
 @RunWith(RobolectricTestRunner::class)
 class PlayerEngineTest {
@@ -72,6 +73,9 @@ class PlayerEngineTest {
 
     // TimeProfile.nightTimeInteractiveRequired
     private var asleep = false
+
+    // TimeProfile.quietMode
+    private var quiet = false
     private val renderers = RenderersFactory { handler, video, audio, _, _ ->
         val clockHandler = clock.createHandler(handler.looper, null)
         arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
@@ -89,6 +93,7 @@ class PlayerEngineTest {
         screenTouches = RecentlyTouched { touchNow },
         backgroundTouches = RecentlyTouched { touchNow },
         asleepCheck = { asleep },
+        quietMode = { quiet },
     )
     private val player get() = engine.player
     private val transitions = mutableListOf<Int>()
@@ -1039,5 +1044,50 @@ class PlayerEngineTest {
         assertTrue(player.playWhenReady)
         endTimers.advanceTo(PlaylistEndCloser.FINISH_DELAY)
         assertFalse(closed)
+    }
+
+    @Test
+    @Covers(118)
+    fun inQuietModeARepeatInZstreamMovesOnAtTheEndOfAPartAndGoesOnInTheNextFile() {
+        quiet = true
+        File(folder.root, "zstream").mkdirs()
+        val a = clip("long-60min.mp4", "zstream/Other 1.mp4")
+        val b = longIn("zstream", "AB ABC-001.mp4")
+        files.update(b) { it.copy(duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { engine.url != a || !player.playWhenReady }
+
+        assertEquals(b, engine.url)
+        assertTrue(engine.isSeekRepeat)
+        assertFalse("moved on, not finished", files[a].finished)
+        // from its first seek's ready at 30 s, 59.5 min left: 2 parts of 25 min (50 halved, not fast) at most, so 29:45
+        // less a 30 s seek is the end of the part, and the first ready past 29:45 moves on
+        assertTrue("left at ${files[a].position}", files[a].position in 1_785_001L..1_830_000L)
+        runMainLooperUntil { player.currentPosition > 60_000L }
+        assertTrue("the repeat goes on in the next file", engine.isSeekRepeat)
+    }
+
+    @Test
+    @Covers(119)
+    fun aFastRepeatInZstreamStaysFastOverAJavFileAndTurnsOffForTheNextFileOfTheOtherType() {
+        val jav = longIn("zstream", "AB ABC-001.mp4")
+        val other = longIn("zstream", "Other 1.mp4")
+        files.update(other) { it.copy(duration = 960_000L) }
+        engine.open(jav, listOf(jav, other))
+        ready()
+
+        engine.seekForwardRepeat()
+        engine.toggleSeekRepeatFast()
+        runMainLooperUntil { player.currentPosition > 180_000L }
+        assertTrue(engine.isSeekRepeatFast)
+        touchNow += RecentlyTouched.TOUCHED_TIME_SHORT + 1
+
+        runMainLooperUntil { engine.url == other && player.currentPosition > 0L && !engine.isSeekRepeatFast }
+
+        assertTrue(engine.isSeekRepeat)
+        assertFalse("turned off by the repeat, not by hand: no touch", engine.isRecentlyTouched)
     }
 }

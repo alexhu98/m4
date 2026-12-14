@@ -53,7 +53,7 @@ object Bounce {
     }
 
     // PlayerController.findNextDuration, whose maxOf(0, duration, minOf(duration, duration - position)) is the duration
-    private fun nextDuration(playlist: Playlist, current: Int, record: (String) -> FileItem): Long =
+    fun nextDuration(playlist: Playlist, current: Int, record: (String) -> FileItem): Long =
         when (val next = playlist.findNext(current, record)) {
             Playlist.PLAYLIST_ENDED -> 0L
             else -> maxOf(0L, record(playlist.urls[next]).duration)

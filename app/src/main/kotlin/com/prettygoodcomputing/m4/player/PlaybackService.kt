@@ -92,6 +92,7 @@ class PlaybackService : MediaLibraryService() {
             PlaylistEndCloser(ClockTimers(), ::playlistEnded),
             servers = M4Application.streamingServer,
             asleepCheck = { M4Application.timeProfile.nightTimeInteractiveRequired() },
+            quietMode = { M4Application.timeProfile.quietMode() },
         )
         library = CarLibrary(
             CarBrowseTree(M4Application.folderSettings::selectedFolders, M4Application.fileLists::cachedByName, M4Application::folderName),
