@@ -114,7 +114,8 @@ interface PlayerHolder {
  * (P4-D07): nothing plays without the focus, its losses stop or pause as FocusRules says, and unplugged headphones
  * pause while it plays (P4-D47). While it plays, a tick every
  * second stores the position, duration and finished mark on the file and saves on SaveCadence's beats; the last 3 s
- * mark the file finished and play the next one; an error moves the file 5 min on, marks it errored and plays the next,
+ * mark the file finished and play the next one, unless the asleep check holds (from 00:00 to 05:59 with a dim screen,
+ * untouched), which pauses there, as does a forward repeat reaching the end, and tells asleepListener (row 280); an error moves the file 5 min on, marks it errored and plays the next,
  * or only loads it while the playlist is preloaded. A network error on a streaming link first probes the servers, and
  * if another one answers now, the same file loads again from it at its saved position (row 109). Pushed to the
  * background, or with M4's screen in split screen or picture-in-picture, the volume turned down to 0 while it plays
@@ -147,6 +148,8 @@ class PlayerEngine(
     },
     private val screenTouches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
     private val backgroundTouches: RecentlyTouched = RecentlyTouched(elapsedRealtime),
+    // TimeProfile.nightTimeInteractiveRequired, read at each check (row 280)
+    private val asleepCheck: () -> Boolean = { false },
 ) : PlayerHolder {
 
     override val player: ExoPlayer = builder
@@ -169,6 +172,10 @@ class PlayerEngine(
 
     // a drop to volume 0 paused a file that wasn't pushed, so M4's screen exits
     var zeroVolumeListener: (() -> Unit)? = null
+
+    // PlayerControlListener.onPlayerNonInteractive: untouched at night, the file that wasn't pushed stopped at its end,
+    // so M4's screen closes
+    var asleepListener: (() -> Unit)? = null
 
     var seekRepeatState = SeekRepeatState()
         private set
@@ -469,7 +476,13 @@ class PlayerEngine(
         resumeInternal()
         if (!seeks.runsOwnSeek) touches.touch()
         if (seeks.forward()) {
-            seek(PlaybackRules.seekForward(player.currentPosition, player.duration, seeks.fast))
+            val action = PlaybackRules.seekForward(player.currentPosition, player.duration, seeks.fast)
+            if (action is SeekAction.PlayNext && seeks.repeat && isAsleep()) {
+                files.update(url) { it.copy(position = action.finishedAt, finished = true) }
+                stopAsleep()
+                return
+            }
+            seek(action)
         }
     }
 
@@ -648,14 +661,26 @@ class PlayerEngine(
             if (PlaybackRules.isEnding(item.position, item.duration)) {
                 files.update(url) { it.copy(finished = true) }
                 files.save()
-                if (!PlaybackRules.flowsIntoNext(playingDuration, ::isNextVideoReady)) {
-                    playNext()
+                when {
+                    isAsleep() -> stopAsleep()
+                    !PlaybackRules.flowsIntoNext(playingDuration, ::isNextVideoReady) -> playNext()
                 }
             }
         }
         pauseAtZeroVolume()
         tick?.cancel()
         tick = if (released) null else timers.post(PlaybackRules.UPDATE_POSITION_INTERVAL) { updatePosition() }
+    }
+
+    // PlayerController's `nightTimeInteractiveRequired() && !interactive`, read before the stop's pause marks a touch
+    private fun isAsleep(): Boolean = asleepCheck() && !isRecentlyTouched
+
+    // the night stop at a file's end: only paused, as K4's pauseInternal, and only the screen's controller has the
+    // listener that closes M4's screen
+    private fun stopAsleep() {
+        log.v(TAG, "stopAsleep() pushed = $isPushed")
+        pauseInternal()
+        if (!isPushed) asleepListener?.invoke()
     }
 
     // PlayerController.updatePosition's pauseWhenZeroVolume: every second while pushed or in a windowed screen, the

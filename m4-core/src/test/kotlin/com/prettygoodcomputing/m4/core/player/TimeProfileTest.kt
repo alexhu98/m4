@@ -155,6 +155,7 @@ class TimeProfileTest {
     }
 
     @Test
+    @Covers(280)
     fun theAsleepCheckRunsFrom0To559WithADimScreen() {
         brightness = 0
         val times = listOf(at(23, 59), at(0, 0), at(5, 59), at(6, 0)).map {

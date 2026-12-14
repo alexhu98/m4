@@ -32,7 +32,8 @@ import org.robolectric.annotation.Config
  * MainActivity closing its player on Robolectric, as K4's onPlayerFragmentFinish: the close a swipe down asks for
  * (PlayerScreenTest) shows the list under the blank screen in quiet mode, faded in and muted without the volume panel,
  * and otherwise closes M4 dropping deleted records; every other exit, the swipe up's among them, closes M4 in quiet mode
- * too. The player shows connecting to a service that never answers, so no file plays in it. File names are synthetic.
+ * too. The night's asleep stop, which the service tells the started screen of, closes the player the same way as
+ * K4's onPlayerNonInteractive. The player shows connecting to a service that never answers, so no file plays in it. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -130,6 +131,46 @@ class PlayerBlankTest {
         assertFalse(activity.blankScreen.isShown)
         assertTrue("M4 closes", activity.isFinishing)
         assertEquals(VOLUME, volume())
+    }
+
+    private fun asleepStop() {
+        compose.runOnUiThread { checkNotNull(PlaybackService.screen) { "no started screen" }.asleep() }
+        idle()
+    }
+
+    @Test
+    @Covers(280)
+    fun inQuietModeTheNightsAsleepStopClosesThePlayerToTheListUnderTheBlankScreen() {
+        quiet = true
+        showPlayer()
+        asleepStop()
+
+        assertFalse("the list shows", activity.playerShown)
+        assertTrue(activity.blankScreen.isShown)
+        assertEquals("muted without the volume panel", listOf(false), mutes)
+        assertFalse("M4 stays open", activity.isFinishing)
+    }
+
+    @Test
+    @Covers(280)
+    fun outsideQuietModeTheNightsAsleepStopClosesM4DroppingDeletedRecords() {
+        showPlayer()
+        asleepStop()
+
+        assertFalse(activity.blankScreen.isShown)
+        assertTrue("M4 closes", activity.isFinishing)
+        assertFalse("as K4's exitApp(true)", saved.contains(GONE))
+    }
+
+    @Test
+    @Covers(280)
+    fun withTheListShowingTheNightsAsleepStopDoesNothing() {
+        quiet = true
+        asleepStop()
+
+        assertFalse(activity.blankScreen.isShown)
+        assertFalse(activity.isFinishing)
+        assertTrue(mutes.isEmpty())
     }
 
     private companion object {

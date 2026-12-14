@@ -24,6 +24,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.MediaSourceType
 import com.prettygoodcomputing.m4.core.playback.PlayItem
+import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
 import com.prettygoodcomputing.m4.core.playback.SeekAction
@@ -68,6 +69,9 @@ class PlayerEngineTest {
 
     // the touches' own clock, an hour after the phone started, so their minutes need no playing
     private var touchNow = 3_600_000L
+
+    // TimeProfile.nightTimeInteractiveRequired
+    private var asleep = false
     private val renderers = RenderersFactory { handler, video, audio, _, _ ->
         val clockHandler = clock.createHandler(handler.looper, null)
         arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
@@ -84,6 +88,7 @@ class PlayerEngineTest {
         builder = ExoPlayer.Builder(context, renderers).setClock(clock),
         screenTouches = RecentlyTouched { touchNow },
         backgroundTouches = RecentlyTouched { touchNow },
+        asleepCheck = { asleep },
     )
     private val player get() = engine.player
     private val transitions = mutableListOf<Int>()
@@ -803,5 +808,120 @@ class PlayerEngineTest {
 
         engine.push()
         assertTrue(engine.isRecentlyTouched)
+    }
+
+    private fun asleepTold(): () -> Int {
+        var told = 0
+        engine.asleepListener = { told++ }
+        return { told }
+    }
+
+    private fun openTwoLong(): Pair<String, String> {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(position = 120_000L, duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        return a to b
+    }
+
+    @Test
+    @Covers(280)
+    fun untouchedAtNightTheFileStopsAtItsEndMarkedFinishedAndTheScreenIsTold() {
+        val told = asleepTold()
+        asleep = true
+        val (a, b) = openTwoLong()
+        engine.seek(SeekAction.SeekTo(950_000L))
+
+        runMainLooperUntil { !player.playWhenReady || engine.url == b }
+        runFor(2_000L)
+
+        assertEquals(a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertTrue(files[a].finished)
+        assertTrue(savedJson(a).getBoolean("finished"))
+        assertTrue("in the last 3 s", files[a].position > 960_000L - PlaybackRules.IS_ENDING)
+        assertEquals(1, told())
+    }
+
+    @Test
+    @Covers(280)
+    fun atNightAFileTouchedTenMinutesAgoOrLessPlaysOnIntoTheNext() {
+        val told = asleepTold()
+        asleep = true
+        val (_, b) = openTwoLong()
+        engine.pause()
+        engine.resume()
+        touchNow += RecentlyTouched.TOUCHED_TIME - 1
+        engine.seek(SeekAction.SeekTo(950_000L))
+
+        runMainLooperUntil { !player.playWhenReady || engine.url == b }
+
+        assertEquals(b, engine.url)
+        assertTrue(player.playWhenReady)
+        assertEquals(0, told())
+    }
+
+    @Test
+    @Covers(280)
+    fun pushedToTheBackgroundTheNightStopOnlyPausesAsK4sBackgroundControllerHasNoListener() {
+        val told = asleepTold()
+        asleep = true
+        setVolume(5)
+        val (a, b) = openTwoLong()
+        engine.push()
+        engine.seek(SeekAction.SeekTo(950_000L))
+
+        runMainLooperUntil { !player.playWhenReady || engine.url == b }
+        runFor(2_000L)
+
+        assertEquals(a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertTrue(engine.isPushed)
+        assertTrue(files[a].finished)
+        assertEquals(0, told())
+    }
+
+    @Test
+    @Covers(280)
+    fun atNightAForwardRepeatTouchedOverFiveMinutesAgoStopsAtTheEndBeforeTheNextFile() {
+        val told = asleepTold()
+        asleep = true
+        val (a, b) = openTwoLong()
+        engine.seek(SeekAction.SeekTo(900_000L))
+        ready()
+        engine.pause()
+        engine.resume()
+        touchNow += RecentlyTouched.TOUCHED_TIME_SHORT
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { told() > 0 || engine.url == b }
+
+        assertEquals(a, engine.url)
+        assertFalse(player.playWhenReady)
+        assertFalse(engine.isSeekRepeat)
+        assertTrue(files[a].finished)
+        assertTrue("stopped by the repeat's seek, before the last 3 s", files[a].position < 960_000L - PlaybackRules.IS_ENDING)
+        assertEquals(1, told())
+    }
+
+    @Test
+    @Covers(280)
+    fun atNightAForwardRepeatTouchedUnderFiveMinutesAgoGoesOnToTheNextFile() {
+        val told = asleepTold()
+        asleep = true
+        val (_, b) = openTwoLong()
+        engine.seek(SeekAction.SeekTo(900_000L))
+        ready()
+        engine.pause()
+        engine.resume()
+        touchNow += RecentlyTouched.TOUCHED_TIME_SHORT - 60_000L
+
+        engine.seekForwardRepeat()
+        runMainLooperUntil { told() > 0 || engine.url == b }
+
+        assertEquals(b, engine.url)
+        assertTrue(player.playWhenReady)
+        assertEquals(0, told())
     }
 }

@@ -315,6 +315,8 @@ class MainActivity : ComponentActivity() {
     // through the session's release and onPlaybackClosed; a Play from outside M4 plays the list's saved selection, as
     // the session shows no file only with the list. In split screen or picture-in-picture, the volume turned down to 0
     // paused the player's file: PlayerController.updatePosition's exitApp(), whose onStop then stops and closes the player.
+    // Untouched at night, the player's file stopped at its end: PlayerFragment.onPlayerNonInteractive's finish(true, true),
+    // the player stopped and closed to the blank screen in quiet mode, else M4 closed.
     // The repeat button's onBrightnessControl toggles the brightness, list or player. A car's onPlayFromMediaId plays
     // the item
     private val sessionScreen = object : PlaybackService.Screen {
@@ -328,6 +330,12 @@ class MainActivity : ComponentActivity() {
             get() = isInMultiWindowMode || isInPictureInPictureMode
 
         override fun zeroVolume() = exitApp(removeDeleted = false)
+
+        override fun asleep() {
+            if (player == null) return
+            playback.stop()
+            closePlayer(exitApp = true, blankScreenIfQuietMode = true)
+        }
 
         override fun toggleBrightness() = brightness.toggle()
 

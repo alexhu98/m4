@@ -91,6 +91,7 @@ class PlaybackService : MediaLibraryService() {
             log,
             PlaylistEndCloser(ClockTimers(), ::playlistEnded),
             servers = M4Application.streamingServer,
+            asleepCheck = { M4Application.timeProfile.nightTimeInteractiveRequired() },
         )
         library = CarLibrary(
             CarBrowseTree(M4Application.folderSettings::selectedFolders, M4Application.fileLists::cachedByName, M4Application::folderName),
@@ -109,6 +110,7 @@ class PlaybackService : MediaLibraryService() {
         }
         engine.windowedScreen = { screen?.isWindowed == true }
         engine.zeroVolumeListener = { handler.post { screen?.zeroVolume() } }
+        engine.asleepListener = { handler.post { screen?.asleep() } }
         bluetoothWatch.register(this)
         running = this
     }
@@ -409,7 +411,8 @@ class PlaybackService : MediaLibraryService() {
      * MainActivity from its onStart to its onStop, as K4's local broadcast receiver: told of a Stop from outside M4, and
      * of a Play from outside M4 while the session shows no file. Asked whether it is in split screen or
      * picture-in-picture, and told when the volume turned down to 0 paused the file its player plays there, as K4's
-     * controller in the activity reads the window and exits M4 itself. Told to toggle the screen's brightness for the
+     * controller in the activity reads the window and exits M4 itself, and when the night's asleep check stopped that
+     * file at its end, as K4's controller tells its PlayerFragment (row 280). Told to toggle the screen's brightness for the
      * repeat button, and to play an item a car picked.
      */
     interface Screen {
@@ -425,6 +428,8 @@ class PlaybackService : MediaLibraryService() {
             get() = false
 
         fun zeroVolume() {}
+
+        fun asleep() {}
     }
 
     companion object {
