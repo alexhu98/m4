@@ -7,6 +7,7 @@ import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
@@ -104,6 +105,7 @@ class ListCancelsAutoPlayTest {
         assertCancels("the pull down") { it.pullRefresh() }
         assertCancels("a sort") { it.sortBy(SortBy.DATE) }
         assertCancels("portrait first") { it.togglePortraitFirst() }
+        assertCancels("an Audio Effects pick") { it.setEffectsMode(EffectsMode.LOUD) }
         assertCancels("a long press") { it.longPress(folderT, t1) }
         assertCancels("Select All") { it.selectAll() }
         assertCancels("Flag All Finished") { it.flagAllFinished() }

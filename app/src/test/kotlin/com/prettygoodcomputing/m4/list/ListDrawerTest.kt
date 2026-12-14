@@ -22,7 +22,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -51,6 +55,7 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
@@ -84,8 +89,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The list's drawer, Back and sort popup on Robolectric at xhdpi over the real saved data and FileLists, with SAF
  * folders faked: the toolbar's icon and an edge swipe open the drawer, its items act and close it, Back closes it or
- * the screen, the popup ticks the folder's order, a pick re-sorts the folder, and its #222222 items fill it to its
- * square corners. File names are synthetic.
+ * the screen, the popup ticks the folder's order, a pick re-sorts the folder, its Audio Effects submenu saves the
+ * folder's mode, and its #222222 items fill it to its square corners. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -120,7 +125,7 @@ class ListDrawerTest {
         local.listings[folder] = files.map { (name, size) -> LocalFile(url(folder, name), size, NOW) }
     }
 
-    private fun show(vararg folders: String, direction: LayoutDirection = LayoutDirection.Ltr) {
+    private fun show(vararg folders: String, direction: LayoutDirection = LayoutDirection.Ltr, effectsSupported: Boolean = true) {
         settings.setSelectedFolders(folders.toList())
         model = FolderListModel(settings, files, lists, { false }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
         model.onPlay = { _, _ -> calls += "play" }
@@ -137,6 +142,7 @@ class ListDrawerTest {
                         onFolders = { calls += "folders" },
                         onSettings = { calls += "settings" },
                         active = active,
+                        effectsSupported = effectsSupported,
                     )
                 }
                 if (!active) {
@@ -391,8 +397,75 @@ class ListDrawerTest {
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
         assertEquals(SortBy.NAME, settings.options("").sort)
         assertTrue(settings.options("").showPortraitVideosFirst)
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Audio Effects").performClick()
+        sortItem("Off").assertIsSelected()
+        sortItem("Loud").performClick()
+        compose.onNodeWithTag(EFFECTS_POPUP_TAG).assertDoesNotExist()
+        assertEquals(EffectsMode.OFF, settings.options("").effectsMode)
         assertFalse(model.refreshing)
         assertEquals(0, reports)
+    }
+
+    @Test
+    @Covers(58)
+    fun theAudioEffectsSubmenuSelectsTheFoldersModeAndAPickSavesItForThatFolderKeepingItsListAndOtherOptions() {
+        list(folderT, "clip a.mp4" to 3 * GIB, "clip b.mp4" to GIB, "clip c.mp4" to 2 * GIB)
+        list(folderU, "clip d.mp4" to GIB)
+        val options = SelectedFolderOptions(sortBy = SortBy.SIZE.prefValue, showPortraitVideosFirst = false)
+        lists.setOptions(folderT, options, resort = false)
+        show(folderT, folderU)
+        val bySize = listOf("clip b.mp4", "clip c.mp4", "clip a.mp4").map { url(folderT, it) }
+        assertEquals(bySize, model.fileList(folderT))
+        var optionChanges = 0
+        settings.addOptionsListener { optionChanges++ }
+
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Audio Effects").assertIsEnabled().assertHasClickAction()
+        assertTrue(
+            "last in the popup",
+            sortItem("Sort by Duration").fetchSemanticsNode().boundsInRoot.bottom <=
+                sortItem("Audio Effects").fetchSemanticsNode().boundsInRoot.top,
+        )
+        sortItem("Audio Effects").performClick()
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(EFFECTS_POPUP_TAG).assertIsDisplayed()
+        sortItem("Audio Effects").assertIsDisplayed().assertHasNoClickAction()
+        sortItem("Off").assertIsSelected()
+        listOf("Normalize", "Loud").forEach { sortItem(it).assertIsNotSelected() }
+        sortItem("Loud").performClick()
+        compose.onNodeWithTag(EFFECTS_POPUP_TAG).assertDoesNotExist()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        assertEquals(options.copy(audioEffectsMode = EffectsMode.LOUD.prefValue), settings.options(folderT))
+        assertEquals(EffectsMode.OFF, settings.options(folderU).effectsMode)
+        assertEquals("the options listeners told once", 1, optionChanges)
+        assertFalse("nothing rescanned", model.refreshing)
+        assertEquals(bySize, model.fileList(folderT))
+
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Audio Effects").performClick()
+        sortItem("Loud").assertIsSelected()
+        sortItem("Off").assertIsNotSelected()
+        sortItem("Normalize").performClick()
+        assertEquals(EffectsMode.NORMALIZE, settings.options(folderT).effectsMode)
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Sort by Name").performClick()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals("a sort keeps the mode", EffectsMode.NORMALIZE, settings.options(folderT).effectsMode)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @Covers(58)
+    fun withoutTheEffectAudioEffectsIsDisabledAndOpensNoSubmenu() {
+        list(folderT, "clip a.mp4" to GIB)
+        show(folderT, effectsSupported = false)
+        compose.onNodeWithContentDescription("Sort").performClick()
+        sortItem("Audio Effects").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag(SORT_POPUP_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(EFFECTS_POPUP_TAG).assertDoesNotExist()
+        assertEquals(EffectsMode.OFF, settings.options(folderT).effectsMode)
     }
 
     @Test

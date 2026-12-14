@@ -10,6 +10,7 @@ import com.prettygoodcomputing.m4.core.library.Jav
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ResumeAction
 import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.remote.Timers
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -195,6 +196,20 @@ class FolderListModel(
         val options = settings.options(folder)
         lists.setOptions(folder, options.copy(showPortraitVideosFirst = !options.showPortraitVideosFirst))
         refresh()
+    }
+
+    // MainActivity.checkSortOptionsMenu: the folder on screen's Audio Effects mode
+    fun effectsMode(): EffectsMode = settings.options(currentFolder).effectsMode
+
+    // MainActivity.setEffectsMode: the folder on screen's Audio Effects mode saved, its list and sort kept and nothing
+    // rescanned, a playing file of that folder changing at once through the options listeners; nothing with no folder
+    fun setEffectsMode(mode: EffectsMode) {
+        onAction()
+        val folder = currentFolder
+        if (folder.isEmpty()) {
+            return
+        }
+        settings.setAudioEffectsMode(folder, mode)
     }
 
     // MainActivity.playLastItem, the play button and volume up: the selected file, or the first if it isn't listed,

@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.prettygoodcomputing.m4.core.library.SortBy
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import com.prettygoodcomputing.m4.player.AudioEffects
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -106,6 +108,9 @@ internal fun ListToolbar(
     onSort: (SortBy) -> Unit,
     portraitFirst: () -> Boolean,
     onPortraitFirst: () -> Unit,
+    effectsMode: () -> EffectsMode = { EffectsMode.OFF },
+    onEffectsMode: (EffectsMode) -> Unit = {},
+    effectsSupported: Boolean = AudioEffects.isSupported(),
     onSortMenu: () -> Unit = {},
     onMenu: () -> Unit,
     onRefresh: () -> Unit,
@@ -180,7 +185,16 @@ internal fun ListToolbar(
                 sorting = true
             }
             if (sorting) {
-                SortPopup(sortBy(), portraitFirst(), onSort, onPortraitFirst, onDismiss = { sorting = false })
+                SortPopup(
+                    sortBy(),
+                    portraitFirst(),
+                    effectsMode(),
+                    effectsSupported,
+                    onSort,
+                    onPortraitFirst,
+                    onEffectsMode,
+                    onDismiss = { sorting = false },
+                )
             }
         }
         if (!title.startsWith("z")) {

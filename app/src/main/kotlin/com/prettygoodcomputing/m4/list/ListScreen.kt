@@ -102,6 +102,7 @@ import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.floatingButtonBorder
+import com.prettygoodcomputing.m4.player.AudioEffects
 import com.prettygoodcomputing.m4.player.PlayerVolume
 import com.prettygoodcomputing.m4.player.ScreenBrightness
 import com.prettygoodcomputing.m4.player.StreamVolume
@@ -203,6 +204,7 @@ fun ListScreen(
     onSecondVolumeDownAtZero: () -> Unit = {},
     blankScreenShown: () -> Boolean = { false },
     onRevealBlankScreen: () -> Unit = {},
+    effectsSupported: Boolean = AudioEffects.isSupported(),
 ) {
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val autoPlayBarState = remember { MutableTransitionState(false) }
@@ -282,6 +284,9 @@ fun ListScreen(
                             onSort = model::sortBy,
                             portraitFirst = model::portraitFirst,
                             onPortraitFirst = model::togglePortraitFirst,
+                            effectsMode = model::effectsMode,
+                            onEffectsMode = model::setEffectsMode,
+                            effectsSupported = effectsSupported,
                             onSortMenu = onCancelAutoPlay,
                             onMenu = { scope.launch { drawer.open() } },
                             onRefresh = model::refresh,

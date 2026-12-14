@@ -18,6 +18,10 @@
     <string name="action_sort_by_date">Sort by Date</string>
     <string name="action_sort_by_size">Sort by Size</string>
     <string name="action_sort_by_duration">Sort by Duration</string>
+    <string name="action_audio_effects">Audio Effects</string>
+    <string name="action_audio_effects_off">Off</string>
+    <string name="action_audio_effects_normalize">Normalize</string>
+    <string name="action_audio_effects_loud">Loud</string>
     <string name="auto_play">Auto Play:</string>
     <string name="auto_play_cancel">Cancel</string>
     <string name="blank_screen_description">Double tap to exit</string>
