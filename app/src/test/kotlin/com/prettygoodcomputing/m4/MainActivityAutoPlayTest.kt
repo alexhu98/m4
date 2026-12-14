@@ -22,9 +22,12 @@ import com.prettygoodcomputing.m4.list.PLAY_BUTTON_TAG
 import com.prettygoodcomputing.m4.list.REFRESH_BUTTON_TAG
 import com.prettygoodcomputing.m4.list.SORT_POPUP_TAG
 import com.prettygoodcomputing.m4.store.FakeDocumentsProvider
+import com.prettygoodcomputing.m4.core.player.TimeProfile
 import com.prettygoodcomputing.m4.testing.Covers
+import com.prettygoodcomputing.m4.testing.TimePin
 import java.io.File
 import java.time.Duration
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,7 +46,8 @@ import org.robolectric.annotation.Config
  * file of the first folder with the play button hidden, and the file plays with its folder's list once the bar has slid
  * in, shown 500 ms from the slide in's end however late its first frame comes, and slid out, the play button back
  * 200 ms later; its Cancel, or the screen stopping, dismisses it and nothing plays; a tap on its message reaches no row
- * under it; opened from the launcher there is no bar. Any action on the list cancels it the same way (row 277): a
+ * under it; opened from the launcher there is no bar at the pin's 20:00, but by day (row 275) the bar shows for
+ * Snackbar.LENGTH_SHORT and the file plays, unless Enable auto play is off. Any action on the list cancels it the same way (row 277): a
  * row's tap, which plays that row alone, Refresh, the sort popup opening, the drawer once open and a swipe of the
  * pages. Each play the bar or a row asks for is recorded instead of opening the player. File names are synthetic.
  */
@@ -148,6 +152,39 @@ class MainActivityAutoPlayTest {
     @Test
     @Covers(276)
     fun fromTheLauncherThereIsNoBar() {
+        val a = write("a.mp4")
+        launch(a, fromNotification = false, a)
+
+        bar().assertDoesNotExist()
+        advance(2_000)
+
+        assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+    }
+
+    @Test
+    @Covers(275)
+    fun byDayFromTheLauncherTheBarNamesTheLastFileAndItPlaysOnceShown1500MsAndSlidOut() {
+        M4Application.timeProfile = TimePin.profile(M4Application.preferences, time = LocalTime.NOON)
+        val a = write("a.mp4")
+        val b = write("b.mp4")
+        launch(b, fromNotification = false, a, b)
+
+        compose.onNodeWithText("Auto Play: b").assertIsDisplayed()
+        advance(1_400)
+        bar().assertIsDisplayed()
+        assertEquals(emptyList<Pair<String, List<String>>>(), plays)
+
+        advance(200)
+        bar().assertDoesNotExist()
+
+        assertEquals(listOf(b to listOf(a, b)), plays)
+    }
+
+    @Test
+    @Covers(275)
+    fun byDayWithAutoPlayDisabledTheLauncherShowsNoBar() {
+        M4Application.preferences.edit { putBoolean(TimeProfile.AUTO_PLAY_ENABLED, false) }
+        M4Application.timeProfile = TimePin.profile(M4Application.preferences, time = LocalTime.NOON)
         val a = write("a.mp4")
         launch(a, fromNotification = false, a)
 

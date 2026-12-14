@@ -97,6 +97,7 @@ class TimeProfileTest {
     }
 
     @Test
+    @Covers(275)
     fun dayTimeAutoPlayRunsFrom10To1859WithTheSwitchOnAtAnyBrightness() {
         brightness = 0
         val hours = listOf(at(9, 59), at(10, 0), at(18, 59), at(19, 0)).map {
@@ -112,6 +113,7 @@ class TimeProfileTest {
     }
 
     @Test
+    @Covers(279)
     fun nightSilenceRunsFrom2331To659WithADimScreen() {
         brightness = 0
         val times = listOf(at(23, 30) to false, at(23, 31) to true, at(0, 0) to true, at(6, 59) to true, at(7, 0) to false)
@@ -128,6 +130,7 @@ class TimeProfileTest {
     }
 
     @Test
+    @Covers(279)
     fun nightSilenceWritesItsTimeAndWaitsMoreThan12Hours() {
         brightness = 0
         now = at(23, 45, day = 12)

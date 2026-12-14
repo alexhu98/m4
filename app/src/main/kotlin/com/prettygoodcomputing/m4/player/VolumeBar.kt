@@ -43,6 +43,12 @@ class StreamVolume(context: Context, private val flags: Int = 0) : PlayerVolume 
     override fun lower() = audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, flags)
 }
 
+// App.mute: the music stream to 0, with Android's volume panel unless showUi is false
+fun muteMusic(context: Context, showUi: Boolean = true) {
+    context.getSystemService(AudioManager::class.java)
+        .setStreamVolume(AudioManager.STREAM_MUSIC, 0, if (showUi) AudioManager.FLAG_SHOW_UI else 0)
+}
+
 /**
  * XorPlayerView.drawPanels' volume bar in the overlay's colours: 240 dp wide, centred, its centre half a text
  * line (the 14 dp info text's descent minus ascent) below the top; the volume as a 6 dp bar from the left, the rest a

@@ -29,10 +29,18 @@ class AutoPlayTest {
     @Test
     @Covers(276)
     fun autoPlayFromTheNotificationOrInSplitScreenUnlessCancelled() {
-        assertTrue(AutoPlay.isOn(fromNotification = true, inMultiWindow = false, cancelled = false))
-        assertTrue(AutoPlay.isOn(fromNotification = false, inMultiWindow = true, cancelled = false))
-        assertFalse(AutoPlay.isOn(fromNotification = false, inMultiWindow = false, cancelled = false))
-        assertFalse(AutoPlay.isOn(fromNotification = true, inMultiWindow = true, cancelled = true))
+        assertTrue(AutoPlay.isOn(dayTime = false, fromNotification = true, inMultiWindow = false, cancelled = false))
+        assertTrue(AutoPlay.isOn(dayTime = false, fromNotification = false, inMultiWindow = true, cancelled = false))
+        assertFalse(AutoPlay.isOn(dayTime = false, fromNotification = false, inMultiWindow = false, cancelled = false))
+        assertFalse(AutoPlay.isOn(dayTime = false, fromNotification = true, inMultiWindow = true, cancelled = true))
+    }
+
+    @Test
+    @Covers(275)
+    fun byDayAFreshStartAutoPlaysUnlessCancelled() {
+        assertTrue(AutoPlay.isOn(dayTime = true, fromNotification = false, inMultiWindow = false, cancelled = false))
+        assertFalse(AutoPlay.isOn(dayTime = true, fromNotification = false, inMultiWindow = false, cancelled = true))
+        assertFalse(AutoPlay.isOn(dayTime = true, fromNotification = true, inMultiWindow = true, cancelled = true))
     }
 
     @Test

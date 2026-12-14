@@ -48,6 +48,7 @@ import com.prettygoodcomputing.m4.player.PlayerScreenState
 import com.prettygoodcomputing.m4.player.SystemBrightness
 import com.prettygoodcomputing.m4.player.VideoZoomState
 import com.prettygoodcomputing.m4.player.WideScreenAdjustment
+import com.prettygoodcomputing.m4.player.muteMusic
 import com.prettygoodcomputing.m4.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 
@@ -329,7 +330,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         PlaybackService.screen = sessionScreen
         val fromNotification = intent?.action == Intent.ACTION_VIEW && !intent?.dataString.isNullOrEmpty()
-        val autoPlay = AutoPlay.isOn(fromNotification, isInMultiWindowMode, autoPlayCancelled)
+        val autoPlay = AutoPlay.isOn(M4Application.timeProfile.dayTimeAutoPlay(), fromNotification, isInMultiWindowMode, autoPlayCancelled)
         val handedBack = PlaybackService.takeBackground(autoPlay, M4Application.folderSettings.selectedFolderAt(0))
         when {
             handedBack != null -> resumeFromBackground(handedBack)
@@ -381,9 +382,11 @@ class MainActivity : ComponentActivity() {
         playback.attach(url)
     }
 
+    // MainActivity.onResume: the list refreshed, and opening M4 at night with a dim screen mutes, at most once in 12 h
     override fun onResume() {
         super.onResume()
         list.resume(SystemClock.elapsedRealtime())
+        if (M4Application.timeProfile.nightTimeSilence()) muteMusic(this)
     }
 
     // MainActivity.onPause and onUserLeaveHint: the changed records saved, deleted ones kept
