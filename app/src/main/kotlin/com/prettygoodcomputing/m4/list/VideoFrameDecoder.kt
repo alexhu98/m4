@@ -4,13 +4,15 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.MediaFiles
 import com.prettygoodcomputing.m4.core.library.ThumbnailRules
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
@@ -26,10 +28,13 @@ class VideoFrameDecoder(
     private val retrieve: (String, Long, Int) -> Bitmap? = context.applicationContext.let { appContext ->
         { url: String, timeMs: Long, size: Int -> retrieveFrame(appContext, log, url, timeMs, size) }
     },
-    // a stuck retriever keeps its thread, so the next file gets a new one
-    private val executor: ExecutorService = Executors.newCachedThreadPool { runnable ->
+    // a stuck retriever keeps its thread, so the next file gets another, up to MAX_RETRIEVALS; past that a file waits
+    // for a free one within its 5 s and never reaches the media server if none frees
+    private val executor: ThreadPoolExecutor = ThreadPoolExecutor(
+        MAX_RETRIEVALS, MAX_RETRIEVALS, IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(),
+    ) { runnable ->
         Thread(runnable, TAG).apply { isDaemon = true }
-    },
+    }.apply { allowCoreThreadTimeOut(true) },
     private val await: (Future<Bitmap?>, Long) -> Bitmap? = { future, timeoutMs -> future.get(timeoutMs, TimeUnit.MILLISECONDS) },
 ) {
     // returns the sync frame closest to timeMs, upright and scaled to fit within size x size, or null after 5 s
@@ -45,18 +50,25 @@ class VideoFrameDecoder(
             return bitmap
         } catch (ex: TimeoutException) {
             log.v(TAG, "decodeFrame() timed out")
-            future.cancel(false)
+            giveUp(future)
         } catch (ex: ExecutionException) {
             log.logException(TAG, ex.cause ?: ex)
         } catch (ex: InterruptedException) {
-            future.cancel(false)
+            giveUp(future)
             Thread.currentThread().interrupt()
         }
         return null
     }
 
+    private fun giveUp(future: Future<Bitmap?>) {
+        future.cancel(false)
+        executor.purge()
+    }
+
     private companion object {
         const val TAG = "VideoFrameDecoder"
+        const val MAX_RETRIEVALS = 4
+        const val IDLE_SECONDS = 60L
 
         // K4's retrieveFrame; the retriever is released on the thread that used it, also after a time-out
         fun retrieveFrame(context: Context, log: M4Log, url: String, timeMs: Long, size: Int): Bitmap? {
@@ -66,7 +78,13 @@ class VideoFrameDecoder(
                     true -> retriever.setDataSource(url, mapOf())
                     false -> retriever.setDataSource(context, Uri.parse(url))
                 }
-                return retriever.getScaledFrameAtTime(timeMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size, size)
+                val timeUs = timeMs * 1000
+                val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    retriever.getScaledFrameAtTime(timeUs, option, size, size, fullColor())
+                } else {
+                    retriever.getScaledFrameAtTime(timeUs, option, size, size)
+                }
             } catch (ex: Exception) {
                 log.logException(TAG, ex)
             } finally {
@@ -78,5 +96,8 @@ class VideoFrameDecoder(
             }
             return null
         }
+
+        @RequiresApi(Build.VERSION_CODES.P)
+        fun fullColor() = MediaMetadataRetriever.BitmapParams().apply { preferredConfig = Bitmap.Config.ARGB_8888 }
     }
 }

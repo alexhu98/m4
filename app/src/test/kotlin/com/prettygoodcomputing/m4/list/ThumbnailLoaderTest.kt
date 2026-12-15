@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -21,8 +22,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.CoroutineContext
@@ -300,7 +303,7 @@ class ThumbnailLoaderTest {
     }
 
     @Test
-    fun aStuckRetrieverDoesNotHoldUpTheNextFile() {
+    fun aStuckRetrieverKeepsItsThreadAndTheNextFileGetsAnother() {
         val stuck = CountDownLatch(1)
         val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
         var first = true
@@ -325,6 +328,50 @@ class ThumbnailLoaderTest {
         assertNull(decoder.decodeFrame("content://probe/document/x%2Fstuck.mp4", 0L, 512))
         assertSame(frame, decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
         stuck.countDown()
+    }
+
+    @Test
+    fun atMostFourRetrieversRunAndAFileWaitingForOneNeverReachesTheRetrieverAfterItsFiveSeconds() {
+        val stuck = CountDownLatch(1)
+        val running = Semaphore(0)
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        var calls = 0
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { url, _, _ ->
+                asked += url
+                running.release()
+                if (url.contains("stuck")) {
+                    stuck.await(5, TimeUnit.SECONDS)
+                }
+                frame
+            },
+            await = { future, _ ->
+                calls++
+                when {
+                    calls <= 4 -> {
+                        assertTrue(running.tryAcquire(5, TimeUnit.SECONDS))
+                        throw TimeoutException()
+                    }
+                    calls == 5 -> {
+                        assertFalse(running.tryAcquire(200, TimeUnit.MILLISECONDS))
+                        throw TimeoutException()
+                    }
+                    else -> future.get(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            for (i in 0 until 4) {
+                assertNull(decoder.decodeFrame("content://probe/document/x%2Fstuck$i.mp4", 0L, 512))
+            }
+            assertNull(decoder.decodeFrame("content://probe/document/x%2Fwaiting.mp4", 0L, 512))
+        } finally {
+            stuck.countDown()
+        }
+        assertSame(frame, decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
+        assertEquals((0 until 4).map { "content://probe/document/x%2Fstuck$it.mp4" } + "content://probe/document/x%2Fclip.mp4", asked)
     }
 
     @Test
