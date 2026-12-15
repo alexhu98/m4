@@ -4,9 +4,9 @@ import android.app.Notification
 import android.content.Intent
 import android.media.session.MediaController
 import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.Player
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -191,12 +191,14 @@ class CarPlayItemTest {
         }
         assertTrue("pushed", device.onMain { PlaybackService.running?.isPushed == true })
         val car = controls(device.platformToken()!!)
-        val paused = mutableListOf<Int>()
+        val states = mutableListOf<String>()
         device.onMain {
-            car.registerCallback(
-                object : MediaController.Callback() {
-                    override fun onPlaybackStateChanged(state: PlaybackState?) {
-                        state?.state?.let { paused += it }
+            val player = PlaybackService.running!!.sessions.single().player
+            player.addListener(
+                object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) {
+                        val paused = !player.playWhenReady && player.playbackState in listOf(Player.STATE_BUFFERING, Player.STATE_READY)
+                        states += "${if (paused) "paused" else "state ${player.playbackState}, playWhenReady ${player.playWhenReady}"}, screen ${screenExists()}"
                     }
                 },
             )
@@ -211,12 +213,20 @@ class CarPlayItemTest {
         assertEquals(b, intent.dataString)
         assertEquals(SECOND_FOLDER, settings.lastSelectedFolder())
         assertEquals("K4's stop of the paused file as M4 opens saves it as the last played again (P4-D119)", a, settings.lastPlayItem())
-        assertTrue("the background file paused first: $paused", device.onMain { PlaybackState.STATE_PAUSED in paused })
+        assertTrue(
+            "the background file paused first: $states",
+            device.onMain { "paused, screen false" in states },
+        )
         device.waitFor("the paused file to stop as M4 opens") { device.playingNotification() == null && device.idleNotification() != null }
         assertFalse("no longer pushed", device.onMain { PlaybackService.running!!.isPushed })
         assertNull("nothing plays, as the folder isn't the list's first", device.onMain { screen.playback.controller?.takeIf { it.isPlaying } })
         assertNotNull(device.onMain { PlaybackService.screen })
     }
+
+    // on the main thread
+    private fun screenExists(): Boolean =
+        Stage.entries.filter { it != Stage.DESTROYED }
+            .any { stage -> ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(stage).any { it is MainActivity } }
 
     // on the main thread
     private fun resumedMainActivity(): MainActivity? =
