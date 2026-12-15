@@ -19,6 +19,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
@@ -27,6 +28,7 @@ import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.core.store.FreeSpace
 import com.prettygoodcomputing.m4.core.store.ListActions
 import com.prettygoodcomputing.m4.core.store.LocalFile
+import com.prettygoodcomputing.m4.core.store.SelectedFolderOptions
 import com.prettygoodcomputing.m4.core.store.StreamingAction
 import com.prettygoodcomputing.m4.core.store.StreamingFileActions
 import com.prettygoodcomputing.m4.core.store.StreamingResult
@@ -313,6 +315,69 @@ class ListActionsScreenTest {
         assertTrue(files[jav].deleted)
         idle(FolderListModel.REFRESH_DELAY * 2)
         assertEquals(listOf(a, b), model.fileList(folderT))
+    }
+
+    // the selected file that leaves falls to the row now shown in its place in the page's own order, which a record
+    // changed after the list drew (here a rotated file, portrait first) leaves as it was (P5-D63, P5-D101)
+    @Test
+    @Covers(17)
+    fun aDeletedSelectionFallsToTheRowShownInItsPlaceThoughARecordChangedSinceTheListDrew() {
+        val (d, e) = listOf("clip d.mp4", "clip e.mp4").map { url(folderT, it) }
+        list(folderT, "clip a.mp4", "clip b.mp3", "clip c.mp4", "clip d.mp4", "clip e.mp4")
+        show()
+        files.update(FileItem(d, rotated = true))
+        select(c)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        compose.runOnIdle { model.notifyDataSetChanged() }
+        assertEquals(listOf(a, b, d, e), model.fileList(folderT))
+        assertEquals(d, model.highlight(folderT))
+    }
+
+    @Test
+    @Covers(17)
+    fun aDeletedSelectionShownJustBeforeTheLastRowSelectsNone() {
+        val (d, e) = listOf("clip d.mp4", "clip e.mp4").map { url(folderT, it) }
+        list(folderT, "clip a.mp4", "clip b.mp3", "clip c.mp4", "clip d.mp4", "clip e.mp4")
+        show()
+        files.update(FileItem(e, rotated = true))
+        select(d)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        compose.runOnIdle { model.notifyDataSetChanged() }
+        assertEquals(listOf(a, b, c, e), model.fileList(folderT))
+        assertEquals("", model.highlight(folderT))
+    }
+
+    @Test
+    @Covers(17)
+    fun bySizeADeletedSelectionAfterAFileAboveItFinishedFallsToTheRowShownInItsPlace() {
+        val d = url(folderT, "clip d.mp4")
+        local.listings[folderT] = listOf(a to 1L, b to 2L, c to 3L, d to 4L).map { (url, gib) -> LocalFile(url, gib * GIB, NOW) }
+        lists.setOptions(folderT, SelectedFolderOptions(sortBy = SortBy.SIZE.prefValue))
+        show()
+        assertEquals("smallest first", listOf(a, b, c, d), model.fileList(folderT))
+        finished(a)
+        select(b)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        compose.runOnIdle { model.notifyDataSetChanged() }
+        assertEquals(listOf(a, c, d), model.fileList(folderT))
+        assertEquals(c, model.highlight(folderT))
+    }
+
+    @Test
+    @Covers(17)
+    fun withRowsAboveItDeletedTooTheSelectionFallsToTheNextRowLeft() {
+        val (d, e) = listOf("clip d.mp4", "clip e.mp4").map { url(folderT, it) }
+        list(folderT, "clip a.mp4", "clip b.mp3", "clip c.mp4", "clip d.mp4", "clip e.mp4")
+        show()
+        select(b, c)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        compose.runOnIdle { model.notifyDataSetChanged() }
+        assertEquals(listOf(a, d, e), model.fileList(folderT))
+        assertEquals(d, model.highlight(folderT))
     }
 
     private companion object {

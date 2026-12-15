@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.Jav
 import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.ResumeAction
@@ -83,6 +84,9 @@ class FolderListModel(
     private val pageSelections = mutableMapOf<String, String>()
     private val highlights = mutableStateMapOf<String, String>()
     private val scrollRequests = mutableStateMapOf<String, Int>()
+
+    // per page, the place of a selected file that left its list, counted in the rows still shown (P5-D63, P5-D101)
+    private val leftPlaces = mutableMapOf<String, MutableMap<String, Int>>()
 
     private val loading = mutableSetOf<String>()
     private val refreshes = mutableMapOf<String, Mutex>()
@@ -339,7 +343,7 @@ class FolderListModel(
         val folder = currentFolder
         if (folder.isNotEmpty()) {
             val removed = urls.toHashSet()
-            shown[folder] = fileList(folder).filter { it !in removed }
+            showList(folder, fileList(folder).filter { it !in removed })
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             action(urls)
@@ -435,7 +439,7 @@ class FolderListModel(
         if (folder == currentFolder) {
             endSelection()
         }
-        shown[folder] = list
+        showList(folder, list)
         highlights[folder] = pageSelections[folder] ?: selectedItems[folder].orEmpty()
         if (touchSelection) {
             selectInPage(folder, pageSelections[folder] ?: selectedItems[folder].orEmpty())
@@ -473,14 +477,34 @@ class FolderListModel(
         recordChanges++
     }
 
-    // FileItemsFragment.setSelectedItem: a file no longer listed falls to the closest one; the selection scrolls into view
+    // a selected file the new list leaves out keeps its place: the rows shown before it that the new list still holds
+    private fun showList(folder: String, list: List<String>) {
+        val before = fileList(folder)
+        val kept = list.toHashSet()
+        val selected = setOfNotNull(pageSelections[folder], selectedItems[folder]) - ""
+        val places = leftPlaces.getOrPut(folder) { mutableMapOf() }
+        places.keys.retainAll(selected - kept)
+        (selected - kept).forEach { url ->
+            val at = before.indexOf(url).takeIf { it >= 0 } ?: places[url] ?: return@forEach
+            places[url] = before.take(at).count { it in kept }
+        }
+        shown[folder] = list
+    }
+
+    // FileItemsFragment.setSelectedItem: a file no longer listed falls to the row shown in its place, or to the closest
+    // one in the sort's order when the page never showed it; the selection scrolls into view
     private fun selectInPage(folder: String, url: String) {
         pageSelections[folder] = url
         if (url.isEmpty()) {
             return
         }
         val list = fileList(folder)
-        val selection = if (url in list) url else lists.findClosest(folder, list, url)
+        val place = leftPlaces[folder]?.get(url)
+        val selection = when {
+            url in list -> url
+            place == null -> lists.findClosest(folder, list, url)
+            else -> FileSorter.rowInPlace(list, place).orEmpty()
+        }
         pageSelections[folder] = selection
         highlights[folder] = selection
         if (selection in list) {

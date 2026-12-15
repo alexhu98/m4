@@ -89,8 +89,7 @@ class FileSorter {
         val compare = comparator(withSelected, sortBy, portraitFirst && hasRotatedVideo(withSelected))
         val place = alternateVideoType(withSelected.sortedWith(compare), sortBy).indexOfFirst { it.url == selected.url }
         scores.keys.retainAll(scored)
-        val result = shown.getOrElse(place) { shown.first() }
-        return if (result.url == shown.last().url) null else result
+        return rowInPlace(shown, place)
     }
 
     // K4's clearAllCalculatedSortScore, when a folder's options change
@@ -156,5 +155,11 @@ class FileSorter {
         private const val SCORE_SCALE = 100_000_000.0
 
         fun hasRotatedVideo(items: List<FileItem>): Boolean = items.any { it.rotated }
+
+        // the row at a file's place once it left the list, the first row when it was shown last; never the last row, as K4
+        fun <T> rowInPlace(shown: List<T>, place: Int): T? {
+            val result = shown.getOrElse(place) { shown.firstOrNull() ?: return null }
+            return if (result == shown.last()) null else result
+        }
     }
 }
