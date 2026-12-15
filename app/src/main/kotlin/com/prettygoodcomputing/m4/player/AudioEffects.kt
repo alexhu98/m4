@@ -29,8 +29,9 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
  * later only (row 239), with the media volume, quiet or faded, off the effect's gain (row 236) and otherwise the
  * player's volume (row 233). A fade-in armed by a resume or a move to another file while playing starts when the
  * sound starts and rises over 200 ms (row 232). While the effect is wanted but not on for 100 ms, a volume under full
- * is held at silence (row 237); 500 ms after an output comes or goes, the effect's channel count is checked, and a
- * change rebuilds it (row 238). Timers run on the player's clock; call it on the player's looper.
+ * is held at silence (row 237), and when the effect turns off under full volume, the player is held silent for 100 ms
+ * before it does; 500 ms after an output comes or goes, the effect's channel count is checked, and a change rebuilds
+ * it, held silent until the new one settles (row 238). Timers run on the player's clock; call it on the player's looper.
  */
 @OptIn(UnstableApi::class)
 class AudioEffects(
@@ -58,6 +59,8 @@ class AudioEffects(
     private var settled = false
     private var settle: Cancelable? = null
     private var attachFailed = false
+    private var effectOffHold: Cancelable? = null
+    private var effectOffHeld = false
     private var mediaVolume = 1f
     private var folder: String? = null
     private var effectsMode = EffectsMode.OFF
@@ -74,7 +77,7 @@ class AudioEffects(
     private val playerListener = object : Player.Listener {
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             log.v(TAG, "onAudioSessionIdChanged() audioSessionId = $audioSessionId")
-            reattach?.cancel()
+            cancelReattach()
             releaseDynamics()
             attachFailed = false
             apply()
@@ -144,7 +147,7 @@ class AudioEffects(
         player.removeAnalyticsListener(analyticsListener)
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         checkChannels?.cancel()
-        reattach?.cancel()
+        cancelReattach()
         cancelSettle()
         settings.removeOptionsListener(folderOptionsChanged)
         releaseDynamics()
@@ -195,10 +198,13 @@ class AudioEffects(
                 return
             }
             log.v(TAG, "ensureAttached() channels ${this.channelCount} -> $channelCount")
+            reattach?.cancel()
+            reattach = timers.post(EFFECT_SETTLE_DELAY) {
+                reattach = null
+                attach(player.audioSessionId)
+            }
             cancelSettle()
             apply()
-            reattach?.cancel()
-            reattach = timers.post(EFFECT_SETTLE_DELAY) { attach(player.audioSessionId) }
             return
         }
         attach(audioSessionId)
@@ -210,6 +216,7 @@ class AudioEffects(
             val dynamics = newDynamics(audioSessionId)
             this.dynamics = dynamics
             channelCount = dynamics.channelCount
+            attachFailed = false
             log.v(TAG, "attach() audioSessionId = $audioSessionId, channels = $channelCount")
         } catch (e: RuntimeException) {
             log.w(TAG, "attach() DynamicsProcessing failed", e)
@@ -230,6 +237,18 @@ class AudioEffects(
         dynamics = null
         appliedPlan = null
         cancelSettle()
+        cancelEffectOffHold()
+    }
+
+    private fun cancelReattach() {
+        reattach?.cancel()
+        reattach = null
+    }
+
+    private fun cancelEffectOffHold() {
+        effectOffHold?.cancel()
+        effectOffHold = null
+        effectOffHeld = false
     }
 
     private fun cancelSettle() {
@@ -244,22 +263,33 @@ class AudioEffects(
         val volume = mediaVolume * fadeGain
         val plan = AudioEffectSettings.plan(effectsMode, volume, dynamics != null)
         val wanted = supported && !attachFailed && effectsMode != EffectsMode.OFF
+        val turningOff = dynamics != null && appliedPlan?.enabled == true && !plan.enabled
+        if (!turningOff) {
+            cancelEffectOffHold()
+        } else if (volume < 1f && !effectOffHeld && effectOffHold == null) {
+            effectOffHold = timers.post(EFFECT_SETTLE_DELAY) {
+                effectOffHold = null
+                effectOffHeld = true
+                apply()
+            }
+        }
+        val holdingOff = effectOffHold != null
         if (!plan.enabled) {
             cancelSettle()
-        } else if (!settled && settle == null) {
+        } else if (!settled && settle == null && reattach == null) {
             settle = timers.post(EFFECT_SETTLE_DELAY) {
                 settle = null
                 settled = true
                 apply()
             }
         }
-        holding = AudioEffectSettings.holdsSilence(volume, wanted, plan.enabled && settled)
+        holding = holdingOff || AudioEffectSettings.holdsSilence(volume, wanted, plan.enabled && settled)
         val playerVolume = if (holding) 0f else plan.playerVolume
         val raising = playerVolume > player.volume
         if (!raising) {
             player.volume = playerVolume
         }
-        if (dynamics != null && plan != appliedPlan) {
+        if (dynamics != null && plan != appliedPlan && !holdingOff) {
             appliedPlan = plan
             try {
                 dynamics.apply(plan)

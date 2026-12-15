@@ -67,8 +67,12 @@ class AudioEffectsEngineTest {
     // the output's channel count the fake effect reports
     private var outputChannels = 2
     private var channelReadFails = false
+    private var attachFails = 0
     private val effects = mutableListOf<FakeDynamics>()
     private val volumes = mutableListOf<Pair<Long, Float>>()
+
+    // the effect's plans and the player's volumes in the order they came
+    private val events = mutableListOf<String>()
     private val soundStarts = mutableListOf<Long>()
     private lateinit var engine: PlayerEngine
     private val player get() = engine.player
@@ -83,6 +87,7 @@ class AudioEffectsEngineTest {
 
         override fun apply(plan: AudioEffectSettings.Plan) {
             plans += clock.elapsedRealtime() to plan
+            events += "effect ${if (plan.enabled) "on" else "off"}"
         }
 
         override fun release() {
@@ -107,11 +112,18 @@ class AudioEffectsEngineTest {
             builder = ExoPlayer.Builder(context, renderers).setClock(clock),
             mediaVolume = { mediaVolume },
             effectsSupported = supported,
-            newDynamics = { FakeDynamics(it).also { effect -> effects += effect } },
+            newDynamics = {
+                if (attachFails > 0) {
+                    attachFails--
+                    throw RuntimeException("AudioEffect: attach failed")
+                }
+                FakeDynamics(it).also { effect -> effects += effect }
+            },
         )
         player.addListener(object : Player.Listener {
             override fun onVolumeChanged(volume: Float) {
                 volumes += clock.elapsedRealtime() to volume
+                events += "volume $volume"
             }
         })
         player.addAnalyticsListener(object : AnalyticsListener {
@@ -324,6 +336,104 @@ class AudioEffectsEngineTest {
                 rebuiltAfter < 2 * AudioEffects.ROUTE_SETTLE_DELAY + AudioEffects.EFFECT_SETTLE_DELAY,
         )
         runMainLooperUntil { effects[1].lastPlan?.enabled == true }
+    }
+
+    @Test
+    @Covers(238)
+    fun aRebuildAfterTheChannelsChangeHoldsTheQuietVolumeSilentUntilTheNewEffectSettled() {
+        newEngine()
+        mediaVolume = 0.05f
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a)
+        val first = effects.single()
+        runMainLooperUntil { player.volume == 1f }
+
+        val headphones = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES).build()
+        audio.addOutputDevice(headphones, true)
+        runFor(1_000L)
+        outputChannels = 6
+        val unplugged = clock.elapsedRealtime()
+        audio.removeOutputDevice(headphones, true)
+        runMainLooperUntil { effects.size == 2 }
+        val rebuilt = effects[1]
+        runMainLooperUntil { rebuilt.enabledAt != null && player.volume == 1f }
+        assertTrue(first.released)
+        val enabledAt = checkNotNull(rebuilt.enabledAt)
+        val afterUnplug = volumes.filter { it.first > unplugged }
+        val firstSound = afterUnplug.first { it.second > 0f }.first
+        assertTrue("silent from the channel check", afterUnplug.first().second == 0f)
+        assertTrue(
+            "no sound through the old effect; silent until the new one settled at ${enabledAt - unplugged} + 100 ms, not ${firstSound - unplugged} ms",
+            firstSound >= enabledAt + AudioEffects.EFFECT_SETTLE_DELAY &&
+                firstSound <= enabledAt + AudioEffects.EFFECT_SETTLE_DELAY + AudioEffectSettings.FADE_IN_STEP_MS,
+        )
+    }
+
+    @Test
+    @Covers(237)
+    fun anAttachThatWorksAfterOneThatFailedHoldsTheQuietVolumeUntilTheEffectSettled() {
+        newEngine()
+        mediaVolume = 0.05f
+        attachFails = 1
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a)
+        assertTrue("the first attach failed", effects.isEmpty())
+        runMainLooperUntil { player.volume == 0.05f }
+
+        engine.pause()
+        val beforeResume = volumes.size
+        engine.resume()
+        val resumed = clock.elapsedRealtime()
+        soundStarts()
+        runMainLooperUntil { effects.size == 1 && player.volume == 1f }
+        val enabledAt = checkNotNull(effects.single().enabledAt)
+        val firstSound = volumes.drop(beforeResume).first { it.second > 0f }.first
+        assertTrue(
+            "silent until the effect settled at ${enabledAt - resumed} + 100 ms, not ${firstSound - resumed} ms",
+            firstSound >= enabledAt + AudioEffects.EFFECT_SETTLE_DELAY &&
+                firstSound <= enabledAt + AudioEffects.EFFECT_SETTLE_DELAY + AudioEffectSettings.FADE_IN_STEP_MS,
+        )
+    }
+
+    @Test
+    @Covers(233, 234)
+    fun turningTheEffectOffWithTheQuietVolumeHoldsSilentForOneSettleBeforeTheEffectGoes() {
+        newEngine()
+        mediaVolume = 0.05f
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a)
+        val effect = effects.single()
+        runMainLooperUntil { player.volume == 1f }
+        runFor(300L)
+
+        events.clear()
+        setMode(a, EffectsMode.OFF)
+        runMainLooperUntil { player.volume == 0f }
+        val silencedAt = clock.elapsedRealtime()
+        assertTrue("the effect still on while the player is silenced", effect.lastPlan!!.enabled)
+        runMainLooperUntil { player.volume == 0.05f }
+        val offAt = effect.plans.last { !it.second.enabled }.first
+        assertTrue(
+            "the effect off one settle after the silence, not ${offAt - silencedAt} ms",
+            offAt >= silencedAt + AudioEffects.EFFECT_SETTLE_DELAY &&
+                offAt <= silencedAt + AudioEffects.EFFECT_SETTLE_DELAY + AudioEffectSettings.FADE_IN_STEP_MS,
+        )
+        assertEquals("silenced, the effect off, then the quiet volume", listOf("volume 0.0", "effect off", "volume 0.05"), events)
+
+        setMode(a, EffectsMode.LOUD)
+        runMainLooperUntil { player.volume == 1f }
+        mediaVolume = 1f
+        engine.pause()
+        engine.resume()
+        soundStarts()
+        runMainLooperUntil { player.volume == 1f && effect.lastPlan?.postGainDb == AudioEffectSettings.LOUD_POST_GAIN_DB }
+        events.clear()
+        setMode(a, EffectsMode.OFF)
+        runMainLooperUntil { effect.lastPlan?.enabled == false }
+        assertEquals("at full volume the effect goes at once, unheld", listOf("effect off"), events)
     }
 
     @Test
