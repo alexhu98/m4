@@ -418,6 +418,57 @@ class ThumbnailLoaderTest {
     }
 
     @Test
+    fun aFrameThatComesAfterItsTimeOutGoesToTheFileNextRequestOnce() {
+        val stuck = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        val running = Semaphore(0)
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val url = "content://probe/document/x%2Fslow.mp4"
+        var calls = 0
+        val pool = object : ThreadPoolExecutor(2, 2, 60L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) {
+            override fun afterExecute(r: Runnable?, t: Throwable?) {
+                ended.countDown()
+            }
+        }
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { retrieved, _, _ ->
+                asked += retrieved
+                running.release()
+                stuck.await(5, TimeUnit.SECONDS)
+                Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+            },
+            localExecutor = pool,
+            await = { future, _ ->
+                calls++
+                when (calls) {
+                    1 -> {
+                        assertTrue(running.tryAcquire(5, TimeUnit.SECONDS))
+                        throw TimeoutException()
+                    }
+                    else -> future.get(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            assertThrows(TimeoutException::class.java) { decoder.decodeFrame(url, 0L, 512) }
+            stuck.countDown()
+            assertTrue(ended.await(5, TimeUnit.SECONDS))
+            val late = decoder.decodeFrame(url, 0L, 512)
+            assertEquals(64 to 48, late!!.width to late.height)
+            assertEquals(listOf(url), asked)
+            assertEquals(1, calls)
+
+            val again = decoder.decodeFrame(url, 0L, 512)
+            assertNotSame(late, again)
+            assertEquals(listOf(url, url), asked)
+        } finally {
+            stuck.countDown()
+            pool.shutdown()
+        }
+    }
+
+    @Test
     fun aFileStillBeingRetrievedTimesOutAtOnceAndIsRetrievedAgainOnceItsRetrieverEnds() {
         val stuck = CountDownLatch(1)
         val ended = CountDownLatch(1)

@@ -9,6 +9,7 @@ import androidx.annotation.RequiresApi
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.MediaFiles
 import com.prettygoodcomputing.m4.core.library.ThumbnailRules
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
@@ -16,6 +17,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A file's frame from MediaMetadataRetriever, which decodes in the media server rather than in M4's process, so a
@@ -38,20 +40,39 @@ class VideoFrameDecoder(
 ) {
     private val retrieving: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    // url -> the frame a retrieval made after its caller timed out, kept for the file's next request
+    private val late: MutableMap<String, LateFrame> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, LateFrame>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LateFrame>): Boolean = size > MAX_LATE_FRAMES
+        },
+    )
+
+    private class LateFrame(val timeMs: Long, val size: Int, val frame: Bitmap)
+
     // returns the sync frame closest to timeMs, upright and scaled to fit within size x size, or null when there is
     // none; throws TimeoutException when the retriever gives none within 5 s or is still on the file from an earlier
-    // time-out
+    // time-out; a frame that came after a time-out goes to the file's next request
     fun decodeFrame(url: String, timeMs: Long, size: Int): Bitmap? {
         log.v(TAG, "decodeFrame() timeMs = $timeMs")
+        val lateFrame = late.remove(url)
+        if (lateFrame != null && lateFrame.timeMs == timeMs && lateFrame.size == size) {
+            log.v(TAG, "decodeFrame() late frame")
+            return lateFrame.frame
+        }
         if (url in retrieving) {
             log.v(TAG, "decodeFrame() still retrieving")
             throw TimeoutException()
         }
         val executor = if (MediaFiles.isStreamingLink(url)) streamingExecutor else localExecutor
+        val abandoned = AtomicBoolean(false)
         val future = executor.submit<Bitmap?> {
             retrieving += url
             try {
-                retrieve(url, timeMs, size)
+                retrieve(url, timeMs, size).also { frame ->
+                    if (frame != null && abandoned.get()) {
+                        late[url] = LateFrame(timeMs, size, frame)
+                    }
+                }
             } finally {
                 retrieving -= url
             }
@@ -65,8 +86,12 @@ class VideoFrameDecoder(
             return bitmap
         } catch (ex: TimeoutException) {
             log.v(TAG, "decodeFrame() timed out")
-            giveUp(executor, future)
-            throw ex
+            abandoned.set(true)
+            if (giveUp(executor, future)) {
+                throw ex
+            }
+            late.remove(url)
+            return ended(future)
         } catch (ex: ExecutionException) {
             log.logException(TAG, ex.cause ?: ex)
         } catch (ex: InterruptedException) {
@@ -76,15 +101,25 @@ class VideoFrameDecoder(
         return null
     }
 
-    private fun giveUp(executor: ThreadPoolExecutor, future: Future<Bitmap?>) {
-        future.cancel(false)
+    private fun ended(future: Future<Bitmap?>): Bitmap? = try {
+        future.get()
+    } catch (ex: ExecutionException) {
+        log.logException(TAG, ex.cause ?: ex)
+        null
+    }
+
+    // false when the retrieval ended before it could be given up
+    private fun giveUp(executor: ThreadPoolExecutor, future: Future<Bitmap?>): Boolean {
+        val cancelled = future.cancel(false)
         executor.purge()
+        return cancelled
     }
 
     private companion object {
         const val TAG = "VideoFrameDecoder"
         const val MAX_RETRIEVALS = 2
         const val IDLE_SECONDS = 60L
+        const val MAX_LATE_FRAMES = 4
 
         fun retrievalPool() = ThreadPoolExecutor(
             MAX_RETRIEVALS, MAX_RETRIEVALS, IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(),
