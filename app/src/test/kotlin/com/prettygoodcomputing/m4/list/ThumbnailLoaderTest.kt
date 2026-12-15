@@ -518,6 +518,27 @@ class ThumbnailLoaderTest {
     }
 
     @Test
+    fun aFrameThatComesJustAsItsTimeOutRunsOutGoesToThatRequestOnly() {
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        val url = "content://probe/document/x%2Fclip.mp4"
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { retrieved, _, _ ->
+                asked += retrieved
+                frame
+            },
+            await = { future, _ ->
+                future.get(5, TimeUnit.SECONDS)
+                throw TimeoutException()
+            },
+        )
+        assertSame(frame, decoder.decodeFrame(url, 0L, 512))
+        assertSame(frame, decoder.decodeFrame(url, 0L, 512))
+        assertEquals(listOf(url, url), asked)
+    }
+
+    @Test
     fun aRetrieverThatThrowsGivesNoFrame() {
         val decoder = VideoFrameDecoder(context, log, retrieve = { _, _, _ -> throw IllegalStateException("probe") })
         assertNull(decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))

@@ -54,22 +54,22 @@ class VideoFrameDecoder(
     // time-out; a frame that came after a time-out goes to the file's next request
     fun decodeFrame(url: String, timeMs: Long, size: Int): Bitmap? {
         log.v(TAG, "decodeFrame() timeMs = $timeMs")
+        if (url in retrieving) {
+            log.v(TAG, "decodeFrame() still retrieving")
+            throw TimeoutException()
+        }
         val lateFrame = late.remove(url)
         if (lateFrame != null && lateFrame.timeMs == timeMs && lateFrame.size == size) {
             log.v(TAG, "decodeFrame() late frame")
             return lateFrame.frame
         }
-        if (url in retrieving) {
-            log.v(TAG, "decodeFrame() still retrieving")
-            throw TimeoutException()
-        }
         val executor = if (MediaFiles.isStreamingLink(url)) streamingExecutor else localExecutor
-        val abandoned = AtomicBoolean(false)
+        val settled = AtomicBoolean(false)
         val future = executor.submit<Bitmap?> {
             retrieving += url
             try {
                 retrieve(url, timeMs, size).also { frame ->
-                    if (frame != null && abandoned.get()) {
+                    if (!settled.compareAndSet(false, true) && frame != null) {
                         late[url] = LateFrame(timeMs, size, frame)
                     }
                 }
@@ -86,11 +86,10 @@ class VideoFrameDecoder(
             return bitmap
         } catch (ex: TimeoutException) {
             log.v(TAG, "decodeFrame() timed out")
-            abandoned.set(true)
-            if (giveUp(executor, future)) {
+            if (settled.compareAndSet(false, true)) {
+                giveUp(executor, future)
                 throw ex
             }
-            late.remove(url)
             return ended(future)
         } catch (ex: ExecutionException) {
             log.logException(TAG, ex.cause ?: ex)
@@ -108,11 +107,9 @@ class VideoFrameDecoder(
         null
     }
 
-    // false when the retrieval ended before it could be given up
-    private fun giveUp(executor: ThreadPoolExecutor, future: Future<Bitmap?>): Boolean {
-        val cancelled = future.cancel(false)
+    private fun giveUp(executor: ThreadPoolExecutor, future: Future<Bitmap?>) {
+        future.cancel(false)
         executor.purge()
-        return cancelled
     }
 
     private companion object {
