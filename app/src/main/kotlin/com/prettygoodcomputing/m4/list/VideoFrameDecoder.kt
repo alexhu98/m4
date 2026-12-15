@@ -37,7 +37,8 @@ class VideoFrameDecoder(
     }.apply { allowCoreThreadTimeOut(true) },
     private val await: (Future<Bitmap?>, Long) -> Bitmap? = { future, timeoutMs -> future.get(timeoutMs, TimeUnit.MILLISECONDS) },
 ) {
-    // returns the sync frame closest to timeMs, upright and scaled to fit within size x size, or null after 5 s
+    // returns the sync frame closest to timeMs, upright and scaled to fit within size x size, or null when there is
+    // none; throws TimeoutException when the retriever gives none within 5 s
     fun decodeFrame(url: String, timeMs: Long, size: Int): Bitmap? {
         log.v(TAG, "decodeFrame() timeMs = $timeMs")
         val future = executor.submit<Bitmap?> { retrieve(url, timeMs, size) }
@@ -51,6 +52,7 @@ class VideoFrameDecoder(
         } catch (ex: TimeoutException) {
             log.v(TAG, "decodeFrame() timed out")
             giveUp(future)
+            throw ex
         } catch (ex: ExecutionException) {
             log.logException(TAG, ex.cause ?: ex)
         } catch (ex: InterruptedException) {

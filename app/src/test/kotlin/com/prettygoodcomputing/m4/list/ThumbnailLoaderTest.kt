@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +131,28 @@ class ThumbnailLoaderTest {
     }
 
     @Test
+    @Covers(16)
+    fun aLocalFrameThatTimesOutIsTriedAgainAfterAMinute() {
+        frames = { throw TimeoutException() }
+        loader.request(localItem, 96) {}
+        scheduler.advanceUntilIdle()
+        assertEquals(1, made.size)
+
+        now += 59_999L
+        assertNull(loader.request(localItem, 96) {})
+        scheduler.advanceUntilIdle()
+        assertEquals(1, made.size)
+
+        now += 1L
+        frames = { Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888) }
+        val loaded = mutableListOf<Bitmap>()
+        loader.request(localItem, 96) { loaded += it }
+        scheduler.advanceUntilIdle()
+        assertEquals(2, made.size)
+        assertEquals(1, loaded.size)
+    }
+
+    @Test
     fun aFileWithoutItsDurationOrWithAnErrorMakesNothing() {
         assertNull(loader.request(localItem.copy(duration = 0L), 96) {})
         assertNull(loader.request(localItem.copy(error = true), 96) {})
@@ -234,6 +257,14 @@ class ThumbnailLoaderTest {
     }
 
     @Test
+    fun aFrameThatTimesOutIsPassedOnToTheLoader() {
+        val thumbnails = FrameThumbnails(context, log, { it }, { _, _, _ -> throw TimeoutException() }, { null })
+        assertThrows(TimeoutException::class.java) {
+            thumbnails.create("content://probe/document/x%2Fclip.mp4", 0L, rotated = false, width = 96)
+        }
+    }
+
+    @Test
     fun aFrameThatRunsOutOfMemoryGivesNoThumbnail() {
         val thumbnails = FrameThumbnails(context, log, { it }, { _, _, _ -> throw OutOfMemoryError() }, { null })
         assertNull(thumbnails.create("content://probe/document/x%2Fclip.mp4", 0L, rotated = false, width = 96))
@@ -296,7 +327,7 @@ class ThumbnailLoaderTest {
                 throw TimeoutException()
             },
         )
-        assertNull(decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
+        assertThrows(TimeoutException::class.java) { decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512) }
         assertEquals(5_000L, limit)
         assertTrue(waited!!.isCancelled)
         stuck.countDown()
@@ -325,7 +356,7 @@ class ThumbnailLoaderTest {
                 }
             },
         )
-        assertNull(decoder.decodeFrame("content://probe/document/x%2Fstuck.mp4", 0L, 512))
+        assertThrows(TimeoutException::class.java) { decoder.decodeFrame("content://probe/document/x%2Fstuck.mp4", 0L, 512) }
         assertSame(frame, decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
         stuck.countDown()
     }
@@ -364,9 +395,13 @@ class ThumbnailLoaderTest {
         )
         try {
             for (i in 0 until 4) {
-                assertNull(decoder.decodeFrame("content://probe/document/x%2Fstuck$i.mp4", 0L, 512))
+                assertThrows(TimeoutException::class.java) {
+                    decoder.decodeFrame("content://probe/document/x%2Fstuck$i.mp4", 0L, 512)
+                }
             }
-            assertNull(decoder.decodeFrame("content://probe/document/x%2Fwaiting.mp4", 0L, 512))
+            assertThrows(TimeoutException::class.java) {
+                decoder.decodeFrame("content://probe/document/x%2Fwaiting.mp4", 0L, 512)
+            }
         } finally {
             stuck.countDown()
         }

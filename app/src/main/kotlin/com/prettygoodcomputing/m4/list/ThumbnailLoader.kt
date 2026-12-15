@@ -18,8 +18,12 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeoutException
 
-/** Makes a file's thumbnail, `width` pixels wide, from the frame at `timeMs`; null when it can't. */
+/**
+ * Makes a file's thumbnail, `width` pixels wide, from the frame at `timeMs`; null when it can't, and a
+ * [TimeoutException] when the frame didn't come in time.
+ */
 fun interface ThumbnailSource {
     fun create(url: String, timeMs: Long, rotated: Boolean, width: Int): Bitmap?
 }
@@ -27,8 +31,8 @@ fun interface ThumbnailSource {
 /**
  * K4's ThumbnailLoader. A row asks with [request] on the main thread and cancels when it no longer shows that file,
  * as K4's recycled view changed its tag; each frame is made once, on one thread for local files and another for
- * streaming ones, kept in a cache of 1/16 of the heap, and a failure is tried again only for a streaming file,
- * after 60 s.
+ * streaming ones, kept in a cache of 1/16 of the heap, and a failure is tried again only for a streaming file or a
+ * time-out, after 60 s.
  */
 class ThumbnailLoader(
     private val source: ThumbnailSource,
@@ -99,11 +103,17 @@ class ThumbnailLoader(
             if (!wanted) {
                 return@launch
             }
-            val thumbnail = source.create(url, timeMs, item.rotated, width)
+            var timedOut = false
+            val thumbnail = try {
+                source.create(url, timeMs, item.rotated, width)
+            } catch (ex: TimeoutException) {
+                timedOut = true
+                null
+            }
             withContext(mainDispatcher) {
                 val waiting = pending.remove(key).orEmpty()
                 when (thumbnail) {
-                    null -> failed[key] = ThumbnailRules.retryAt(streaming, now())
+                    null -> failed[key] = ThumbnailRules.retryAt(streaming, now(), timedOut)
                     else -> {
                         cache.put(key, thumbnail)
                         waiting.filter { it.wanted }.forEach { it.onLoaded(thumbnail) }
@@ -155,6 +165,8 @@ class FrameThumbnails(
             }
             log.v(TAG, "createThumbnail() ${thumbnail.width}x${thumbnail.height}")
             return thumbnail
+        } catch (ex: TimeoutException) {
+            throw ex
         } catch (ex: Exception) {
             log.logException(TAG, ex)
         } catch (ex: OutOfMemoryError) {

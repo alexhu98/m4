@@ -116,5 +116,6 @@ class ThumbnailRulesTest {
     fun aStreamingFailureIsTriedAgainAfterAMinuteALocalOneNever() {
         assertEquals(61_000L, ThumbnailRules.retryAt(streaming = true, now = 1_000L))
         assertEquals(Long.MAX_VALUE, ThumbnailRules.retryAt(streaming = false, now = 1_000L))
+        assertEquals(61_000L, ThumbnailRules.retryAt(streaming = false, now = 1_000L, timedOut = true))
     }
 }

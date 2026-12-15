@@ -34,8 +34,12 @@ object ThumbnailRules {
     fun cacheKey(item: FileItem): String =
         "${item.url}|${thumbnailTimeMs(item.position, item.duration, item.finished)}|${item.rotated}"
 
-    // the streaming server could be down for a moment, so it is tried again later; a local file never is
-    fun retryAt(streaming: Boolean, now: Long): Long = if (streaming) now + STREAMING_RETRY_DELAY else Long.MAX_VALUE
+    // the streaming server could be down for a moment, and a time-out may be another read holding the media server, so
+    // both are tried again later; a local file that fails otherwise never is
+    fun retryAt(streaming: Boolean, now: Long, timedOut: Boolean = false): Long = when (streaming || timedOut) {
+        true -> now + STREAMING_RETRY_DELAY
+        false -> Long.MAX_VALUE
+    }
 
     // a finished video is treated as unwatched
     fun thumbnailTimeMs(position: Long, duration: Long, finished: Boolean = false): Long = when {
