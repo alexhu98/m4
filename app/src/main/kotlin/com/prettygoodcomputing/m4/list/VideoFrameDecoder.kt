@@ -5,11 +5,11 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.util.LruCache
 import androidx.annotation.RequiresApi
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.MediaFiles
 import com.prettygoodcomputing.m4.core.library.ThumbnailRules
-import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
@@ -37,15 +37,15 @@ class VideoFrameDecoder(
     private val localExecutor: ThreadPoolExecutor = retrievalPool(),
     private val streamingExecutor: ThreadPoolExecutor = retrievalPool(),
     private val await: (Future<Bitmap?>, Long) -> Bitmap? = { future, timeoutMs -> future.get(timeoutMs, TimeUnit.MILLISECONDS) },
+    lateBytes: Int = (Runtime.getRuntime().maxMemory() / 16).toInt(),
 ) {
     private val retrieving: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    // url -> the frame a retrieval made after its caller timed out, kept for the file's next request
-    private val late: MutableMap<String, LateFrame> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, LateFrame>() {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LateFrame>): Boolean = size > MAX_LATE_FRAMES
-        },
-    )
+    // url -> the frame a retrieval made after its caller timed out, kept for the file's next request in 1/16 of the heap,
+    // as the loader's cache
+    private val late = object : LruCache<String, LateFrame>(lateBytes) {
+        override fun sizeOf(key: String, value: LateFrame): Int = value.frame.byteCount
+    }
 
     private class LateFrame(val timeMs: Long, val size: Int, val frame: Bitmap)
 
@@ -58,7 +58,7 @@ class VideoFrameDecoder(
             log.v(TAG, "decodeFrame() still retrieving")
             throw TimeoutException()
         }
-        val lateFrame = late.remove(url)
+        val lateFrame: LateFrame? = late.remove(url)
         if (lateFrame != null && lateFrame.timeMs == timeMs && lateFrame.size == size) {
             log.v(TAG, "decodeFrame() late frame")
             return lateFrame.frame
@@ -70,7 +70,7 @@ class VideoFrameDecoder(
             try {
                 retrieve(url, timeMs, size).also { frame ->
                     if (!settled.compareAndSet(false, true) && frame != null) {
-                        late[url] = LateFrame(timeMs, size, frame)
+                        late.put(url, LateFrame(timeMs, size, frame))
                     }
                 }
             } finally {
@@ -116,7 +116,6 @@ class VideoFrameDecoder(
         const val TAG = "VideoFrameDecoder"
         const val MAX_RETRIEVALS = 2
         const val IDLE_SECONDS = 60L
-        const val MAX_LATE_FRAMES = 4
 
         fun retrievalPool() = ThreadPoolExecutor(
             MAX_RETRIEVALS, MAX_RETRIEVALS, IDLE_SECONDS, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>(),

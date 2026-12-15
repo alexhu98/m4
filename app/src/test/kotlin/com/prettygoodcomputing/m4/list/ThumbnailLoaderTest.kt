@@ -469,6 +469,53 @@ class ThumbnailLoaderTest {
     }
 
     @Test
+    fun theLateFramesOfManySlowFilesAreAllKeptForTheirNextRequests() {
+        val stuck = CountDownLatch(1)
+        val ended = CountDownLatch(6)
+        val running = Semaphore(0)
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val urls = (0 until 6).map { "content://probe/document/x%2Fslow$it.mp4" }
+        var calls = 0
+        val pool = object : ThreadPoolExecutor(6, 6, 60L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) {
+            override fun afterExecute(r: Runnable?, t: Throwable?) {
+                ended.countDown()
+            }
+        }
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { retrieved, _, _ ->
+                asked += retrieved
+                running.release()
+                stuck.await(5, TimeUnit.SECONDS)
+                Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+            },
+            localExecutor = pool,
+            await = { future, _ ->
+                calls++
+                when {
+                    calls <= urls.size -> {
+                        assertTrue(running.tryAcquire(5, TimeUnit.SECONDS))
+                        throw TimeoutException()
+                    }
+                    else -> future.get(5, TimeUnit.SECONDS)
+                }
+            },
+            lateBytes = 1 shl 20,
+        )
+        try {
+            urls.forEach { url -> assertThrows(TimeoutException::class.java) { decoder.decodeFrame(url, 0L, 512) } }
+            stuck.countDown()
+            assertTrue(ended.await(5, TimeUnit.SECONDS))
+            urls.forEach { url -> assertEquals(64 to 48, decoder.decodeFrame(url, 0L, 512)!!.let { it.width to it.height }) }
+            assertEquals(urls, asked)
+            assertEquals(urls.size, calls)
+        } finally {
+            stuck.countDown()
+            pool.shutdown()
+        }
+    }
+
+    @Test
     fun aFileStillBeingRetrievedTimesOutAtOnceAndIsRetrievedAgainOnceItsRetrieverEnds() {
         val stuck = CountDownLatch(1)
         val ended = CountDownLatch(1)
