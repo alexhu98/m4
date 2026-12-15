@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.library.LibraryText
@@ -469,6 +470,7 @@ class MainActivity : ComponentActivity() {
 
         override fun onFaceEdge() {
             when {
+                !actsOnFlip() -> return
                 !blankScreen.isShown -> return
                 !quietMode() -> return
                 SystemClock.elapsedRealtime() - blankScreen.shownAt > SHORT_FACE_DOWN_TIME -> return
@@ -483,11 +485,15 @@ class MainActivity : ComponentActivity() {
 
     private fun flipped(armed: Boolean) {
         when {
+            !actsOnFlip() -> return
             !quietMode() -> return
             player != null -> if (armed) exitPlayerOrBlankScreen()
             !blankScreen.isShown -> showBlankScreen()
         }
     }
+
+    // not behind Settings or Folders, nor while a push finishes the screen (P5-D55)
+    private fun actsOnFlip() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isFinishing
 
     // ActionBarGestureListener.onLongPress, only while the list shows: the blank screen in quiet mode, else the music
     // stream muted with the volume panel

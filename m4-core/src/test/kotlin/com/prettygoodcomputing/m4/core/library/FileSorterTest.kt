@@ -85,6 +85,10 @@ class FileSorterTest {
         assertEquals(listOf("big.mp4", "small.mp4"), sorter.sort(grown, SortBy.SIZE).map { it.name })
     }
 
+    // K4 picks in the comparator's order, which by size and duration is the shown order reversed; M4 picks the row
+    // shown where the file was (P5-D63, P5-D98): delta and echo in place of K4's alpha, and none for golf, the last row
+    private val closestNotAsK4 = mapOf("size between" to "delta.mp4", "size largest" to "", "duration between" to "echo.mp4")
+
     @Test
     @Covers(17)
     fun closestFileMatchesK4() {
@@ -95,11 +99,68 @@ class FileSorterTest {
             val shown = case.files.map { item(folder, it) }
             val sorted = sorter.sort(shown, sortBy)
             val closest = sorter.findClosest(sorted, item(folder, case.selected), sortBy)?.name ?: ""
-            if (sorted == shown && closest == case.closest) null
-            else "${case.name}: shown ${sorted.map { it.name }}, closest '$closest', K4 '${case.closest}'"
+            val expected = closestNotAsK4[case.name] ?: case.closest
+            if (sorted == shown && closest == expected) null
+            else "${case.name}: shown ${sorted.map { it.name }}, closest '$closest', expected '$expected', K4 '${case.closest}'"
         }
         assertEquals(emptyList<String>(), wrong)
         check(recording.closest.isNotEmpty())
+        check(closestNotAsK4.keys.all { name -> recording.closest.any { it.name == name } })
+    }
+
+    @Test
+    @Covers(17)
+    fun aFileThatLeftTheListFallsToTheRowShownInItsPlace() {
+        val names = listOf("AB CDE-101.mp4", "clip 1.mp4", "clip 2.mp4", "clip 3.mp4", "AB CDE-102.mp4", "clip 4.mp4", "clip 5.mp4", "AB CDE-103.mp4", "clip 6.mp4", "clip 7.mp4")
+        val sorter = FileSorter()
+        val before = sorter.sort(javCase(*names.toTypedArray()), SortBy.NAME)
+        assertEquals(names, before.map { it.name })
+
+        val deleted = before[7]
+        val after = sorter.sort(before - deleted, SortBy.NAME)
+        assertEquals("clip 6.mp4", after[7].name)
+        assertEquals(after[7], sorter.findClosest(after, deleted, SortBy.NAME))
+
+        val withoutFirst = sorter.sort(before - before[0], SortBy.NAME)
+        assertEquals(withoutFirst[0], sorter.findClosest(withoutFirst, before[0], SortBy.NAME))
+    }
+
+    @Test
+    @Covers(17)
+    fun bySizeTheRowShownInItsPlaceIsTheNextLargerUnfinishedFile() {
+        val mb = 1024L * 1024L
+        fun item(name: String, size: Long, finished: Boolean = false) =
+            FileItem(url("closest-size", name), fileSize = size * mb, duration = size * 1000L, finished = finished)
+        val sorter = FileSorter()
+        val before = sorter.sort(
+            listOf(item("a.mp4", 100), item("b.mp4", 200), item("c.mp4", 300), item("d.mp4", 400), item("e.mp4", 500, finished = true)),
+            SortBy.SIZE,
+        )
+        assertEquals(listOf("a.mp4", "b.mp4", "c.mp4", "d.mp4", "e.mp4"), before.map { it.name })
+
+        val after = before.filter { it.name != "b.mp4" }
+        assertEquals("c.mp4", sorter.findClosest(after, before[1], SortBy.SIZE)?.name)
+        assertEquals("d.mp4 took c.mp4's place", "d.mp4", sorter.findClosest(before - before[2], before[2], SortBy.SIZE)?.name)
+        assertEquals("never the last row", null, sorter.findClosest(before - before[3], before[3], SortBy.SIZE))
+    }
+
+    @Test
+    @Covers(17)
+    fun withPortraitFirstOffARotatedFileThatLeftFallsToTheRowInItsNamePlace() {
+        val files = listOf(
+            FileItem(url("closest-portrait", "alpha.mp4")),
+            FileItem(url("closest-portrait", "bravo.mp4")),
+            FileItem(url("closest-portrait", "charlie.mp4"), rotated = true),
+            FileItem(url("closest-portrait", "delta.mp4")),
+            FileItem(url("closest-portrait", "echo.mp4")),
+        )
+        val sorter = FileSorter()
+        val before = sorter.sort(files, SortBy.NAME, portraitFirst = false)
+        assertEquals(files, before)
+
+        val after = before - files[2]
+        assertEquals("delta.mp4", sorter.findClosest(after, files[2], SortBy.NAME, portraitFirst = false)?.name)
+        assertEquals("portrait first, it was the first row", "alpha.mp4", sorter.findClosest(after, files[2], SortBy.NAME)?.name)
     }
 
     @Test

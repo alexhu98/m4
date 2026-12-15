@@ -91,8 +91,8 @@ class FileLists(
         if (shown.isEmpty()) {
             return ""
         }
-        val sort = settings.options(folder).sort
-        return sorter.findClosest(shown.map { files[it] }, files[url], sort)?.url.orEmpty()
+        val options = settings.options(folder)
+        return sorter.findClosest(shown.map { files[it] }, files[url], options.sort, options.showPortraitVideosFirst)?.url.orEmpty()
     }
 
     // K4's setSelectedFolderOptions: a new sort order or portrait setting drops the folder's list and every sort score

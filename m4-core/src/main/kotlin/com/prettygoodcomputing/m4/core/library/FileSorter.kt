@@ -76,15 +76,19 @@ class FileSorter {
 
     private fun ratio(list1: List<FileItem>, list2: List<FileItem>) = list1.size.toDouble() / list2.size.toDouble()
 
-    // the selection once the list changes: the same file while it is listed; for a file that left the list, compared in the comparator's order, not the shown one
+    // the selection once the list changes: the same file while it is listed; for a file that left the list, the row
+    // shown where it was shown (P5-D63), or the first row when it was shown last; never the last row, as K4
     @Synchronized
-    fun findClosest(shown: List<FileItem>, selected: FileItem, sortBy: SortBy): FileItem? {
+    fun findClosest(shown: List<FileItem>, selected: FileItem, sortBy: SortBy, portraitFirst: Boolean = true): FileItem? {
         shown.firstOrNull { it.url == selected.url }?.let { return it }
-        val compare = comparator(shown, sortBy, hasRotatedVideo(shown))
-        val before = shown.firstOrNull { compare.compare(it, selected) < 0 }
-        val after = shown.firstOrNull { compare.compare(it, selected) >= 0 }
-        val result = after ?: before
-        return if (result != null && result.url == shown.last().url) null else result
+        if (shown.isEmpty()) {
+            return null
+        }
+        val withSelected = listOf(selected) + shown
+        val compare = comparator(shown, sortBy, portraitFirst && hasRotatedVideo(withSelected))
+        val place = alternateVideoType(withSelected.sortedWith(compare), sortBy).indexOfFirst { it.url == selected.url }
+        val result = shown.getOrElse(place) { shown.first() }
+        return if (result.url == shown.last().url) null else result
     }
 
     // K4's clearAllCalculatedSortScore, when a folder's options change

@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.os.Binder
 import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.player.FlipDetector
 import com.prettygoodcomputing.m4.core.player.FlipListener
@@ -239,6 +240,40 @@ class MainActivityFlipTest {
     fun onItsEdgeWithTheListShowingNothingCountsAsTouched() {
         read(EDGE, times = 5)
         assertEquals(0, touches)
+    }
+
+    @Test
+    @Covers(282)
+    fun behindAnotherScreenAFlipDoesNothingUntilTheListShowsAgain() {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        read(FACE_DOWN, times = 5)
+        read(EDGE, times = 5)
+        read(FACE_UP, times = 5)
+        assertFalse(activity.blankScreen.isShown)
+        assertTrue(mutes.isEmpty())
+        assertEquals(VOLUME, volume())
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        idle()
+        mutes.clear()
+        read(AWAY, times = 5)
+        read(FACE_DOWN, times = 5)
+        assertTrue(activity.blankScreen.isShown)
+        assertEquals(listOf(false), mutes)
+    }
+
+    @Test
+    @Covers(282)
+    fun aFlipWhileTheScreenFinishesDoesNothing() {
+        val (x, y, z) = reading(FACE_DOWN)
+        val shown = compose.runOnUiThread<Boolean> {
+            activity.finish()
+            repeat(5) { activity.flipSensor.onReading(x, y, z) }
+            activity.blankScreen.isShown
+        }
+        assertFalse(shown)
+        assertTrue(mutes.isEmpty())
+        assertEquals(VOLUME, volume())
     }
 
     @Test
