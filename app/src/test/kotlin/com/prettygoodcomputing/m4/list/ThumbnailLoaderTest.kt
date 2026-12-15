@@ -26,7 +26,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.coroutines.CoroutineContext
@@ -362,7 +364,7 @@ class ThumbnailLoaderTest {
     }
 
     @Test
-    fun atMostFourRetrieversRunAndAFileWaitingForOneNeverReachesTheRetrieverAfterItsFiveSeconds() {
+    fun atMostTwoRetrieversOfAKindRunAndAFileWaitingForOneNeverReachesTheRetrieverAfterItsFiveSeconds() {
         val stuck = CountDownLatch(1)
         val running = Semaphore(0)
         val asked = Collections.synchronizedList(mutableListOf<String>())
@@ -381,20 +383,21 @@ class ThumbnailLoaderTest {
             await = { future, _ ->
                 calls++
                 when {
-                    calls <= 4 -> {
+                    calls <= 2 -> {
                         assertTrue(running.tryAcquire(5, TimeUnit.SECONDS))
                         throw TimeoutException()
                     }
-                    calls == 5 -> {
+                    calls == 3 -> {
                         assertFalse(running.tryAcquire(200, TimeUnit.MILLISECONDS))
                         throw TimeoutException()
                     }
+                    calls == 4 -> future.get(1, TimeUnit.SECONDS)
                     else -> future.get(5, TimeUnit.SECONDS)
                 }
             },
         )
         try {
-            for (i in 0 until 4) {
+            for (i in 0 until 2) {
                 assertThrows(TimeoutException::class.java) {
                     decoder.decodeFrame("content://probe/document/x%2Fstuck$i.mp4", 0L, 512)
                 }
@@ -402,11 +405,65 @@ class ThumbnailLoaderTest {
             assertThrows(TimeoutException::class.java) {
                 decoder.decodeFrame("content://probe/document/x%2Fwaiting.mp4", 0L, 512)
             }
+            assertSame(frame, decoder.decodeFrame("http://probe/x/clip.mp4", 0L, 512))
         } finally {
             stuck.countDown()
         }
         assertSame(frame, decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
-        assertEquals((0 until 4).map { "content://probe/document/x%2Fstuck$it.mp4" } + "content://probe/document/x%2Fclip.mp4", asked)
+        assertEquals(
+            (0 until 2).map { "content://probe/document/x%2Fstuck$it.mp4" } +
+                listOf("http://probe/x/clip.mp4", "content://probe/document/x%2Fclip.mp4"),
+            asked,
+        )
+    }
+
+    @Test
+    fun aFileStillBeingRetrievedTimesOutAtOnceAndIsRetrievedAgainOnceItsRetrieverEnds() {
+        val stuck = CountDownLatch(1)
+        val ended = CountDownLatch(1)
+        val running = Semaphore(0)
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        val url = "content://probe/document/x%2Fstuck.mp4"
+        var calls = 0
+        val pool = object : ThreadPoolExecutor(2, 2, 60L, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) {
+            override fun afterExecute(r: Runnable?, t: Throwable?) {
+                ended.countDown()
+            }
+        }
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { retrieved, _, _ ->
+                asked += retrieved
+                running.release()
+                stuck.await(5, TimeUnit.SECONDS)
+                frame
+            },
+            localExecutor = pool,
+            await = { future, _ ->
+                calls++
+                when (calls) {
+                    1 -> {
+                        assertTrue(running.tryAcquire(5, TimeUnit.SECONDS))
+                        throw TimeoutException()
+                    }
+                    else -> future.get(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        try {
+            assertThrows(TimeoutException::class.java) { decoder.decodeFrame(url, 0L, 512) }
+            assertThrows(TimeoutException::class.java) { decoder.decodeFrame(url, 10_000L, 512) }
+            assertEquals(1, calls)
+            assertEquals(listOf(url), asked)
+            stuck.countDown()
+            assertTrue(ended.await(5, TimeUnit.SECONDS))
+            assertSame(frame, decoder.decodeFrame(url, 10_000L, 512))
+            assertEquals(listOf(url, url), asked)
+        } finally {
+            stuck.countDown()
+            pool.shutdown()
+        }
     }
 
     @Test
