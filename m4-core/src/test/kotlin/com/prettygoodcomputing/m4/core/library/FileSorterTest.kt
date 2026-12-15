@@ -165,6 +165,37 @@ class FileSorterTest {
 
     @Test
     @Covers(17)
+    fun withTheScoresDroppedAFileThatLeftElevenIsPlacedAsTheElevenWereSorted() {
+        val mb = 1024L * 1024L
+        val files = (1..11).map {
+            FileItem(url("closest-rescored", "f$it.mp4"), fileSize = it * 100 * mb, duration = if (it == 6) 1L else it * 100_000L)
+        }
+        val sorter = FileSorter()
+        val before = sorter.sort(files, SortBy.SIZE)
+        assertEquals(listOf("f6.mp4", "f1.mp4"), before.take(2).map { it.name })
+        sorter.sort(listOf(FileItem(url("closest-other", "x.mp4")), FileItem(url("closest-other", "y.mp4"))), SortBy.NAME)
+
+        assertEquals("f1.mp4", sorter.findClosest(before - before[0], before[0], SortBy.SIZE)?.name)
+    }
+
+    @Test
+    @Covers(17)
+    fun aFileThatLeftLeavesNoScoresForTheNextSortOfTheRest() {
+        val mb = 1024L * 1024L
+        val files = (1..11).map {
+            FileItem(url("closest-unscored", "f$it.mp4"), fileSize = it * 100 * mb, duration = if (it == 6) 1L else it * 100_000L)
+        }
+        val sorter = FileSorter()
+        val before = sorter.sort(files, SortBy.SIZE)
+        sorter.clearScores()
+        val after = before - before.last()
+        sorter.findClosest(after, before.last(), SortBy.SIZE)
+
+        assertEquals(FileSorter().sort(after, SortBy.SIZE).map { it.name }, sorter.sort(after, SortBy.SIZE).map { it.name })
+    }
+
+    @Test
+    @Covers(17)
     fun aSelectedFileStillInTheListStaysSelected() {
         val sorter = FileSorter()
         val mb = 1024L * 1024L

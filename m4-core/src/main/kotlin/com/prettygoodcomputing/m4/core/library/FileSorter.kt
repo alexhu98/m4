@@ -85,8 +85,10 @@ class FileSorter {
             return null
         }
         val withSelected = listOf(selected) + shown
-        val compare = comparator(shown, sortBy, portraitFirst && hasRotatedVideo(withSelected))
+        val scored = scores.keys.toSet()
+        val compare = comparator(withSelected, sortBy, portraitFirst && hasRotatedVideo(withSelected))
         val place = alternateVideoType(withSelected.sortedWith(compare), sortBy).indexOfFirst { it.url == selected.url }
+        scores.keys.retainAll(scored)
         val result = shown.getOrElse(place) { shown.first() }
         return if (result.url == shown.last().url) null else result
     }
