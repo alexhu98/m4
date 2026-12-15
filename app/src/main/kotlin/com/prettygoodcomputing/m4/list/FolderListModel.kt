@@ -85,7 +85,7 @@ class FolderListModel(
     private val highlights = mutableStateMapOf<String, String>()
     private val scrollRequests = mutableStateMapOf<String, Int>()
 
-    // per page, the place of a selected file that left its list, counted in the rows still shown (P5-D63, P5-D101)
+    // per page, the place of a selected file that left its list: the index of the row shown in its place (P5-D63, P5-D101)
     private val leftPlaces = mutableMapOf<String, MutableMap<String, Int>>()
 
     private val loading = mutableSetOf<String>()
@@ -477,7 +477,8 @@ class FolderListModel(
         recordChanges++
     }
 
-    // a selected file the new list leaves out keeps its place: the rows shown before it that the new list still holds
+    // a selected file the new list leaves out keeps its place: the first row shown after it that the new list still
+    // holds, wherever the new list shows it
     private fun showList(folder: String, list: List<String>) {
         val before = fileList(folder)
         val kept = list.toHashSet()
@@ -485,8 +486,8 @@ class FolderListModel(
         val places = leftPlaces.getOrPut(folder) { mutableMapOf() }
         places.keys.retainAll(selected - kept)
         (selected - kept).forEach { url ->
-            val at = before.indexOf(url).takeIf { it >= 0 } ?: places[url] ?: return@forEach
-            places[url] = before.take(at).count { it in kept }
+            val after = before.indexOf(url).takeIf { it >= 0 }?.plus(1) ?: places[url] ?: return@forEach
+            places[url] = before.drop(after).firstOrNull { it in kept }?.let(list::indexOf) ?: list.size
         }
         shown[folder] = list
     }

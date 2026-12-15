@@ -380,6 +380,44 @@ class ListActionsScreenTest {
         assertEquals(d, model.highlight(folderT))
     }
 
+    @Test
+    @Covers(17)
+    fun aRefreshThatAddsARowAboveKeepsADeletedSelectionOnTheRowShownInItsPlace() {
+        val (b2, d, e) = listOf("clip b2.mp4", "clip d.mp4", "clip e.mp4").map { url(folderT, it) }
+        list(folderT, "clip a.mp4", "clip b.mp3", "clip c.mp4", "clip d.mp4", "clip e.mp4")
+        show()
+        select(c)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        compose.runOnIdle { model.notifyDataSetChanged() }
+        assertEquals(d, model.highlight(folderT))
+
+        local.listings[folderT] = local.listings[folderT].orEmpty() + LocalFile(b2, GIB, NOW)
+        compose.runOnIdle { model.refresh() }
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals(listOf(a, b, b2, d, e), model.fileList(folderT))
+        assertEquals(d, model.highlight(folderT))
+    }
+
+    @Test
+    @Covers(17)
+    fun aNewSortKeepsADeletedSelectionOnTheRowShownInItsPlace() {
+        val (d, e) = listOf("clip d.mp4", "clip e.mp4").map { url(folderT, it) }
+        local.listings[folderT] = listOf(a to 5L, b to 4L, c to 3L, d to 1L, e to 2L).map { (url, gib) -> LocalFile(url, gib * GIB, NOW) }
+        show()
+        assertEquals(listOf(a, b, c, d, e), model.fileList(folderT))
+        select(c)
+        tap(DELETE_SELECTED_TAG)
+        idle(ListActions.INTERACTIVE_DELAY)
+        compose.runOnIdle { model.notifyDataSetChanged() }
+        assertEquals(d, model.highlight(folderT))
+
+        compose.runOnIdle { model.sortBy(SortBy.SIZE) }
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals("smallest first", listOf(d, e, b, a), model.fileList(folderT))
+        assertEquals(d, model.highlight(folderT))
+    }
+
     private companion object {
         const val NOW = 1_700_000_000_000L
         const val BOOT_TIME = 10_000_000L
