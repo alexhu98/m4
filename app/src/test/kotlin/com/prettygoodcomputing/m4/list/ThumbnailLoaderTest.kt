@@ -13,6 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -20,11 +21,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.coroutines.CoroutineContext
 
 /**
  * K4's ThumbnailLoader.bind and createThumbnail over a fake frame source, a fake clock and test dispatchers that
- * share one scheduler, and K4's decode loop over a fake codec. File names are synthetic.
+ * share one scheduler, and the retriever's 5 s limit over a fake retriever. File names are synthetic.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -194,7 +199,6 @@ class ThumbnailLoaderTest {
             context, log,
             resolve = { "$it?resolved".also { url -> resolved += url } },
             decode = { _, _, _ -> Bitmap.createBitmap(512, 288, Bitmap.Config.ARGB_8888) },
-            retrieve = { _, _ -> null },
             findFace = { null },
         )
         val thumbnail = thumbnails.create("http://probe/x/clip.mp4", 180_000L, rotated = false, width = 96)!!
@@ -204,32 +208,31 @@ class ThumbnailLoaderTest {
     }
 
     @Test
-    fun theRetrieverStandsInWhenTheDecoderGivesNoFrameAndAPortraitFrameSkipsTheFace() {
+    fun aPortraitFrameSkipsTheFaceAndNoFrameGivesNoThumbnail() {
         var faceAsked = false
-        val retrieved = mutableListOf<String>()
+        val decoded = mutableListOf<String>()
         val thumbnails = FrameThumbnails(
             context, log,
             resolve = { it },
-            decode = { _, _, _ -> null },
-            retrieve = { url, timeMs ->
-                retrieved += "$url@$timeMs"
+            decode = { url, timeMs, size ->
+                decoded += "$url@$timeMs,$size"
                 Bitmap.createBitmap(288, 512, Bitmap.Config.ARGB_8888)
             },
             findFace = { faceAsked = true; null },
         )
         val thumbnail = thumbnails.create("content://probe/document/x%2Fclip.mp4", 10_000L, rotated = false, width = 96)!!
-        assertEquals(listOf("content://probe/document/x%2Fclip.mp4@10000"), retrieved)
+        assertEquals(listOf("content://probe/document/x%2Fclip.mp4@10000,512"), decoded)
         assertEquals(96, thumbnail.width)
         assertEquals(72, thumbnail.height)
         assertEquals(false, faceAsked)
 
-        val none = FrameThumbnails(context, log, { it }, { _, _, _ -> null }, { _, _ -> null }, { null })
+        val none = FrameThumbnails(context, log, { it }, { _, _, _ -> null }, { null })
         assertNull(none.create("content://probe/document/x%2Fclip.mp4", 0L, rotated = false, width = 96))
     }
 
     @Test
     fun aFrameThatRunsOutOfMemoryGivesNoThumbnail() {
-        val thumbnails = FrameThumbnails(context, log, { it }, { _, _, _ -> throw OutOfMemoryError() }, { _, _ -> null }, { null })
+        val thumbnails = FrameThumbnails(context, log, { it }, { _, _, _ -> throw OutOfMemoryError() }, { null })
         assertNull(thumbnails.create("content://probe/document/x%2Fclip.mp4", 0L, rotated = false, width = 96))
     }
 
@@ -243,7 +246,7 @@ class ThumbnailLoaderTest {
                 for (x in 0 until 512) for (y in 0 until 256) setPixel(x, y, if (x < 256) Color.RED else Color.BLUE)
             }
         }
-        fun thumbnail(face: FrameThumbnails.Face?) = FrameThumbnails(context, log, { it }, frame, { _, _ -> null }, { face })
+        fun thumbnail(face: FrameThumbnails.Face?) = FrameThumbnails(context, log, { it }, frame, { face })
             .create("content://probe/document/x%2Fclip.mp4", 0L, rotated = false, width = 96)!!
 
         val normal = thumbnail(null)
@@ -258,51 +261,76 @@ class ThumbnailLoaderTest {
     }
 
     @Test
-    @Covers(16)
-    fun decodingGivesUpAfterFiveSeconds() {
-        var clock = 0L
-        val codec = FakeCodec(outputs = emptyList(), onCall = { clock += 10L })
-        assertNull(VideoFrameDecoder.decodeUntilFrame(codec, syncTimeUs = 0L, now = { clock }))
-        assertTrue(clock in 5_000L..5_020L)
-        assertTrue(codec.inputDone)
+    fun theFrameComesFromTheRetrieverOnItsOwnThreadAtTheFileTimeAndSize() {
+        val asked = mutableListOf<String>()
+        var thread: Thread? = null
+        val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        val decoder = VideoFrameDecoder(context, log, retrieve = { url, timeMs, size ->
+            thread = Thread.currentThread()
+            asked += "$url@$timeMs,$size"
+            frame
+        })
+        assertSame(frame, decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 180_000L, 512))
+        assertEquals(listOf("content://probe/document/x%2Fclip.mp4@180000,512"), asked)
+        assertNotSame(Thread.currentThread(), thread)
     }
 
     @Test
-    fun theFirstPictureAtOrAfterTheSyncFrameIsTakenAndTheEndOfTheStreamStops() {
-        val leading = FrameCodec.Output(0, 900L, 10, false)
-        val empty = FrameCodec.Output(1, 1_000L, 0, false)
-        val sync = FrameCodec.Output(2, 1_000L, 10, false)
-        val picked = FakeCodec(outputs = listOf(leading, empty, sync))
-        assertEquals("frame@1000", VideoFrameDecoder.decodeUntilFrame(picked, syncTimeUs = 1_000L, now = { 0L }))
-        assertEquals(listOf(0, 1, 2), picked.released)
-
-        val ended = FakeCodec(outputs = listOf(leading, FrameCodec.Output(3, 950L, 0, true), sync))
-        assertNull(VideoFrameDecoder.decodeUntilFrame(ended, syncTimeUs = 1_000L, now = { 0L }))
-        assertEquals(listOf(0, 3), ended.released)
+    @Covers(16)
+    fun decodingGivesUpAfterFiveSeconds() {
+        val stuck = CountDownLatch(1)
+        var limit = 0L
+        var waited: Future<Bitmap?>? = null
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { _, _, _ ->
+                stuck.await(5, TimeUnit.SECONDS)
+                Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+            },
+            await = { future, timeoutMs ->
+                waited = future
+                limit = timeoutMs
+                throw TimeoutException()
+            },
+        )
+        assertNull(decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
+        assertEquals(5_000L, limit)
+        assertTrue(waited!!.isCancelled)
+        stuck.countDown()
     }
 
-    private class FakeCodec(outputs: List<FrameCodec.Output>, private val onCall: () -> Unit = {}) : FrameCodec<String> {
-        private val queue = ArrayDeque(outputs)
-        private var fed = 0
-        var inputDone = false
-        val released = mutableListOf<Int>()
+    @Test
+    fun aStuckRetrieverDoesNotHoldUpTheNextFile() {
+        val stuck = CountDownLatch(1)
+        val frame = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
+        var first = true
+        val decoder = VideoFrameDecoder(
+            context, log,
+            retrieve = { url, _, _ ->
+                if (url.endsWith("stuck.mp4")) {
+                    stuck.await(5, TimeUnit.SECONDS)
+                }
+                frame
+            },
+            await = { future, _ ->
+                when (first) {
+                    true -> {
+                        first = false
+                        throw TimeoutException()
+                    }
+                    false -> future.get(5, TimeUnit.SECONDS)
+                }
+            },
+        )
+        assertNull(decoder.decodeFrame("content://probe/document/x%2Fstuck.mp4", 0L, 512))
+        assertSame(frame, decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
+        stuck.countDown()
+    }
 
-        override fun feed(): Boolean {
-            fed++
-            inputDone = fed >= 3
-            return inputDone
-        }
-
-        override fun nextOutput(): FrameCodec.Output? {
-            onCall()
-            return queue.removeFirstOrNull()
-        }
-
-        override fun frame(output: FrameCodec.Output): String = "frame@${output.timeUs}"
-
-        override fun release(output: FrameCodec.Output) {
-            released += output.index
-        }
+    @Test
+    fun aRetrieverThatThrowsGivesNoFrame() {
+        val decoder = VideoFrameDecoder(context, log, retrieve = { _, _, _ -> throw IllegalStateException("probe") })
+        assertNull(decoder.decodeFrame("content://probe/document/x%2Fclip.mp4", 0L, 512))
     }
 
     private class CountingDispatcher(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {

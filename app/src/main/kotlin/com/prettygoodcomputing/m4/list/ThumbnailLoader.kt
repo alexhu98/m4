@@ -5,8 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.PointF
 import android.media.FaceDetector
-import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.os.SystemClock
 import android.util.LruCache
 import com.prettygoodcomputing.m4.core.M4Log
@@ -117,15 +115,12 @@ class ThumbnailLoader(
     }
 }
 
-/** K4's createThumbnail: the decoded frame, or the retriever's, cropped 4:3 (zoomed on the largest face) and scaled. */
+/** K4's createThumbnail: the retriever's frame cropped 4:3 (zoomed on the largest face) and scaled. */
 class FrameThumbnails(
     context: Context,
     private val log: M4Log,
     private val resolve: (String) -> String,
     private val decode: (String, Long, Int) -> Bitmap? = VideoFrameDecoder(context, log)::decodeFrame,
-    private val retrieve: (String, Long) -> Bitmap? = context.applicationContext.let { appContext ->
-        { url: String, timeMs: Long -> retrieveFrame(appContext, log, url, timeMs) }
-    },
     private val findFace: (Bitmap) -> Face? = { detectFace(log, it) },
 ) : ThumbnailSource {
 
@@ -136,7 +131,7 @@ class FrameThumbnails(
         log.v(TAG, "createThumbnail() timeMs = $timeMs, rotated = $rotated")
         try {
             val sourceUrl = resolve(url)
-            val frame = decode(sourceUrl, timeMs, ThumbnailRules.FRAME_SIZE) ?: retrieve(sourceUrl, timeMs)
+            val frame = decode(sourceUrl, timeMs, ThumbnailRules.FRAME_SIZE)
             if (frame == null) {
                 log.v(TAG, "createThumbnail() failed")
                 return null
@@ -196,29 +191,6 @@ class FrameThumbnails(
                 return Face(midPoint.x, midPoint.y, face.eyesDistance())
             } catch (ex: Exception) {
                 log.logException(TAG, ex)
-            }
-            return null
-        }
-
-        // fallback when the frame can't be decoded directly
-        fun retrieveFrame(context: Context, log: M4Log, url: String, timeMs: Long): Bitmap? {
-            val retriever = MediaMetadataRetriever()
-            try {
-                when (MediaFiles.isStreamingLink(url)) {
-                    true -> retriever.setDataSource(url, mapOf())
-                    false -> retriever.setDataSource(context, Uri.parse(url))
-                }
-                return retriever.getScaledFrameAtTime(
-                    timeMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, ThumbnailRules.FRAME_SIZE, ThumbnailRules.FRAME_SIZE,
-                )
-            } catch (ex: Exception) {
-                log.logException(TAG, ex)
-            } finally {
-                try {
-                    retriever.release()
-                } catch (ex: Exception) {
-                    log.logException(TAG, ex)
-                }
             }
             return null
         }
