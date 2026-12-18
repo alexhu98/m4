@@ -78,6 +78,7 @@ class RemoteServer(
     // set on the main thread, read on workers' posts, so that nothing a request posted runs after stopServer
     @Volatile
     private var running = false
+    private var advertised = false
 
     // the version is only changed on the main thread, under versionLock so that held requests can wait on it
     private val versionLock = Object()
@@ -108,10 +109,12 @@ class RemoteServer(
     val isAlive: Boolean get() = http.isAlive
 
     fun startServer() = log.trace(TAG, "startServer()") {
+        if (running) return@trace
         running = true
         try {
             http.start(SOCKET_READ_TIMEOUT, true)
             advertiser.register(http.listeningPort)
+            advertised = true
         } catch (ex: IOException) {
             running = false
             log.w(TAG, "startServer() failed", ex)
@@ -120,7 +123,10 @@ class RemoteServer(
 
     fun stopServer() = log.trace(TAG, "stopServer()") {
         running = false
-        advertiser.unregister()
+        if (advertised) {
+            advertised = false
+            advertiser.unregister()
+        }
         http.stop()
         sampleTimer?.cancel()
         sampleTimer = null

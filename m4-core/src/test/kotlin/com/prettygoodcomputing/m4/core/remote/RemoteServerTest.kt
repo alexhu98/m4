@@ -85,6 +85,11 @@ class RemoteServerTest {
         val port = rig.server.listeningPort
         assertTrue(rig.server.isAlive)
         assertEquals(listOf(port), rig.advertiser.registered.toList())
+        rig.start()
+        assertEquals(port, rig.server.listeningPort)
+        assertEquals(listOf(port), rig.advertiser.registered.toList())
+        assertEquals(200, rig.status().code)
+        rig.main.run { rig.server.stopServer() }
         rig.main.run { rig.server.stopServer() }
         assertEquals(1, rig.advertiser.unregistered)
         assertFalse(rig.server.isAlive)
@@ -114,6 +119,8 @@ class RemoteServerTest {
             assertFalse(rig.server.isAlive)
             assertEquals(listOf("startServer() failed"), rig.warnings.toList())
             assertEquals(emptyList<Int>(), rig.advertiser.registered.toList())
+            rig.main.run { rig.server.stopServer() }
+            assertEquals(0, rig.advertiser.unregistered)
         }
     }
 
