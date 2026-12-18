@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.core.app.ServiceCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -37,13 +38,18 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.M4Log
+import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.playback.CarBrowseTree
 import com.prettygoodcomputing.m4.core.playback.NextPlayIgnore
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.player.AutoPlay
+import com.prettygoodcomputing.m4.core.remote.RemoteServer
 import com.prettygoodcomputing.m4.core.store.FolderUrls
+import com.prettygoodcomputing.m4.protocol.RemoteCommand
+import com.prettygoodcomputing.m4.protocol.RemoteStatus
+import com.prettygoodcomputing.m4.streaming.StreamingSetting
 import java.util.UUID
 
 /**
@@ -62,7 +68,8 @@ import java.util.UUID
  * (row 133). Media browsers, Android Auto's among them, browse K4's tree of the selected folders and their cached lists
  * (rows 260, 262, 263), and an item picked there pauses the background player and goes to M4's started screen, or with
  * none is saved as the last played file and M4 opens on it (row 259). An exit before the service took M4's start stops
- * it 10 s after it starts (P4-D58); a start M4 didn't send stops it at once unless something needs it (P4-D115).
+ * it 10 s after it starts (P4-D58); a start M4 didn't send stops it at once unless something needs it (P4-D115). While
+ * Allow remote control is on, it runs M4's remote control server, which ends with it (row 317).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -79,6 +86,7 @@ class PlaybackService : MediaLibraryService() {
     private val pendingStop = Runnable { stopForegroundService() }
     private val bluetoothWatch = BluetoothWatch(M4Application.bluetoothPlayGuard)
     private val nextPlayIgnore = NextPlayIgnore(SystemClock::elapsedRealtime)
+    private lateinit var remoteHost: RemoteHost
 
     override fun onCreate() {
         super.onCreate()
@@ -114,6 +122,15 @@ class PlaybackService : MediaLibraryService() {
         engine.zeroVolumeListener = { handler.post { screen?.zeroVolume() } }
         engine.asleepListener = { handler.post { screen?.asleep() } }
         bluetoothWatch.register(this)
+        remoteHost = RemoteHost(
+            this,
+            getSharedPreferences(StreamingSetting.fileName(this), MODE_PRIVATE),
+            M4Application.preferences,
+            RemoteListener(),
+            log,
+        )
+        remoteHost.inFront = screen != null
+        remoteHost.start()
         running = this
     }
 
@@ -335,6 +352,7 @@ class PlaybackService : MediaLibraryService() {
         if (running === this) running = null
         handler.removeCallbacksAndMessages(null)
         bluetoothWatch.unregister(this)
+        remoteHost.stop()
         player.release()
         session?.let(::release)
         session = null
@@ -396,6 +414,33 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    // PlayerService's RemoteControlServer.Listener; the commands are handled from step 5 on
+    private inner class RemoteListener : RemoteServer.Listener {
+        override fun onRemoteCommand(command: RemoteCommand) = M4Application.log.v(TAG, "onRemoteCommand() $command")
+
+        override fun remoteStatus(): RemoteStatus = this@PlaybackService.remoteStatus()
+
+        override fun onRemoteConnectionChanged() {}
+    }
+
+    // PlayerController.getRemoteStatus of K4's active controller, the one that last played and isn't released, else
+    // K4's empty status: M4's one engine, while the session shows a playlist
+    private fun remoteStatus(): RemoteStatus {
+        if (player.showsNoPlaylist) return RemoteStatus()
+        val position = engine.player.currentPosition
+        val url = engine.url
+        return RemoteStatus(
+            active = true,
+            title = if (url.isEmpty()) "" else LibraryText.formatFileName(url),
+            position = if (position == C.TIME_UNSET) 0L else position,
+            duration = engine.playingDuration,
+            playing = engine.player.playWhenReady,
+            repeat = engine.isSeekRepeat,
+            repeatFast = engine.isSeekRepeatFast,
+            speed = engine.playbackSpeed,
+        )
+    }
+
     // K4's debug toasts for the repeat and shuffle buttons (P4-D10)
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
@@ -415,7 +460,8 @@ class PlaybackService : MediaLibraryService() {
      * picture-in-picture, and told when the volume turned down to 0 paused the file its player plays there, as K4's
      * controller in the activity reads the window and exits M4 itself, and when the night's asleep check stopped that
      * file at its end, as K4's controller tells its PlayerFragment (row 280). Told to toggle the screen's brightness for the
-     * repeat button, and to play an item a car picked.
+     * repeat button, and to play an item a car picked. While one is set, M4 is in front for the remote control server's
+     * Wi-Fi locks, as K4's RemoteControlServer.foreground from MainActivity's onStart to its onStop.
      */
     interface Screen {
         fun sessionStopped()
@@ -452,6 +498,10 @@ class PlaybackService : MediaLibraryService() {
             private set
 
         var screen: Screen? = null
+            set(value) {
+                field = value
+                running?.remoteHost?.inFront = value != null
+            }
 
         // PlayerService.startService, from the screen's onCreate
         fun start(context: Context) {
