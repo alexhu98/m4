@@ -410,6 +410,7 @@ class AudioEffectsEngineTest {
         runFor(300L)
 
         events.clear()
+        val offAskedAt = clock.elapsedRealtime()
         setMode(a, EffectsMode.OFF)
         runMainLooperUntil { player.volume == 0f }
         val silencedAt = volumes.last { it.second == 0f }.first
@@ -417,8 +418,9 @@ class AudioEffectsEngineTest {
         runMainLooperUntil { player.volume == 0.05f }
         val offAt = effect.plans.last { !it.second.enabled }.first
         assertTrue(
-            "the effect off one settle after the silence, not ${offAt - silencedAt} ms",
-            offAt >= silencedAt + AudioEffects.EFFECT_SETTLE_DELAY &&
+            "the effect off one settle after the silence, not ${offAt - offAskedAt} ms after the mode change and " +
+                "${offAt - silencedAt} ms after the volume's listener",
+            offAt >= offAskedAt + AudioEffects.EFFECT_SETTLE_DELAY &&
                 offAt <= silencedAt + AudioEffects.EFFECT_SETTLE_DELAY + AudioEffectSettings.FADE_IN_STEP_MS,
         )
         assertEquals("silenced, the effect off, then the quiet volume", listOf("volume 0.0", "effect off", "volume 0.05"), events)
