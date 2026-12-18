@@ -1,12 +1,20 @@
 package com.prettygoodcomputing.m4.list
 
 import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.MotionEvent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -62,6 +70,7 @@ const val SORT_BUTTON_TAG = "sort-button"
 const val FLAG_ALL_FINISHED_TAG = "flag-all-finished"
 const val DELETE_ALL_FINISHED_TAG = "delete-all-finished"
 const val MENU_BUTTON_TAG = "menu-button"
+const val REMOTE_INDICATOR_TAG = "remote-indicator"
 
 // ThemeOverlay.AppCompat.Dark's textColorSecondary, K4's toolbar subtitle
 private val SUBTITLE_COLOR = Color(0xB3FFFFFF)
@@ -69,7 +78,7 @@ private val SUBTITLE_COLOR = Color(0xB3FFFFFF)
 /**
  * MainActivity.updateActionBarImpl's subtitle: "finished / total" (or the total when none is finished), the folder's
  * size and the volume's free space, each only when above 0; a no-break space when there is none, so the title keeps
- * its place. Row 314's Remote glyph after it is Phase 6.
+ * its place.
  */
 fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): String {
     val parts = mutableListOf<String>()
@@ -88,13 +97,16 @@ fun listSubtitle(totals: FolderTotals, folder: String, freeFormat: String): Stri
             parts += freeFormat.format(LibraryText.formatFolderSize(freeSize))
         }
     }
-    return parts.joinToString(", ").ifEmpty { "\u00A0" }
+    return parts.joinToString(", ").ifEmpty { NO_SUBTITLE }
 }
+
+private const val NO_SUBTITLE = "\u00A0"
 
 /**
  * K4's AppCompat toolbar in landscape (app_bar_main.xml, menu_main.xml): 48 dp high, the drawer's icon in a 56 dp
  * navigation button at the start, the title (14 dp, medium) over the subtitle (12 dp) at 72 dp
- * (contentInsetStartWithNavigation), then Sort, Flag All Finished, Refresh and Delete All Finished as 48 dp actions at
+ * (contentInsetStartWithNavigation), the subtitle followed by K4 Remote's glyph while a remote is connected and the
+ * subtitle has its text (row 314), then Sort, Flag All Finished, Refresh and Delete All Finished as 48 dp actions at
  * the end, in K4's menu order, Sort calling onSortMenu as it opens its popup; Flag All Finished hides for a folder
  * whose name starts with "z" (MainActivity.updateActionBarImpl). A single tap anywhere but the icon and the actions
  * closes M4, a swipe right or left steps the brightness up or down and a long press calls onLongPress
@@ -119,6 +131,7 @@ internal fun ListToolbar(
     onExit: () -> Unit,
     onBrightness: (brighter: Boolean) -> Unit,
     onLongPress: () -> Unit = {},
+    remoteConnected: Boolean = false,
 ) {
     val density = LocalDensity.current
     Row(
@@ -165,17 +178,7 @@ internal fun ListToolbar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    subtitle,
-                    modifier = Modifier.testTag(LIST_SUBTITLE_TAG),
-                    style = TextStyle(
-                        color = SUBTITLE_COLOR,
-                        fontSize = with(density) { 12.dp.toSp() },
-                        platformStyle = TEXT_VIEW_PADDING,
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Subtitle(subtitle, remoteConnected && subtitle != NO_SUBTITLE)
             }
         }
         var sorting by remember { mutableStateOf(false) }
@@ -213,6 +216,47 @@ internal fun ListToolbar(
             onDeleteAllFinished,
         )
     }
+}
+
+// 12 dp in K4's 70% white; with the remote's glyph, K4's RemoteIndicator.Span appended: a space then the glyph, as tall
+// as the capitals of the default typeface's paint, its bottom on the baseline
+@Composable
+private fun Subtitle(subtitle: String, remoteGlyph: Boolean) {
+    val density = LocalDensity.current
+    val fontSize = with(density) { 12.dp.toSp() }
+    val style = TextStyle(color = SUBTITLE_COLOR, fontSize = fontSize, platformStyle = TEXT_VIEW_PADDING)
+    if (!remoteGlyph) {
+        Text(subtitle, Modifier.testTag(LIST_SUBTITLE_TAG), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    val textSize = with(density) { fontSize.toPx() }
+    val paint = remember(textSize) {
+        Paint().apply {
+            this.textSize = textSize
+            typeface = Typeface.DEFAULT
+        }
+    }
+    val space = paint.measureText(" ")
+    val glyphHeight = RemoteIndicator.capHeight(paint)
+    val placeholder = with(density) {
+        Placeholder((space + RemoteIndicator.width(glyphHeight)).toSp(), glyphHeight.toSp(), PlaceholderVerticalAlign.AboveBaseline)
+    }
+    val glyph = InlineTextContent(placeholder) {
+        Canvas(Modifier.fillMaxSize().testTag(REMOTE_INDICATOR_TAG)) {
+            with(RemoteIndicator) { drawGlyph(space, size.height, size.height, SUBTITLE_COLOR) }
+        }
+    }
+    Text(
+        buildAnnotatedString {
+            append(subtitle)
+            appendInlineContent(REMOTE_INDICATOR_TAG, " ")
+        },
+        Modifier.testTag(LIST_SUBTITLE_TAG),
+        style = style,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        inlineContent = mapOf(REMOTE_INDICATOR_TAG to glyph),
+    )
 }
 
 // a 48 dp action button with its 24 dp icon and a borderless ripple

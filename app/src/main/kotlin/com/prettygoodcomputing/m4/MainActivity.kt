@@ -139,6 +139,9 @@ class MainActivity : ComponentActivity() {
     // plays with its folder, how long it shows and its time
     private var autoPlayBarName by mutableStateOf("")
     private var autoPlayBarShown by mutableStateOf(false)
+
+    // RemoteControlServer.connected, read by updateActionBarImpl
+    private var remoteConnected by mutableStateOf(false)
     private var autoPlayBarItem: Pair<String, String>? = null
     private var autoPlayBarMillis = 0L
     private var autoPlayBarTime: Cancelable? = null
@@ -200,6 +203,7 @@ class MainActivity : ComponentActivity() {
                                 onSecondVolumeDownAtZero = ::secondVolumeDownAtZero,
                                 blankScreenShown = { blankScreen.isShown },
                                 onRevealBlankScreen = blankScreen::remove,
+                                remoteConnected = { remoteConnected },
                             )
                         },
                     ) {
@@ -332,7 +336,7 @@ class MainActivity : ComponentActivity() {
     // Untouched at night, the player's file stopped at its end: PlayerFragment.onPlayerNonInteractive's finish(true, true),
     // the player stopped and closed to the blank screen in quiet mode, else M4 closed.
     // The repeat button's onBrightnessControl toggles the brightness, list or player. A car's onPlayFromMediaId plays
-    // the item
+    // the item. onRemoteConnectionChanged updates the toolbar's glyph
     private val sessionScreen = object : PlaybackService.Screen {
         override fun sessionStopped() {
             if (player == null) exitApp(removeDeleted = true)
@@ -352,6 +356,10 @@ class MainActivity : ComponentActivity() {
         override fun toggleBrightness() = brightness.toggle()
 
         override fun playFromCar(url: String) = playPicked(url)
+
+        override fun remoteConnectionChanged(connected: Boolean) {
+            remoteConnected = connected
+        }
     }
 
     // the onPlayFromMediaId branches: with the player showing, an item of the folder it plays from plays in its playlist,
@@ -373,11 +381,13 @@ class MainActivity : ComponentActivity() {
         play(url, list.fileList(folder))
     }
 
-    // MainActivity.onStart: with auto play, a playlist pushed to the background goes back to the player if the service
-    // gives it, else it stops (P4-D03) and the auto-play bar plays the last file
+    // MainActivity.onStart: the toolbar's glyph as the remote is connected now, its changes missed while stopped; with
+    // auto play, a playlist pushed to the background goes back to the player if the service gives it, else it stops
+    // (P4-D03) and the auto-play bar plays the last file
     override fun onStart() {
         super.onStart()
         PlaybackService.screen = sessionScreen
+        remoteConnected = PlaybackService.remoteConnected
         registerScreenOffReceiver()
         val fromNotification = intent?.action == Intent.ACTION_VIEW && !intent?.dataString.isNullOrEmpty()
         val autoPlay = AutoPlay.isOn(M4Application.timeProfile.dayTimeAutoPlay(), fromNotification, isInMultiWindowMode, autoPlayCancelled)

@@ -1,10 +1,16 @@
 package com.prettygoodcomputing.m4.list
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
@@ -65,7 +71,8 @@ import org.robolectric.annotation.GraphicsMode
  * The list's toolbar, play button and volume keys on Robolectric at xhdpi (2 px per dp) over the real saved data,
  * FileLists and FolderTotals, with SAF folders faked: the title and subtitle, Refresh, the play button, its ring and
  * its long press, the toolbar tap, volume up and down, with the blank screen's and the second press at 0's callbacks, the
- * media keys. The keys go through the activity's window. File names are synthetic.
+ * media keys, and the connected remote's glyph after the subtitle. The keys go through the activity's window. File names
+ * are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -101,6 +108,7 @@ class ListToolbarTest {
     private var blank = false
     private var reveals = 0
     private var secondPresses = 0
+    private var remoteConnected by mutableStateOf(false)
 
     private val volume = object : PlayerVolume {
         override val volume get() = level
@@ -146,6 +154,7 @@ class ListToolbarTest {
                     blank = false
                     reveals++
                 },
+                remoteConnected = { remoteConnected },
             )
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
@@ -209,6 +218,66 @@ class ListToolbarTest {
         compose.onNodeWithTag(LIST_TITLE_TAG).assertTextEquals("M4")
         subtitle().assertTextEquals("\u00A0")
     }
+
+    @Test
+    @Covers(314)
+    fun aConnectedRemotesGlyphFollowsTheSubtitleAfterASpaceAsTallAsItsCapitalsOnItsBaselineInItsColour() {
+        list(folderU)
+        remoteConnected = true
+        show(folderU)
+        compose.onNodeWithTag(REMOTE_INDICATOR_TAG).assertIsDisplayed()
+
+        val image = subtitle().captureToImage().asAndroidBitmap()
+        val lit = (0 until image.width).filter { x -> (0 until image.height).any { y -> Color.red(image.getPixel(x, y)) > LIT } }
+        val glyphStart = lit.last { it - 1 !in lit && lit.any { x -> x < it } }
+        val textEnd = lit.last { it < glyphStart }
+        val paint = Paint().apply {
+            textSize = 12f * DENSITY
+            typeface = Typeface.DEFAULT
+        }
+        val space = paint.measureText(" ")
+        val capHeight = -paint.ascent() * 0.75f
+        assertTrue("gap ${glyphStart - textEnd} after a space of $space", glyphStart - textEnd - 1 in (space - 2).toInt()..(space + 3).toInt())
+        // "10.7G Free": every letter stands on the baseline
+        val textRows = rows(image, 0 until glyphStart)
+        val glyphRows = rows(image, glyphStart until image.width)
+        assertTrue("bottom ${glyphRows.last} on the text's ${textRows.last}", glyphRows.last - textRows.last in -1..1)
+        assertTrue("height ${glyphRows.count()} as the capitals' $capHeight", glyphRows.count() - capHeight in -1.5f..1.5f)
+        assertTrue("width ${lit.last() - glyphStart + 1}", lit.last() - glyphStart + 1 - capHeight * GLYPH_RATIO in -1.5f..1.5f)
+        // the dot's middle, solid, in the subtitle's 70% white over the toolbar
+        val dot = Color.red(image.getPixel((glyphStart + lit.last()) / 2, glyphRows.last - (capHeight * 4.5f / 19f).toInt()))
+        assertTrue("dot $dot", dot in 184..194)
+    }
+
+    @Test
+    @Covers(314)
+    fun withNoSubtitleTextAConnectedRemoteShowsNoGlyph() {
+        remoteConnected = true
+        show()
+        subtitle().assertTextEquals("\u00A0")
+        compose.onNodeWithTag(REMOTE_INDICATOR_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @Covers(314)
+    fun theGlyphComesAndGoesWithTheRemotesConnection() {
+        list(folderU)
+        remoteConnected = false
+        show(folderU)
+        subtitle().assertTextEquals("10.7G Free")
+        compose.onNodeWithTag(REMOTE_INDICATOR_TAG).assertDoesNotExist()
+
+        remoteConnected = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(REMOTE_INDICATOR_TAG).assertIsDisplayed()
+        remoteConnected = false
+        compose.waitForIdle()
+        compose.onNodeWithTag(REMOTE_INDICATOR_TAG).assertDoesNotExist()
+    }
+
+    // the rows in which any pixel of the columns is lit
+    private fun rows(image: Bitmap, columns: IntRange) =
+        (0 until image.height).filter { y -> columns.any { x -> Color.red(image.getPixel(x, y)) > LIT } }.let { it.first()..it.last() }
 
     @Test
     @Covers(20)
@@ -458,5 +527,14 @@ class ListToolbarTest {
 
         // well past GestureDetector's double-tap timeout, which confirms a single tap
         const val TAP_CONFIRM_MILLIS = 1_000L
+
+        // xhdpi
+        const val DENSITY = 2f
+
+        // a pixel of the subtitle's text or the glyph over the toolbar's #222222
+        const val LIT = 80
+
+        // the glyph's path is 15.55 wide and 19 tall
+        const val GLYPH_RATIO = 15.55f / 19f
     }
 }

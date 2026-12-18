@@ -179,7 +179,7 @@ private const val PLAY_BUTTON_RETURN_MILLIS = 200L
  * focus, as MainActivity.onKeyDown's list branch, even under the blank screen, which volume up removes through
  * onRevealBlankScreen while blankScreenShown, and so do the media keys, which go to onMediaButton and
  * onMediaButtonRelease, as K4's session sends them to MainActivity's list branch. The toolbar's long press calls
- * onToolbarLongPress.
+ * onToolbarLongPress, and its subtitle shows K4 Remote's glyph while remoteConnected.
  * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
  * Back closes the drawer, or else ends selection mode, or else calls onBack (MainActivity's onBackPressedCallback).
  * onExit is the list's own exits, which keep deleted records; onExitApp is the drawer's Exit. While active is false, as
@@ -215,6 +215,7 @@ fun ListScreen(
     onSecondVolumeDownAtZero: () -> Unit = {},
     blankScreenShown: () -> Boolean = { false },
     onRevealBlankScreen: () -> Unit = {},
+    remoteConnected: () -> Boolean = { false },
     effectsSupported: Boolean = AudioEffects.isSupported(),
     thumbnails: ListThumbnails = remember {
         ListThumbnails({ M4Application.timeProfile.thumbnailsEnabled() }, { M4Application.thumbnailLoader })
@@ -309,6 +310,7 @@ fun ListScreen(
                             onExit = onExit,
                             onBrightness = brightness::step,
                             onLongPress = onToolbarLongPress,
+                            remoteConnected = remoteConnected(),
                         )
                     }
                     FolderPages(model, active, thumbnails)

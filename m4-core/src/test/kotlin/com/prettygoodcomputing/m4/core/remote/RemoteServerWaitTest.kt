@@ -114,6 +114,7 @@ class RemoteServerWaitTest {
     }
 
     @Test
+    @Covers(314)
     fun anyAcceptedRequestKeepsTheRemoteConnectedForThirtySeconds() {
         rig.status()
         assertTrue(rig.server.connected)
@@ -127,6 +128,7 @@ class RemoteServerWaitTest {
     }
 
     @Test
+    @Covers(315)
     fun disconnectEndsTheConnectionAndWifiAtOnce() {
         setInFront(true)
         rig.command(RemoteProtocol.COMMAND_TAP)
@@ -172,6 +174,7 @@ class RemoteServerWaitTest {
     }
 
     @Test
+    @Covers(315)
     fun wakeKeepsWifiAwakeAndIdleLetsItRelax() {
         setInFront(true)
         assertEquals(200, rig.post(RemoteProtocol.PATH_COMMAND + RemoteProtocol.COMMAND_WAKE).code)

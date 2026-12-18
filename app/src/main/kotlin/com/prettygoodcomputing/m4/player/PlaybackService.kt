@@ -442,7 +442,9 @@ class PlaybackService : MediaLibraryService() {
 
         override fun remoteStatus(): RemoteStatus = this@PlaybackService.remoteStatus()
 
-        override fun onRemoteConnectionChanged() {}
+        override fun onRemoteConnectionChanged() {
+            screen?.remoteConnectionChanged(remoteHost.server?.connected == true)
+        }
     }
 
     // PlayerController.getRemoteStatus of K4's active controller, the one that last played and isn't released, else
@@ -485,7 +487,8 @@ class PlaybackService : MediaLibraryService() {
      * repeat button, and to play an item a car picked. While one is set, M4 is in front for the remote control server's
      * Wi-Fi locks, as K4's RemoteControlServer.foreground from MainActivity's onStart to its onStop, and the server runs
      * with Allow remote control on, even in a service a stop left alive (P6-D34). Given every remote command, its swipes
-     * in px, while the background player gets none (row 318).
+     * in px, while the background player gets none (row 318), and told when a remote connects or leaves, for the list's
+     * glyph (row 314).
      */
     interface Screen {
         fun sessionStopped()
@@ -504,6 +507,8 @@ class PlaybackService : MediaLibraryService() {
         fun asleep() {}
 
         fun remoteCommand(command: RemoteCommand) {}
+
+        fun remoteConnectionChanged(connected: Boolean) {}
     }
 
     companion object {
@@ -530,6 +535,10 @@ class PlaybackService : MediaLibraryService() {
                 remoteHost.inFront = value != null
                 if (value != null) remoteHost.start()
             }
+
+        // RemoteControlServer.connected: a remote polled the running server within the last 30 s
+        val remoteConnected: Boolean
+            get() = running?.remoteHost?.server?.connected == true
 
         // PlayerService.startService, from the screen's onCreate
         fun start(context: Context) {
