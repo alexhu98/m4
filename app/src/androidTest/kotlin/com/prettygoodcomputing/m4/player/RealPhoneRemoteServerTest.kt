@@ -41,7 +41,7 @@ import org.junit.runner.RunWith
 class RealPhoneRemoteServerTest {
     private val device = DeviceSupport()
     private val nsdManager = device.context.getSystemService(NsdManager::class.java)
-    private var wasEnabled = false
+    private var wasEnabled: Boolean? = null
 
     @Before
     fun setUp() {
@@ -57,7 +57,7 @@ class RealPhoneRemoteServerTest {
         try {
             device.stopServiceAndDeleteClips()
         } finally {
-            device.onMain { M4Application.preferences.edit { putBoolean(RemoteServer.PREF_ENABLED, wasEnabled) } }
+            wasEnabled?.let { enabled -> device.onMain { M4Application.preferences.edit { putBoolean(RemoteServer.PREF_ENABLED, enabled) } } }
         }
     }
 

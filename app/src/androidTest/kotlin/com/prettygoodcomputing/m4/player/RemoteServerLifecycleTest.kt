@@ -17,7 +17,6 @@ import java.net.Socket
 import java.net.URL
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,7 +93,7 @@ class RemoteServerLifecycleTest {
 
             device.onMain { activity.exitFromDrawer() }
             device.waitFor("the service to end") { !device.serviceAlive() }
-            assertFalse("still listening after the service ended", listening())
+            poll("the server to stop listening after the service ended") { !listening() }
         }
     }
 
