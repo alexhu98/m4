@@ -59,8 +59,8 @@ import org.robolectric.Shadows.shadowOf
  * MainActivity.onRemoteCommand with the player showing, on Robolectric: the commands go through M4's own controller
  * (PlaybackConnection) to a real session over the engine, with Media3's fake renderers and a fake clock, as
  * GestureCommandsTest, and the overlay shows on the player screen's state as K4's showControls. With the list showing
- * nothing happens yet. long-16min.mp4 is a grey 16x16 frame at 1 fps for 960 s, every frame a key frame, so seeks land
- * where asked. File names are synthetic.
+ * nothing happens yet. long-16min.mp4 is a grey 16x16 frame at 1 fps for 960 s, every frame a key frame, so an exact
+ * seek lands where asked and any other on the whole second at or after it (keyFrameFrom). File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 class ScreenRemoteCommandsTest {
@@ -147,6 +147,8 @@ class ScreenRemoteCommandsTest {
     private val seekBarShown: Boolean
         get() = shown!!.content(connection, "").seekBarShown
 
+    private fun keyFrameFrom(position: Long): Long = (position + 999L) / 1_000L * 1_000L
+
     // the player screen opened on a and b through M4's controller, playing at about 2 min into a, its record's
     // position where the seek put it, the overlay hidden
     private fun playingAt2Min(): Pair<String, String> {
@@ -202,8 +204,8 @@ class ScreenRemoteCommandsTest {
         val start = player.currentPosition
         shown = newState()
         remote(RemoteProtocol.COMMAND_TAP)
-        val offset = PlaybackRules.seekForwardOffset(960_000L)
-        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in start + offset..start + offset + 1_000L)
+        val landing = keyFrameFrom(start + PlaybackRules.seekForwardOffset(960_000L))
+        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in landing..landing + 1_000L)
         assertTrue(overlayShown)
         assertFalse(seekBarShown)
 
@@ -287,7 +289,8 @@ class ScreenRemoteCommandsTest {
         // 120 px with no speed jumps 10 s, here from before the tap's seek, within 1.5 s of it
         remote(RemoteCommand.Jump(120f, 0f))
 
-        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in start + 10_000L..start + 11_000L)
+        val landing = keyFrameFrom(start + 10_000L)
+        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in landing..landing + 1_000L)
         assertTrue(overlayShown)
         assertTrue(seekBarShown)
     }
