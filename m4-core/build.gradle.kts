@@ -22,6 +22,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.nanohttpd)
     testImplementation(project(":test-fixtures"))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
