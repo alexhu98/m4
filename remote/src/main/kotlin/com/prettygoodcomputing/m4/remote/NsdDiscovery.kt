@@ -50,7 +50,9 @@ class NsdDiscovery(
     private var resolving = false
     private val found = ArrayDeque<NsdServiceInfo>()
 
-    override fun isRunning() = discoveryListeners.isNotEmpty()
+    override fun isRunning() = discoveryListeners.size == SERVICE_TYPES.size
+
+    fun isSearching() = discoveryListeners.isNotEmpty()
 
     override fun start() {
         for (type in SERVICE_TYPES) {
@@ -95,7 +97,7 @@ class NsdDiscovery(
     }
 
     override fun stop() {
-        if (isRunning()) {
+        if (isSearching()) {
             Log.v(TAG, "stop()")
         }
         for (listener in discoveryListeners.values) {
@@ -112,7 +114,7 @@ class NsdDiscovery(
 
     private fun resolveNext() {
         // NsdManager on older Android versions can only resolve one service at a time
-        if (resolving || !isRunning()) {
+        if (resolving || !isSearching()) {
             return
         }
         val serviceInfo = found.removeFirstOrNull() ?: return
@@ -134,7 +136,7 @@ class NsdDiscovery(
                     resolving = false
                     when {
                         address == null -> resolveNext()
-                        isRunning() -> onServerFound(address)
+                        isSearching() -> onServerFound(address)
                     }
                 }
             }

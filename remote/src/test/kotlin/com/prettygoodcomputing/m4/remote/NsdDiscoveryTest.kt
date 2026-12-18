@@ -78,7 +78,7 @@ class NsdDiscoveryTest {
         assertTrue(discovery.isRunning())
         assertEquals(2, discoveries.size)
         discovery.stop()
-        assertFalse(discovery.isRunning())
+        assertFalse(discovery.isSearching())
         assertEquals(discoveries, stopped)
         discovery.start()
         assertEquals(4, discoveries.size)
@@ -133,7 +133,8 @@ class NsdDiscoveryTest {
         discovery.start()
         k4Search().onStartDiscoveryFailed(RemoteProtocol.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
         idle()
-        assertTrue(discovery.isRunning())
+        assertFalse(discovery.isRunning())
+        assertTrue(discovery.isSearching())
         m4Search().onServiceFound(m4())
         idle()
         resolves.last().onServiceResolved(m4(host = "192.0.2.15"))
@@ -146,7 +147,9 @@ class NsdDiscoveryTest {
         discovery.start()
         m4Search().onStartDiscoveryFailed(M4RemoteService.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
         idle()
+        assertFalse(discovery.isRunning())
         discovery.start()
+        assertTrue(discovery.isRunning())
         assertEquals(listOf(RemoteProtocol.SERVICE_TYPE, M4RemoteService.SERVICE_TYPE, M4RemoteService.SERVICE_TYPE), discoveries.map { types[it] })
     }
 
@@ -157,7 +160,7 @@ class NsdDiscoveryTest {
         stopThrows = { it === k4Search() }
         discovery.stop()
         assertEquals(listOf(m4), stopped)
-        assertFalse(discovery.isRunning())
+        assertFalse(discovery.isSearching())
     }
 
     @Test
@@ -236,7 +239,7 @@ class NsdDiscoveryTest {
         m4Search().onStartDiscoveryFailed(M4RemoteService.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
         assertTrue(discovery.isRunning())
         idle()
-        assertFalse(discovery.isRunning())
+        assertFalse(discovery.isSearching())
         discovery.start()
         assertEquals(4, discoveries.size)
     }
@@ -262,6 +265,6 @@ class NsdDiscoveryTest {
         discovery.start()
         stopThrows = { true }
         discovery.stop()
-        assertFalse(discovery.isRunning())
+        assertFalse(discovery.isSearching())
     }
 }

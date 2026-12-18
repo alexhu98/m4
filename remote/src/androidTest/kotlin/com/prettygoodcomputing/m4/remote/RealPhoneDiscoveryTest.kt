@@ -44,7 +44,7 @@ class RealPhoneDiscoveryTest {
     private fun connectedToFoundAddress() {
         DeviceShell.waitFor("the player found", FIND_TIMEOUT) { phone.settings.address.let { it.isNotEmpty() && it != DeviceShell.UNREACHABLE_ADDRESS } }
         DeviceShell.waitFor("connected to the player", FIND_TIMEOUT) { read { it.model.control.poller.connected } }
-        assertFalse("still searching", read { it.discovery.isRunning() })
+        assertFalse("still searching", read { it.discovery.isSearching() })
     }
 
     @Test
@@ -52,7 +52,7 @@ class RealPhoneDiscoveryTest {
     fun foundK4ReplacesATypedAddress() {
         phone.settings.address = DeviceShell.UNREACHABLE_ADDRESS
         launch()
-        assertFalse("searching with an address saved", read { it.discovery.isRunning() })
+        assertFalse("searching with an address saved", read { it.discovery.isSearching() })
         connectedToFoundAddress()
     }
 
@@ -61,7 +61,7 @@ class RealPhoneDiscoveryTest {
     fun searchesOnOpenWithNoAddress() {
         phone.settings.address = ""
         launch()
-        assertTrue("not searching on open", read { it.discovery.isRunning() } || phone.settings.address.isNotEmpty())
+        assertTrue("not searching on open", read { it.discovery.isSearching() } || phone.settings.address.isNotEmpty())
         connectedToFoundAddress()
     }
 
@@ -79,9 +79,9 @@ class RealPhoneDiscoveryTest {
     fun stopsSearchingWhenTheRemoteLeaves() {
         phone.settings.address = ""
         val scenario = launch()
-        assertTrue("not searching on open", read { it.discovery.isRunning() } || phone.settings.address.isNotEmpty())
+        assertTrue("not searching on open", read { it.discovery.isSearching() } || phone.settings.address.isNotEmpty())
         scenario.moveToState(Lifecycle.State.CREATED)
-        assertFalse("still searching after leaving", read { it.discovery.isRunning() })
+        assertFalse("still searching after leaving", read { it.discovery.isSearching() })
         val address = phone.settings.address
         Thread.sleep(LATE_FIND_WAIT)
         assertEquals("found after leaving", address, phone.settings.address)
