@@ -28,3 +28,13 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
+
+tasks.withType<Test>().configureEach {
+    // -Pk4Contract=<k4 host:port>/<code>,<m4 host:port>/<code> runs RemoteContractTest against both servers, every time
+    val k4Contract = project.findProperty("k4Contract")?.toString().orEmpty()
+    systemProperty("m4.k4Contract", k4Contract)
+    if (k4Contract.isNotEmpty()) {
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
+}
