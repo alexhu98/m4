@@ -13,6 +13,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.prettygoodcomputing.m4.core.M4Log
@@ -238,6 +239,8 @@ class PlayerEngine(
     private var closedByStop = false
     private var pausedInError = false
     private var asleepStopped = false
+    private var loadPending = false
+    private var reloadedAfterError: String? = null
     private val cadence = SaveCadence()
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
@@ -306,6 +309,7 @@ class PlayerEngine(
         isStopped = false
         closedByStop = false
         pausedInError = false
+        loadPending = true
         playlist = Playlist.startingAt(url, files)
         currentIndex = 0
         this.url = url
@@ -922,6 +926,19 @@ class PlayerEngine(
         playNext(recreate = true, resume = resume)
     }
 
+    private fun retriesLoad(error: PlaybackException): Boolean =
+        loadPending && reloadedAfterError != url &&
+            (error as? ExoPlaybackException)?.type == ExoPlaybackException.TYPE_UNEXPECTED
+
+    private fun reloadAfterError(error: PlaybackException) {
+        val current = url
+        log.w(TAG, "onPlayerError() loads again", error)
+        log.logException(TAG, error)
+        reloadedAfterError = current
+        reload(current, !pausedInError)
+        playlistChangeListener?.invoke(current)
+    }
+
     private inner class Events : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) = updatePosition()
 
@@ -938,6 +955,8 @@ class PlayerEngine(
         // PlayerController.schedulePendingSeek
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY && prepared && !released) {
+                loadPending = false
+                reloadedAfterError = null
                 seeks.dropScheduled()
                 when (autoBounces()) {
                     true -> {
@@ -952,7 +971,9 @@ class PlayerEngine(
         override fun onPlayerError(error: PlaybackException) {
             if (prepared && !released && !closedByStop) {
                 val servers = servers
-                if (servers != null && FolderUrls.isStreamingLink(url) && error.errorCode in NETWORK_ERRORS) {
+                if (retriesLoad(error)) {
+                    reloadAfterError(error)
+                } else if (servers != null && FolderUrls.isStreamingLink(url) && error.errorCode in NETWORK_ERRORS) {
                     recoverStreamingServer(error, servers)
                 } else {
                     recoverPlayerError(error, !pausedInError)

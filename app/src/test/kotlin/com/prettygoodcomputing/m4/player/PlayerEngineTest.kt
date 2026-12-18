@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
@@ -36,6 +37,7 @@ import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.testing.Covers
 import com.prettygoodcomputing.m4.testing.FakeTimers
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Before
@@ -77,9 +79,22 @@ class PlayerEngineTest {
 
     // TimeProfile.quietMode
     private var quiet = false
+    private val videoDisableFailures = AtomicInteger()
+    private val videoEnableFailures = AtomicInteger()
     private val renderers = RenderersFactory { handler, video, audio, _, _ ->
         val clockHandler = clock.createHandler(handler.looper, null)
-        arrayOf(FakeVideoRenderer(clockHandler, video), FakeAudioRenderer(clockHandler, audio))
+        val failingVideo = object : FakeVideoRenderer(clockHandler, video) {
+            override fun onEnabled(joining: Boolean, mayRenderStartOfStream: Boolean) {
+                super.onEnabled(joining, mayRenderStartOfStream)
+                if (videoEnableFailures.getAndUpdate { maxOf(0, it - 1) } > 0) throw IllegalStateException("start failed")
+            }
+
+            override fun onDisabled() {
+                super.onDisabled()
+                if (videoDisableFailures.getAndUpdate { maxOf(0, it - 1) } > 0) throw IllegalStateException("flush failed")
+            }
+        }
+        arrayOf(failingVideo, FakeAudioRenderer(clockHandler, audio))
     }
     private val engine = PlayerEngine(
         context,
@@ -364,6 +379,53 @@ class PlayerEngineTest {
         assertEquals(good, player.currentMediaItem!!.mediaId)
         assertTrue(player.playWhenReady)
         assertEquals(1, errors.size)
+    }
+
+    @Test
+    @Covers(132)
+    fun aDecoderFailingToLetGoOfTheFileBeforeLoadsTheOpenedFileAgainUnmarked() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(position = 60_000L, duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        var playerErrors = 0
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playerErrors++
+            }
+        })
+
+        videoDisableFailures.set(1)
+        engine.open(b, listOf(a, b))
+        runMainLooperUntil { playerErrors == 1 && player.playerError == null && player.playbackState == Player.STATE_READY }
+        val readyAt = clock.elapsedRealtime()
+        runMainLooperUntil { clock.elapsedRealtime() >= readyAt + 2_000L }
+
+        assertFalse(files[b].error)
+        assertFalse(files[a].error)
+        assertEquals(b, engine.url)
+        assertEquals(b, player.currentMediaItem!!.mediaId)
+        assertTrue(player.isPlaying)
+        assertTrue("b plays on from its saved 1:00, not 6:00", player.currentPosition in 60_000L..70_000L)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    @Covers(132)
+    fun anUnexpectedErrorLoadingTheFileAgainMarksItAndPlaysTheNext() {
+        val bad = long("bad.mp4")
+        val good = long("good.mp4")
+        files.update(bad) { it.copy(position = 60_000L, duration = 960_000L) }
+        videoEnableFailures.set(2)
+        engine.open(bad, listOf(bad, good))
+
+        runMainLooperUntil { engine.url == good && player.playbackState == Player.STATE_READY }
+
+        assertEquals(360_000L, files[bad].position)
+        assertTrue(files[bad].error)
+        assertEquals(good, player.currentMediaItem!!.mediaId)
+        assertEquals(2, errors.size)
     }
 
     @Test
