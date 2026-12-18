@@ -7,7 +7,7 @@ import kotlin.math.max
  * Where a touch lands on the player's gesture panel (PlayerFragment.determineEventType): the side strips, the seek
  * columns beside them, top half forward and bottom half back, quiet mode's back buttons on the top strip beside the
  * columns, the top strip, a turned video's big button, the middle half and the rest. K4's left and right columns and
- * back buttons differ only in the drawer's side (row 144, Later), so each pair shares a zone.
+ * back buttons differ only in the drawer's side (row 144, Drop), so each pair shares a zone.
  */
 enum class PanelZone { LEFT_EDGE, RIGHT_EDGE, SEEK_TOP, SEEK_BOTTOM, TOP_BACK, TOP_EDGE, BIG_BUTTON, CENTER, ANY }
 
@@ -75,7 +75,7 @@ sealed interface GestureAction {
  * App.convertDpToPixel does. The top strip's long press asks for picture-in-picture, which the screen turns off in quiet
  * mode (row 153). Quiet mode adds the top strip's back buttons and the side strips' top corners, and turns a plain
  * swipe up or down from a column into the previous or next file, which outside it does nothing (the drawer rows 158,
- * 159 are Later); the holds are PanelHolds'.
+ * 159 are Drop); the holds are PanelHolds'.
  */
 class PlayerGestures(densityDpi: Int) {
     private val swipeMinDistance = dpToPx(SWIPE_MIN_DISTANCE_DP, densityDpi)
@@ -173,7 +173,7 @@ class PlayerGestures(densityDpi: Int) {
 
     /**
      * onFling on the panel, by the zone the swipe started in. From the right strip, up or down steps the brightness
-     * outside quiet mode (row 162; in quiet mode the side strips' swipe up is the Later drawer row 177), and from the
+     * outside quiet mode (row 162; in quiet mode the side strips' swipe up is the dropped drawer row 177), and from the
      * left strip nothing; from the top strip and its back buttons, left or right lowers or raises the volume (row 154).
      * Those need no known duration. Elsewhere nothing while the file's saved duration is unknown; sideways jumps; up or
      * down after more than 64 dp sideways plays the previous or next file, marking this one finished when the swipe
