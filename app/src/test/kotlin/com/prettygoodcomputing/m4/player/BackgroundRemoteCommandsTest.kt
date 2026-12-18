@@ -138,10 +138,10 @@ class BackgroundRemoteCommandsTest {
         files.update(b) { it.copy(duration = 960_000L) }
         engine.open(a, listOf(a, b))
         ready()
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
         engine.push()
         engine.seek(SeekAction.SeekTo(120_000L))
         run(player).untilPositionAtLeast(120_500L)
-        runMainLooperUntil { files[a].position >= 120_000L }
         return a to b
     }
 
