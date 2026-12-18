@@ -146,6 +146,20 @@ class PictureInPictureScreenTest {
     }
 
     @Test
+    fun theRemotesTwistInPictureInPictureTurnsTheRecordButShowsTheVideoUpright() {
+        setPictureInPicture(true)
+        compose.runOnIdle { state.pinch(1.0f, 90f) }
+        idle(ANIMATION_END_MILLIS)
+        assertTrue(controls.isRotated)
+        assertEquals(VideoZoom(ResizeMode.ZOOM, 1.0f, 0.0f, 0.0f), zoom.zoom)
+        assertEquals(0.0f, zoom.rotation.value)
+
+        setPictureInPicture(false)
+        assertEquals(-90.0f, zoom.zoom.rotation)
+        assertEquals(ResizeMode.FIT, zoom.zoom.resizeMode)
+    }
+
+    @Test
     fun leavingPictureInPictureFitsTheVideoAgain() {
         controls.saveZoom(ResizeMode.FIT, 1.3f)
         setPictureInPicture(true)

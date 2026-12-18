@@ -385,7 +385,7 @@ fun PlayerScreen(
     val touches = remember(context, controls, state, volume, brightness, zoom) {
         PlayerTouches(
             context, controls, state, volume, brightness, zoom, currentDisplay, finish, exitOrBlankScreen, push, pictureInPictureByLongPress,
-            currentQuietMode, currentEffects,
+            currentWindow, currentQuietMode, currentEffects,
         )
     }
     DisposableEffect(touches) {
@@ -571,6 +571,7 @@ private class PlayerTouches(
     private val onExitOrBlankScreen: State<() -> Unit>,
     private val onPushToBackground: State<() -> Unit>,
     private val enterPictureInPicture: State<() -> Boolean>,
+    private val window: State<PictureInPictureWindow>,
     private val quietMode: State<() -> Boolean>,
     private val effects: State<PlayerEffects>,
 ) : GestureDetector.SimpleOnGestureListener() {
@@ -737,7 +738,8 @@ private class PlayerTouches(
     private fun turn() {
         if (controls.url.isEmpty()) return
         controls.toggleRotated()
-        ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), videoInput())?.let { zoom.change(ZoomChange(it, save = false)) }
+        val input = videoInput().copy(inPictureInPicture = window.value.isInPictureInPicture)
+        ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), input)?.let { zoom.change(ZoomChange(it, save = false)) }
         state.updateControls(controls)
     }
 
