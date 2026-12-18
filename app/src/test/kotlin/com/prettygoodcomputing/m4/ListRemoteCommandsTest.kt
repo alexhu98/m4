@@ -334,6 +334,24 @@ class ListRemoteCommandsTest {
     }
 
     @Test
+    fun onceStopHasM4FinishingTheListTakesNoMoreCommands() {
+        val files = writeAll("a.mp4", "b.mp4", "c.mp4")
+        launch(files, selected = files[1])
+        remote(RemoteProtocol.COMMAND_STOP)
+        assertTrue(finishing())
+        quiet = true
+
+        remote(RemoteProtocol.COMMAND_TAP)
+        remote(RemoteProtocol.COMMAND_VOLUME_UP)
+        next(150f)
+        remote(RemoteProtocol.COMMAND_BLANK)
+
+        assertEquals("nothing played", emptyList<Pair<String, List<String>>>(), plays)
+        assertEquals(files[1], selected())
+        assertFalse(blankScreenShown())
+    }
+
+    @Test
     @Covers(335)
     fun inQuietModeBlankFadesTheBlankScreenInOverTheListUnmuted() {
         launch(writeAll("a.mp4"))

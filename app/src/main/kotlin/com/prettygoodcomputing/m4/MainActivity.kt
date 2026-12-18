@@ -374,7 +374,8 @@ class MainActivity : ComponentActivity() {
     // Untouched at night, the player's file stopped at its end: PlayerFragment.onPlayerNonInteractive's finish(true, true),
     // the player stopped and closed to the blank screen in quiet mode, else M4 closed.
     // The repeat button's onBrightnessControl toggles the brightness, list or player. A car's onPlayFromMediaId plays
-    // the item. onRemoteConnectionChanged updates the toolbar's glyph, and onRemoteCommand takes the remote's commands
+    // the item. onRemoteConnectionChanged updates the toolbar's glyph, and onRemoteCommand takes the remote's commands,
+    // the list's none once the screen is finishing, as a push or an exit leaves it until onStop (P5-D55)
     private val sessionScreen = object : PlaybackService.Screen {
         override fun sessionStopped() {
             if (player == null) exitApp(removeDeleted = true)
@@ -399,7 +400,9 @@ class MainActivity : ComponentActivity() {
             remoteConnected = connected
         }
 
-        override fun remoteCommand(command: RemoteCommand) = remoteCommands.onRemoteCommand(command)
+        override fun remoteCommand(command: RemoteCommand) {
+            if (player != null || !isFinishing) remoteCommands.onRemoteCommand(command)
+        }
     }
 
     // the onPlayFromMediaId branches: with the player showing, an item of the folder it plays from plays in its playlist,

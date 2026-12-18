@@ -17,6 +17,7 @@ object SelectionSwipe {
         val velocityFactor = speed * speed
         // a swipe longer than a row counts for more the faster it goes, so a fast full swipe travels far
         val longFastBoost = max(1f, distanceRows).pow(min(LONG_FAST_BOOST_MAX, speed - 1f))
-        return max(1, (distanceRows * velocityFactor * longFastBoost).roundToInt())
+        val rows = distanceRows * velocityFactor * longFastBoost
+        return if (rows.isNaN()) 1 else max(1, rows.roundToInt())
     }
 }

@@ -23,6 +23,11 @@ class SelectionSwipeTest {
     }
 
     @Test
+    fun aSwipeWithNoDistanceAndASpeedPastFloatsRangeMovesOneRow() {
+        assertEquals(1, SelectionSwipe.getRows(0f, 1e23f))
+    }
+
+    @Test
     fun shortFastFlickMovesMoreThanOneRow() {
         assertTrue(SelectionSwipe.getRows(120f, 4000f) > 1)
     }
