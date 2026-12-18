@@ -46,8 +46,9 @@ object M4RemoteService {
         return "$address:$PORT"
     }
 
-    private fun interfaces(): List<Interface> = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
-        .map { Interface(it.name, it.isUp, it.isLoopback, it.inetAddresses.toList()) }
+    private fun interfaces(): List<Interface> =
+        runCatching { NetworkInterface.getNetworkInterfaces()?.toList().orEmpty() }.getOrDefault(emptyList())
+            .mapNotNull { runCatching { Interface(it.name, it.isUp, it.isLoopback, it.inetAddresses.toList()) }.getOrNull() }
 }
 
 /**
