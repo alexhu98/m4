@@ -71,7 +71,7 @@
 {"n":70,"pick":"port","phase":5,"test":"U"},
 {"n":71,"pick":"port","phase":3,"test":"R"},
 {"n":72,"pick":"port","phase":3,"test":"R"},
-{"n":73,"pick":"later","phase":null,"test":null},
+{"n":73,"pick":"drop","phase":null,"test":null},
 {"n":74,"pick":"drop","phase":null,"test":null},
 {"n":75,"pick":"port","phase":2,"test":"C"},
 {"n":76,"pick":"port","phase":5,"test":"U"},
