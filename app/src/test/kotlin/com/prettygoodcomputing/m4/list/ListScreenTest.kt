@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,6 +29,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
@@ -41,6 +44,8 @@ import com.prettygoodcomputing.m4.testing.FakeLocalFolders
 import com.prettygoodcomputing.m4.testing.FakeStreamingFolders
 import java.time.Duration
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -281,6 +286,136 @@ class ListScreenTest {
         compose.onNodeWithTag(selected).assertDoesNotExist()
     }
 
+    // rows 100 to 199 shown from the top, the spinner gone, and the frames stepped by hand
+    private fun showHundredRows(): List<String> {
+        val urls = (100..199).map { url(folderT, "clip $it.mp4") }
+        list(folderT, *(100..199).map { "clip $it.mp4" }.toTypedArray())
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY + 2 * FRAME_MILLIS)
+        compose.mainClock.autoAdvance = false
+        frame()
+        compose.onNodeWithTag(urls[0]).assertIsDisplayed()
+        return urls
+    }
+
+    // the rows' stride in px, a row and its divider
+    private fun stride(urls: List<String>): Float =
+        bounds(urls[1]).top - bounds(urls[0]).top
+
+    private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    // the page's scroll in px, from a row placed in the page: its index times the stride, less its top in the page
+    private fun scrolled(urls: List<String>, stride: Float): Float {
+        val page = compose.onNodeWithTag(FOLDER_PAGE_TAG).fetchSemanticsNode()
+        val row = page.children.first {
+            it.layoutInfo.isPlaced && it.config.getOrNull(SemanticsProperties.TestTag) in urls && !it.boundsInRoot.isEmpty
+        }
+        return urls.indexOf(row.config[SemanticsProperties.TestTag]) * stride - (row.positionInRoot.y - page.positionInRoot.y)
+    }
+
+    // the indices of the rows wholly in the page
+    private fun wholeRows(urls: List<String>): List<Int> {
+        val page = compose.onNodeWithTag(FOLDER_PAGE_TAG).fetchSemanticsNode()
+        val top = page.positionInRoot.y
+        return page.children.filter {
+            it.layoutInfo.isPlaced && it.config.getOrNull(SemanticsProperties.TestTag) in urls &&
+                it.positionInRoot.y >= top && it.positionInRoot.y + it.size.height <= top + page.size.height
+        }.map { urls.indexOf(it.config[SemanticsProperties.TestTag]) }.sorted()
+    }
+
+    // the remote selects url and the glide is followed frame by frame until well past its longest length: the scroll
+    // before it, then at each frame
+    private fun glide(urls: List<String>, stride: Float, url: String): List<Float> {
+        val scrolls = mutableListOf(scrolled(urls, stride))
+        compose.runOnIdle { model.selectFromRemote(url) }
+        repeat((ListRules.SMOOTH_SCROLL_MAX_MILLIS / FRAME_MILLIS + 6).toInt()) {
+            frame()
+            scrolls += scrolled(urls, stride)
+        }
+        return scrolls
+    }
+
+    // the glide lasts millis on DecelerateInterpolator(2)'s curve: from the frame it starts moving, each frame's share
+    // of the way lies on the curve within a frame either side (and a px), and the row ends in the middle of the page
+    private fun assertGlide(scrolls: List<Float>, millis: Int, url: String) {
+        val total = scrolls.last() - scrolls.first()
+        val moved = scrolls.indexOfFirst { abs(it - scrolls.first()) >= 1f }
+        assertTrue("it moves", moved > 0)
+        fun curve(frames: Int) = 1f - (1f - (frames * FRAME_MILLIS.toFloat() / millis).coerceIn(0f, 1f)).pow(4)
+        for (k in moved until scrolls.size) {
+            val frames = k - moved + 1
+            val low = curve(frames - 1) * total
+            val high = curve(frames + 1) * total
+            val done = scrolls[k] - scrolls.first()
+            assertTrue(
+                "frame $frames of a $millis ms glide: $done px of $total, not within ${minOf(low, high)}..${maxOf(low, high)}",
+                done in minOf(low, high) - 1f..maxOf(low, high) + 1f,
+            )
+        }
+        val ended = moved - 1 + (millis + FRAME_MILLIS.toInt() - 1) / FRAME_MILLIS.toInt() + 1
+        assertTrue("it ends within a frame of its length", ended < scrolls.size)
+        for (k in ended until scrolls.size) {
+            assertEquals("ended by frame ${k - moved + 1}", scrolls.last(), scrolls[k], 1f)
+        }
+        val page = compose.onNodeWithTag(FOLDER_PAGE_TAG).fetchSemanticsNode().boundsInRoot
+        val row = bounds(url)
+        assertEquals("in the middle", (page.height - row.height) / 2, row.top - page.top, 2f)
+    }
+
+    @Test
+    @Covers(329)
+    fun aRemoteMoveFarOffScreenGlidesTheSelectionToTheMiddleIn600ms() {
+        val urls = showHundredRows()
+        val stride = stride(urls)
+
+        val scrolls = glide(urls, stride, urls[60])
+
+        val distanceDp = (scrolls.last() - scrolls.first()) / DENSITY
+        assertTrue("past 1400 dp: $distanceDp", distanceDp > 1_400f)
+        assertEquals(ListRules.SMOOTH_SCROLL_MAX_MILLIS, ListRules.smoothScrollMillis(distanceDp))
+        assertGlide(scrolls, ListRules.SMOOTH_SCROLL_MAX_MILLIS, urls[60])
+        assertEquals(urls[60], model.highlight(folderT))
+    }
+
+    @Test
+    @Covers(329)
+    fun aRemoteMoveJustOffScreenGlidesFor250msAnd1msPer4DpEitherWayAndOneOnScreenDoesntScroll() {
+        val urls = showHundredRows()
+        val stride = stride(urls)
+        compose.runOnIdle { model.playerClosed(urls[50]) }
+        repeat(2) { frame() }
+        val below = urls[wholeRows(urls).last() + 2]
+
+        val down = glide(urls, stride, below)
+        val downDp = (down.last() - down.first()) / DENSITY
+        val downMillis = ListRules.smoothScrollMillis(downDp)
+        assertTrue("$downMillis ms", downMillis in ListRules.SMOOTH_SCROLL_MIN_MILLIS + 1 until ListRules.SMOOTH_SCROLL_MAX_MILLIS)
+        assertGlide(down, downMillis, below)
+
+        val onScreen = urls[urls.indexOf(below) + 1]
+        val still = glide(urls, stride, onScreen)
+        assertEquals("a row on screen doesn't scroll", still.first(), still.last(), 0f)
+
+        val above = urls[wholeRows(urls).first() - 2]
+        val up = glide(urls, stride, above)
+        val upDp = (up.first() - up.last()) / DENSITY
+        assertTrue("up: $upDp dp", upDp > 0f)
+        assertGlide(up, ListRules.smoothScrollMillis(upDp), above)
+    }
+
+    @Test
+    @Covers(18)
+    fun aSelectionThatIsntTheRemotesStillJumpsInOneFrame() {
+        val urls = showHundredRows()
+        compose.runOnIdle { model.playerClosed(urls[60]) }
+        frame()
+        frame()
+        compose.onNodeWithTag(urls[60]).assertIsDisplayed()
+        val placed = bounds(urls[60]).top
+        repeat(10) { frame() }
+        assertEquals("no glide", placed, bounds(urls[60]).top, 0f)
+    }
+
     @Test
     @Covers(19)
     fun pullingDownRescansTheFolderAndClearsTheSelectionButASwipeBetweenFoldersDoesnt() {
@@ -395,6 +530,7 @@ class ListScreenTest {
     private companion object {
         const val NOW = 1_700_000_000_000L
         const val FRAME_MILLIS = 16L
+        const val DENSITY = 2f
         const val BOOT_TIME = 10_000_000L
         const val MIB = 1024L * 1024L
         const val SD_UUID = "1A2B-3C4D"

@@ -100,4 +100,22 @@ class ListRulesTest {
         assertEquals(ListScroll(5 - (7 / 2 - 1), atBottom = false), ListRules.scrollToSelection(5, 10, 16, 40))
         assertEquals(ListScroll(0, atBottom = false), ListRules.scrollToSelection(1, 10, 16, 40))
     }
+
+    @Test
+    fun aSmoothScrollBringsTheRowToTheMiddle() {
+        // rows 100 px tall in a view 700 px tall, row 10 wholly on screen with its top at 20 px
+        assertEquals(20 + 20 * 100 - 300, ListRules.scrollToCenter(20, 10, 30, 100, 700))
+        assertEquals(20 - 5 * 100 - 300, ListRules.scrollToCenter(20, 10, 5, 100, 700))
+        assertEquals("a row already in the middle stays", 0, ListRules.scrollToCenter(300, 10, 10, 100, 700))
+    }
+
+    @Test
+    fun aSmoothScrollLasts250msAnd1msPer4DpUpTo600ms() {
+        assertEquals(250, ListRules.smoothScrollMillis(0f))
+        assertEquals(250, ListRules.smoothScrollMillis(3.9f))
+        assertEquals(350, ListRules.smoothScrollMillis(400f))
+        assertEquals(599, ListRules.smoothScrollMillis(1_399f))
+        assertEquals(600, ListRules.smoothScrollMillis(1_400f))
+        assertEquals(600, ListRules.smoothScrollMillis(10_000f))
+    }
 }

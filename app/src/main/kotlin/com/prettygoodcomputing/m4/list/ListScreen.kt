@@ -4,6 +4,7 @@ import android.media.AudioManager
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
@@ -17,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -115,6 +118,8 @@ import com.prettygoodcomputing.m4.player.PlayerVolume
 import com.prettygoodcomputing.m4.player.ScreenBrightness
 import com.prettygoodcomputing.m4.player.StreamVolume
 import com.prettygoodcomputing.m4.player.SystemBrightness
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -137,6 +142,7 @@ internal val TEXT_ERROR_COLOR = Color(0xFFFF0000)
 internal val SELECTION_BACKGROUND = Color(0xFF181818)
 private val MULTI_SELECTION_BACKGROUND = Color(0xFF343434)
 private val LIST_DIVIDER = Color(0xFF181818)
+private val SMOOTH_SCROLL_EASING = Easing { 1f - (1f - it).pow(4) }
 
 // a TextView's font padding above and below its lines, which sets K4's row height
 @Suppress("DEPRECATION")
@@ -548,10 +554,15 @@ private fun FolderPage(model: FolderListModel, folder: String, active: Boolean, 
     val listState = rememberLazyListState()
     val scrollRequest = model.scrollRequest(folder)
     var scrolledFor by rememberSaveable { mutableIntStateOf(0) }
+    val density = LocalDensity.current.density
     LaunchedEffect(scrollRequest) {
-        if (scrollRequest > scrolledFor) {
-            scrollToSelection(listState, files.indexOf(highlight), files.size)
-            scrolledFor = scrollRequest
+        if (scrollRequest.count > scrolledFor) {
+            val index = files.indexOf(highlight)
+            val layout = if (index >= 0) laidOut(listState, files.size) else null
+            scrolledFor = scrollRequest.count
+            if (layout != null) {
+                scrollToSelection(listState, layout, index, files.size, scrollRequest.smooth, density)
+            }
         }
     }
     LazyColumn(
@@ -587,17 +598,31 @@ private fun FolderPage(model: FolderListModel, folder: String, active: Boolean, 
     }
 }
 
-// FileItemsFragment.setSelectedItem's scroll, once the rows are laid out, from the rows wholly on screen
-private suspend fun scrollToSelection(listState: LazyListState, index: Int, size: Int) {
-    if (index < 0) {
-        return
-    }
-    val layout = snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount == size && it.visibleItemsInfo.isNotEmpty() }
+private suspend fun laidOut(listState: LazyListState, size: Int): LazyListLayoutInfo =
+    snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount == size && it.visibleItemsInfo.isNotEmpty() }
+
+// FileItemsFragment.setSelectedItem's scroll, from the rows wholly on screen; smooth, it glides the row to the middle
+// as smoothScrollToCenter, on DecelerateInterpolator(2)'s curve
+private suspend fun scrollToSelection(
+    listState: LazyListState,
+    layout: LazyListLayoutInfo,
+    index: Int,
+    size: Int,
+    smooth: Boolean,
+    density: Float,
+) {
     val whole = layout.visibleItemsInfo.filter {
         it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset
     }
     val scroll = ListRules.scrollToSelection(index, whole.firstOrNull()?.index ?: -1, whole.lastOrNull()?.index ?: -1, size)
         ?: return
+    if (smooth) {
+        val first = whole.first()
+        val dy = ListRules.scrollToCenter(first.offset, first.index, index, first.size, layout.viewportSize.height)
+        val millis = ListRules.smoothScrollMillis(abs(dy) / density)
+        listState.animateScrollBy(dy.toFloat(), tween(millis, easing = SMOOTH_SCROLL_EASING))
+        return
+    }
     listState.scrollToItem(scroll.index)
     if (scroll.atBottom) {
         val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scroll.index } ?: return

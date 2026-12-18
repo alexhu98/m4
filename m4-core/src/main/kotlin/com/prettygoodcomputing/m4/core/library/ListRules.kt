@@ -18,6 +18,9 @@ object ListRules {
     const val TIME_TO_USE_LAST_SELECTED_FOLDER = 5 * 60 * 1000L
     const val AUTO_REFRESH_TIME = 60 * 60 * 1000L
     const val PLAYLIST_ITEM_NEAR_ENDING = 5 * 60 * 1000L
+    const val SMOOTH_SCROLL_MIN_MILLIS = 250
+    const val SMOOTH_SCROLL_MAX_MILLIS = 600
+    const val SMOOTH_SCROLL_DP_PER_MS = 4f
 
     // the folder to open at launch: the last one, if data was saved in the last 5 min, else the first; times are wall clock
     fun launchFolderIndex(selectedFolders: List<String>, lastSelectedFolder: String, lastUpdateTime: Long, now: Long): Int {
@@ -51,6 +54,15 @@ object ListRules {
             false -> ListScroll(min(index + onScreen / 2 + 1, size - 1), atBottom = true)
         }
     }
+
+    // FileItemsFragment.smoothScrollToCenter: the scroll in px that brings row index to the middle of a view viewHeight
+    // tall, from the top and index of the first row wholly on screen and the rows' height
+    fun scrollToCenter(firstTop: Int, first: Int, index: Int, rowHeight: Int, viewHeight: Int): Int =
+        firstTop + (index - first) * rowHeight - (viewHeight - rowHeight) / 2
+
+    // FileItemsFragment.smoothScrollToCenter's length for a scroll of distanceDp: 250 ms and 1 ms per 4 dp, at most 600 ms
+    fun smoothScrollMillis(distanceDp: Float): Int =
+        (SMOOTH_SCROLL_MIN_MILLIS + distanceDp / SMOOTH_SCROLL_DP_PER_MS).toInt().coerceAtMost(SMOOTH_SCROLL_MAX_MILLIS)
 
     // marks all finished, or unmarks them if all already are; a file within 5 min of its end goes back to the start
     fun toggleFinished(items: List<FileItem>): List<FileItem> {

@@ -28,6 +28,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+// a page's latest request to scroll its selection into view, the count-th; smooth for a remote's move
+data class ScrollRequest(val count: Int, val smooth: Boolean)
+
 /**
  * The list screen's state, as K4's MainActivity and its FileItemsFragment pages hold it: the folders, the one on
  * screen, each folder's shown list and highlighted file, the selected file per folder (K4's mSelectedItemMap, saved
@@ -88,7 +91,7 @@ class FolderListModel(
     private val shown = mutableStateMapOf<String, List<String>>()
     private val pageSelections = mutableMapOf<String, String>()
     private val highlights = mutableStateMapOf<String, String>()
-    private val scrollRequests = mutableStateMapOf<String, Int>()
+    private val scrollRequests = mutableStateMapOf<String, ScrollRequest>()
 
     // per page, the place of a selected file that left its list: the index of the row shown in its place (P5-D63, P5-D101)
     private val leftPlaces = mutableMapOf<String, MutableMap<String, Int>>()
@@ -116,7 +119,7 @@ class FolderListModel(
 
     fun highlight(folder: String): String = highlights[folder] ?: selectedItems[folder].orEmpty()
 
-    fun scrollRequest(folder: String): Int = scrollRequests[folder] ?: 0
+    fun scrollRequest(folder: String): ScrollRequest = scrollRequests[folder] ?: ScrollRequest(0, smooth = false)
 
     // read in composition, so a row redraws on recordChanges
     fun record(url: String): FileItem {
@@ -252,10 +255,11 @@ class FolderListModel(
         return list[OppositeSelection.getIndex(list.size, list.indexOf(selectedItem())) { files[list[it]].finished }]
     }
 
-    // MainActivity.selectItemFromRemote's setSelectedItem and notifyDataSetChanged: the file selected and scrolled to
+    // MainActivity.selectItemFromRemote's setSelectedItem and notifyDataSetChanged with mSmoothScrollToSelection: the
+    // file selected and glided to the middle when off screen
     fun selectFromRemote(url: String) {
         setSelectedItem(url)
-        notifyDataSetChanged()
+        notifyDataSetChanged(smooth = true)
     }
 
     // MainActivity's onPlay media button in the list: the selected file with the page's list, only while it's listed
@@ -502,10 +506,10 @@ class FolderListModel(
     }
 
     // MainActivity.notifyDataSetChangedImpl: the page on screen selects the selected file again and redraws
-    fun notifyDataSetChanged() {
+    fun notifyDataSetChanged(smooth: Boolean = false) {
         val folder = currentFolder
         if (folder.isNotEmpty()) {
-            selectInPage(folder, selectedItem())
+            selectInPage(folder, selectedItem(), smooth)
         }
         recordChanges++
     }
@@ -527,7 +531,7 @@ class FolderListModel(
 
     // FileItemsFragment.setSelectedItem: a file no longer listed falls to the row shown in its place, or to the closest
     // one in the sort's order when the page never showed it; the selection scrolls into view
-    private fun selectInPage(folder: String, url: String) {
+    private fun selectInPage(folder: String, url: String, smooth: Boolean = false) {
         pageSelections[folder] = url
         if (url.isEmpty()) {
             return
@@ -542,7 +546,7 @@ class FolderListModel(
         pageSelections[folder] = selection
         highlights[folder] = selection
         if (selection in list) {
-            scrollRequests[folder] = scrollRequest(folder) + 1
+            scrollRequests[folder] = ScrollRequest(scrollRequest(folder).count + 1, smooth)
         }
     }
 
