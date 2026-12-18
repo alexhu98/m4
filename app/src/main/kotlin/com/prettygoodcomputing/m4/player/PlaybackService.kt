@@ -69,7 +69,7 @@ import java.util.UUID
  * (rows 260, 262, 263), and an item picked there pauses the background player and goes to M4's started screen, or with
  * none is saved as the last played file and M4 opens on it (row 259). An exit before the service took M4's start stops
  * it 10 s after it starts (P4-D58); a start M4 didn't send stops it at once unless something needs it (P4-D115). While
- * Allow remote control is on, it runs M4's remote control server, which ends with it (row 317).
+ * Allow remote control is on, it runs M4's remote control server, which ends with it or as it stops (row 317).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -150,6 +150,7 @@ class PlaybackService : MediaLibraryService() {
     private fun start() {
         handler.removeCallbacks(pendingStop)
         startedByM4 = true
+        remoteHost.start()
         engine.backgroundStopped()
         engine.screenStarted()
         if (session == null) session = newSession()
@@ -217,9 +218,11 @@ class PlaybackService : MediaLibraryService() {
         handler.postDelayed(pendingStop, PlaybackRules.serviceStopDelay(foregroundStarted))
     }
 
-    // PlayerService.stopForegroundService
+    // PlayerService.stopForegroundService; the server stops here rather than in onDestroy, which a binding Android keeps,
+    // as its media resumption's, would put off (P6-D34)
     private fun stopForegroundService() {
         handler.removeCallbacks(pendingStop)
+        remoteHost.stop()
         player.close()
         val released = session
         session = null

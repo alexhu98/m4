@@ -104,6 +104,9 @@ class RemoteHostTest {
         switch(false)
         switch(true)
         assertNull("started by the switch after the service stopped", host.server)
+
+        host.start()
+        assertTrue("started again with the service", checkNotNull(host.server).isAlive)
     }
 
     @Test

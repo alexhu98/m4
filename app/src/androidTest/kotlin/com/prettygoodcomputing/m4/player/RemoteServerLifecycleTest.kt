@@ -23,7 +23,8 @@ import org.junit.runner.RunWith
 
 /**
  * Row 317 on a device: with Allow remote control on, M4's server answers on its port with the pairing code while M4
- * is open, and closing M4 stops the service and the server with it. The switch is put back afterwards.
+ * is open, and closing M4 stops the service and the server with it, even while something still binds the service, as
+ * Android's media resumption does once M4 has played anything (P6-D34). The switch is put back afterwards.
  */
 @RunWith(AndroidJUnit4::class)
 class RemoteServerLifecycleTest {
@@ -92,8 +93,8 @@ class RemoteServerLifecycleTest {
             assertEquals(HttpURLConnection.HTTP_UNAUTHORIZED, status(wrongCode(code)).first)
 
             device.onMain { activity.exitFromDrawer() }
-            device.waitFor("the service to end") { !device.serviceAlive() }
-            poll("the server to stop listening after the service ended") { !listening() }
+            device.waitFor("the service to stop") { !device.serviceRunning() }
+            poll("the server to stop listening after the service stopped") { !listening() }
         }
     }
 
