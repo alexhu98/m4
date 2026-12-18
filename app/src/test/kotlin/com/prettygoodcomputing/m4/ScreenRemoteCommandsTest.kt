@@ -114,7 +114,9 @@ class ScreenRemoteCommandsTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun newState() = PlayerScreenState(now = clock::elapsedRealtime)
+    // the overlay's 30 s on a time of its own, which stands still: the playing engine's clock runs on whenever its
+    // playback thread waits, so on a slow runner it passed 30 s before a pause or a resume took hold
+    private fun newState() = PlayerScreenState(now = { 0L })
 
     private fun long(name: String): String {
         val file = File(folder.root, name)
