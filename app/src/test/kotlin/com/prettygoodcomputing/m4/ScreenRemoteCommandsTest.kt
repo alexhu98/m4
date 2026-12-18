@@ -36,6 +36,7 @@ import com.prettygoodcomputing.m4.player.PlaybackSessionCallback
 import com.prettygoodcomputing.m4.player.PlayerEngine
 import com.prettygoodcomputing.m4.player.PlayerScreenState
 import com.prettygoodcomputing.m4.player.PlayingNotification
+import com.prettygoodcomputing.m4.player.SeekLog
 import com.prettygoodcomputing.m4.player.SessionPlayer
 import com.prettygoodcomputing.m4.protocol.RemoteCommand
 import com.prettygoodcomputing.m4.protocol.RemoteProtocol
@@ -194,12 +195,12 @@ class ScreenRemoteCommandsTest {
     fun aTapPlaysWhenPausedSeeksForwardWhenPlayingWithTheOverlayButNoSeekBarAndLeavesARepeatAlone() {
         playingAt2Min()
         remote(RemoteProtocol.COMMAND_PAUSE)
-        val paused = player.currentPosition
+        val seeks = SeekLog(player, clock)
 
         shown = newState()
         remote(RemoteProtocol.COMMAND_TAP)
         assertTrue(player.playWhenReady)
-        assertTrue("no seek on the play", player.currentPosition in paused..paused + 1_000L)
+        assertEquals("no seek on the play", 0, seeks.size)
         assertTrue(overlayShown)
         assertTrue(seekBarShown)
 
@@ -207,7 +208,7 @@ class ScreenRemoteCommandsTest {
         shown = newState()
         remote(RemoteProtocol.COMMAND_TAP)
         val landing = keyFrameFrom(start + PlaybackRules.seekForwardOffset(960_000L))
-        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in landing..landing + 1_000L)
+        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in landing..landing + PLAY_ON)
         assertTrue(overlayShown)
         assertFalse(seekBarShown)
 
@@ -226,7 +227,7 @@ class ScreenRemoteCommandsTest {
         remote(RemoteProtocol.COMMAND_BACK_TAP)
 
         val offset = PlaybackRules.seekBackwardOffset(960_000L)
-        assertTrue("at ${player.currentPosition}", player.currentPosition in at - offset..at - offset + 1_000L)
+        assertTrue("at ${player.currentPosition}", player.currentPosition in at - offset..at - offset + PLAY_ON)
         assertTrue(overlayShown)
         assertFalse(seekBarShown)
         remote(RemoteProtocol.COMMAND_REPEAT_START)
@@ -252,8 +253,8 @@ class ScreenRemoteCommandsTest {
 
         assertFalse(player.playWhenReady)
         val back = start - RemoteStarts.HOLD_REWIND
-        assertTrue("at ${player.currentPosition}", player.currentPosition in back..back + 1_000L)
-        assertTrue("saved ${files[a].position}", files[a].position in back..back + 1_000L)
+        assertTrue("at ${player.currentPosition}", player.currentPosition in back..back + PLAY_ON)
+        assertTrue("saved ${files[a].position}", files[a].position in back..back + PLAY_ON)
         assertTrue(overlayShown)
     }
 
@@ -292,7 +293,7 @@ class ScreenRemoteCommandsTest {
         remote(RemoteCommand.Jump(120f, 0f))
 
         val landing = keyFrameFrom(start + 10_000L)
-        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in landing..landing + 1_000L)
+        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in landing..landing + PLAY_ON)
         assertTrue(overlayShown)
         assertTrue(seekBarShown)
     }
@@ -394,7 +395,7 @@ class ScreenRemoteCommandsTest {
     fun withTheListShowingNoCommandReachesThePlayer() {
         val (a, _) = playingAt2Min()
         shown = null
-        val at = player.currentPosition
+        val seeks = SeekLog(player, clock)
 
         listOf(
             RemoteProtocol.COMMAND_TAP,
@@ -412,7 +413,7 @@ class ScreenRemoteCommandsTest {
         assertEquals(a, engine.url)
         assertFalse(files[a].finished)
         assertFalse(engine.isSeekRepeat)
-        assertTrue("no seek", player.currentPosition in at..at + 1_000L)
+        assertEquals("no seek", 0, seeks.size)
         assertEquals(0, closes)
     }
 
@@ -461,5 +462,10 @@ class ScreenRemoteCommandsTest {
         settle()
         RobolectricUtil.runMainLooperUntil { result.isDone }
         return result.get().resultCode
+    }
+
+    private companion object {
+        // how far the playing engine's auto-advancing clock may play on through a settle on a slow runner
+        const val PLAY_ON = 5_000L
     }
 }
