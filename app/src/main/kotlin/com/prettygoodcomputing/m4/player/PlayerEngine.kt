@@ -286,6 +286,7 @@ class PlayerEngine(
             setPlaybackState()
             this.files.save()
         }
+        reloadedAfterError = null
         load(url, files)
         resumePlayer()
     }
@@ -299,6 +300,7 @@ class PlayerEngine(
         preparedFiles = files.toList()
         isPreloaded = true
         isPushed = false
+        reloadedAfterError = null
         load(url, files)
     }
 
@@ -869,8 +871,8 @@ class PlayerEngine(
     }
 
     // PlayerController's new player for url: it plays, unless the playlist is only preloaded (P3-D118) or a pause, an
-    // unplug or a focus loss paused it while it held an error, which keeps it paused through the files that error and
-    // are skipped after it, and stopped if it was (P4-D100)
+    // unplug or a focus loss paused it while it held an error or while it loaded, which keeps it paused through the
+    // files that error and are skipped after it, and stopped if it was (P4-D100)
     private fun reload(url: String, resume: Boolean) {
         val stopped = isStopped
         load(url, playlist.urls)
@@ -935,7 +937,7 @@ class PlayerEngine(
         log.w(TAG, "onPlayerError() loads again", error)
         log.logException(TAG, error)
         reloadedAfterError = current
-        reload(current, !pausedInError)
+        reload(current, player.playWhenReady)
         playlistChangeListener?.invoke(current)
     }
 

@@ -413,6 +413,52 @@ class PlayerEngineTest {
 
     @Test
     @Covers(132)
+    fun aFilePausedWhileItLoadsStaysPausedWhenItLoadsAgainAfterAnUnexpectedError() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        engine.open(a, listOf(a, b))
+        ready()
+
+        videoDisableFailures.set(1)
+        engine.open(b, listOf(a, b))
+        engine.pause()
+        runMainLooperUntil { errors.size == 1 && player.playerError == null && player.playbackState == Player.STATE_READY }
+
+        assertFalse(files[b].error)
+        assertEquals(b, engine.url)
+        assertFalse(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(132)
+    fun aFileOpenedAgainAfterAStopDuringItsSecondLoadStillLoadsAgainOnAnUnexpectedError() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(position = 60_000L, duration = 960_000L) }
+        var playerErrors = 0
+        player.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                playerErrors++
+            }
+        })
+        videoEnableFailures.set(2)
+        engine.open(b, listOf(a, b))
+        runMainLooperUntil { playerErrors == 1 }
+        engine.stop()
+        runMainLooperUntil { playerErrors == 2 }
+
+        videoEnableFailures.set(1)
+        engine.open(b, listOf(a, b))
+        runMainLooperUntil { playerErrors == 3 && player.playerError == null && player.playbackState == Player.STATE_READY }
+
+        assertFalse(files[b].error)
+        assertEquals(b, engine.url)
+        assertEquals(b, player.currentMediaItem!!.mediaId)
+        assertTrue(player.playWhenReady)
+    }
+
+    @Test
+    @Covers(132)
     fun anUnexpectedErrorLoadingTheFileAgainMarksItAndPlaysTheNext() {
         val bad = long("bad.mp4")
         val good = long("good.mp4")
