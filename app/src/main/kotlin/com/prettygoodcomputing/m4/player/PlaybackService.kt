@@ -181,6 +181,7 @@ class PlaybackService : MediaLibraryService() {
         startForegroundOrLog(SHUTDOWN_NOTIFICATION_ID, PlayingNotification.shutdown(this))
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         session?.let(::cancelNotification)
+        remoteHost.stop()
         stopSelf(startId)
     }
 
@@ -464,7 +465,8 @@ class PlaybackService : MediaLibraryService() {
      * controller in the activity reads the window and exits M4 itself, and when the night's asleep check stopped that
      * file at its end, as K4's controller tells its PlayerFragment (row 280). Told to toggle the screen's brightness for the
      * repeat button, and to play an item a car picked. While one is set, M4 is in front for the remote control server's
-     * Wi-Fi locks, as K4's RemoteControlServer.foreground from MainActivity's onStart to its onStop.
+     * Wi-Fi locks, as K4's RemoteControlServer.foreground from MainActivity's onStart to its onStop, and the server runs
+     * with Allow remote control on, even in a service a stop left alive (P6-D34).
      */
     interface Screen {
         fun sessionStopped()
@@ -503,7 +505,9 @@ class PlaybackService : MediaLibraryService() {
         var screen: Screen? = null
             set(value) {
                 field = value
-                running?.remoteHost?.inFront = value != null
+                val remoteHost = running?.remoteHost ?: return
+                remoteHost.inFront = value != null
+                if (value != null) remoteHost.start()
             }
 
         // PlayerService.startService, from the screen's onCreate
