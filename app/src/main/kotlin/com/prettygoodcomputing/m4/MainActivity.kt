@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.prettygoodcomputing.m4.core.StartupPermissions
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.SelectionSwipe
 import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.FlipListener
 import com.prettygoodcomputing.m4.core.player.LandscapeSide
@@ -42,6 +43,7 @@ import com.prettygoodcomputing.m4.core.player.LandscapeSideListener
 import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.PictureInPictureAspect
+import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.store.FolderUrls
 import com.prettygoodcomputing.m4.folders.FoldersActivity
@@ -112,7 +114,32 @@ class MainActivity : ComponentActivity() {
             { quietMode() },
             closePlayer = { blankScreen -> closePlayer(exitApp = blankScreen, blankScreenIfQuietMode = blankScreen, silence = false) },
             selectItem = ::selectRewound,
+            list = remoteList,
         )
+    }
+
+    // K4's onRemoteCommand with no player open: the play button, the selection's moves, exitApp, the blank screen
+    // unmuted and onKeyDown's list branch
+    private val remoteList = object : ScreenRemoteCommands.RemoteList {
+        override fun playLastItem() {
+            blankScreen.remove()
+            list.playSelected()
+        }
+
+        override fun selectAdjacent(direction: Int, distance: Float, velocity: Float) {
+            val density = resources.displayMetrics.density
+            list.remoteAdjacent(direction, SelectionSwipe.getRows(distance / density, velocity / density))?.let(::selectFromRemote)
+        }
+
+        override fun selectOpposite() {
+            list.remoteOpposite()?.let(::selectFromRemote)
+        }
+
+        override fun exit() = exitFromList()
+
+        override fun blank() = showBlankScreen(silence = false)
+
+        override fun pressVolumeKey(key: VolumeKey) = list.pressVolumeKey(key)
     }
 
     // TimeProfile.quietMode, which turns picture-in-picture, the right strip's swipes and the swipe up's push off
@@ -607,6 +634,13 @@ class MainActivity : ComponentActivity() {
                 setExcludeFromRecents(false)
             }
         }
+    }
+
+    // MainActivity.selectItemFromRemote: auto play cancelled and the blank screen removed before the file is selected
+    private fun selectFromRemote(url: String) {
+        cancelAutoPlay()
+        blankScreen.remove()
+        list.selectFromRemote(url)
     }
 
     // the remote's Blank: setSelectedItem and saveDatabase for the file its rewind put back, once the list shows

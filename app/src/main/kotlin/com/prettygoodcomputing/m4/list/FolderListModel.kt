@@ -9,9 +9,11 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.Jav
 import com.prettygoodcomputing.m4.core.library.ListRules
+import com.prettygoodcomputing.m4.core.library.OppositeSelection
 import com.prettygoodcomputing.m4.core.library.ResumeAction
 import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.remote.Cancelable
 import com.prettygoodcomputing.m4.core.remote.Timers
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -76,6 +78,9 @@ class FolderListModel(
     // its swipe ended, a refresh, the sort and portrait options, a tap or long press, Select All, Flag and Delete All
     // Finished
     var onAction: () -> Unit = {}
+
+    // the list screen's own volume keys, while it is drawn
+    internal var volumeKeyPresser: (VolumeKey) -> Unit = {}
 
     private val selectedItems = settings.lastSelectedItems().toMutableMap()
 
@@ -223,6 +228,34 @@ class FolderListModel(
         val item = ListRules.itemToPlay(list.map(files::get), selectedItem()) ?: return false
         onPlay(item.url, list)
         return true
+    }
+
+    // MainActivity.onKeyDown's list branch, which the remote's volume keys call as the phone's do (P6-D20)
+    fun pressVolumeKey(key: VolumeKey) = volumeKeyPresser(key)
+
+    // MainActivity.selectAdjacentItemFromRemote's row: rows on from the selected file in direction (1 or -1), or the
+    // first when it isn't listed, stopping at either end; none in selection mode or with an empty list
+    fun remoteAdjacent(direction: Int, rows: Int): String? {
+        val list = fileList(currentFolder)
+        if (selecting || list.isEmpty()) return null
+        return when (val index = list.indexOf(selectedItem())) {
+            -1 -> list.first()
+            else -> list[(index + direction * rows).coerceIn(0, list.size - 1)]
+        }
+    }
+
+    // MainActivity.selectOppositeItemFromRemote's row: OppositeSelection over the page's list and its finished marks;
+    // none in selection mode or with an empty list
+    fun remoteOpposite(): String? {
+        val list = fileList(currentFolder)
+        if (selecting || list.isEmpty()) return null
+        return list[OppositeSelection.getIndex(list.size, list.indexOf(selectedItem())) { files[list[it]].finished }]
+    }
+
+    // MainActivity.selectItemFromRemote's setSelectedItem and notifyDataSetChanged: the file selected and scrolled to
+    fun selectFromRemote(url: String) {
+        setSelectedItem(url)
+        notifyDataSetChanged()
     }
 
     // MainActivity's onPlay media button in the list: the selected file with the page's list, only while it's listed

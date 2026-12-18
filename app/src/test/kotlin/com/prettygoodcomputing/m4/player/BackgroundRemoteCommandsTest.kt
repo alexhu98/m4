@@ -192,7 +192,7 @@ class BackgroundRemoteCommandsTest {
     }
 
     @Test
-    @Covers(318)
+    @Covers(318, 325, 326)
     fun withNoScreenAPushedPlaylistPausesAndPlays() {
         pushedAt2Min()
 
@@ -207,6 +207,7 @@ class BackgroundRemoteCommandsTest {
     }
 
     @Test
+    @Covers(320)
     fun aTapPlaysWhenPausedSeeksForwardWhenPlayingAndLeavesARepeatAlone() {
         val (a, _) = pushedAt2Min()
         command(RemoteProtocol.COMMAND_PAUSE)
@@ -229,6 +230,7 @@ class BackgroundRemoteCommandsTest {
     }
 
     @Test
+    @Covers(321)
     fun aBackTapSeeksBackwardUnlessARepeatRuns() {
         pushedAt2Min()
         val at = player.currentPosition
@@ -245,6 +247,7 @@ class BackgroundRemoteCommandsTest {
     }
 
     @Test
+    @Covers(322)
     fun theCornerTapStepsTheSpeedAndStopsARepeatInQuietModeAndOtherwiseIsATap() {
         val (a, _) = pushedAt2Min()
         command(RemoteProtocol.COMMAND_CORNER_TAP)
@@ -335,6 +338,7 @@ class BackgroundRemoteCommandsTest {
     }
 
     @Test
+    @Covers(334)
     fun stopStopsThePlayerAndEndsTheService() {
         pushedAt2Min()
 
@@ -349,6 +353,7 @@ class BackgroundRemoteCommandsTest {
     }
 
     @Test
+    @Covers(336, 337)
     fun theVolumeKeysChangeTheMusicVolume() {
         pushedAt2Min()
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)

@@ -125,6 +125,7 @@ class PlayerVolumeTest {
     }
 
     @Test
+    @Covers(336, 337)
     fun theRemotesVolumeKeysActAsThePhonesResumingPausingAndClosingOnce() {
         controls.isPlaying = false
         volume.volume = 1

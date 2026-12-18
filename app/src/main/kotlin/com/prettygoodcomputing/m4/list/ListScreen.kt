@@ -107,6 +107,7 @@ import com.prettygoodcomputing.m4.core.player.AutoPlay
 import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.player.MediaButton
 import com.prettygoodcomputing.m4.core.player.OverlayText
+import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.floatingButtonBorder
 import com.prettygoodcomputing.m4.player.AudioEffects
@@ -178,7 +179,8 @@ private const val PLAY_BUTTON_RETURN_MILLIS = 200L
  * openSortMenu, and a swipe of the pages ending calls the model's pageScrollEnded. The volume keys reach it through its
  * focus, as MainActivity.onKeyDown's list branch, even under the blank screen, which volume up removes through
  * onRevealBlankScreen while blankScreenShown, and so do the media keys, which go to onMediaButton and
- * onMediaButtonRelease, as K4's session sends them to MainActivity's list branch. The toolbar's long press calls
+ * onMediaButtonRelease, as K4's session sends them to MainActivity's list branch. The remote's volume keys run the same
+ * as the phone's through the model's pressVolumeKey while the list is drawn. The toolbar's long press calls
  * onToolbarLongPress, and its subtitle shows K4 Remote's glyph while remoteConnected.
  * A long press starts selection mode, whose bar takes the toolbar's place (ListSelectionToolbar).
  * Back closes the drawer, or else ends selection mode, or else calls onBack (MainActivity's onBackPressedCallback).
@@ -257,6 +259,19 @@ fun ListScreen(
     LaunchedEffect(drawer.isOpen, active, windowFocused, sized) {
         if (!drawer.isOpen && active) focus.requestFocus()
     }
+    val volumeKey: (VolumeKey) -> Unit = { key ->
+        when {
+            key == VolumeKey.UP && blankScreenShown() -> onRevealBlankScreen()
+            key == VolumeKey.UP -> if (!model.playSelected()) volume.raise()
+            volumeDown.press(volume.volume) -> onSecondVolumeDownAtZero()
+            else -> volume.lower()
+        }
+    }
+    val currentVolumeKey by rememberUpdatedState(volumeKey)
+    DisposableEffect(model) {
+        model.volumeKeyPresser = { currentVolumeKey(it) }
+        onDispose { model.volumeKeyPresser = {} }
+    }
     val cancelAutoPlay by rememberUpdatedState(onCancelAutoPlay)
     LaunchedEffect(drawer) {
         snapshotFlow { drawer.isOpen }.drop(1).collect { open ->
@@ -270,14 +285,7 @@ fun ListScreen(
             .onSizeChanged { sized = it.width > 0 && it.height > 0 }
             .focusRequester(focus)
             .onPreviewKeyEvent {
-                listKey(it, onMediaButton, onMediaButtonRelease) { up ->
-                    when {
-                        up && blankScreenShown() -> onRevealBlankScreen()
-                        up -> if (!model.playSelected()) volume.raise()
-                        volumeDown.press(volume.volume) -> onSecondVolumeDownAtZero()
-                        else -> volume.lower()
-                    }
-                }
+                listKey(it, onMediaButton, onMediaButtonRelease) { up -> volumeKey(if (up) VolumeKey.UP else VolumeKey.DOWN) }
             }
             .focusable(),
     ) {

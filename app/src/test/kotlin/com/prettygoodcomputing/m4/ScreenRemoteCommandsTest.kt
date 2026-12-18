@@ -62,7 +62,8 @@ import org.robolectric.Shadows.shadowOf
  * (PlaybackConnection) to a real session over the engine, with Media3's fake renderers and a fake clock, as
  * GestureCommandsTest, and the overlay shows on the player screen's state as K4's showControls; the pinch and the
  * volume keys reach the screen's state, whose own two fingers and keys PinchAndTwistTest and PlayerVolumeTest drive.
- * With the list showing nothing happens yet. long-16min.mp4 is a grey 16x16 frame at 1 fps for 960 s. The engine's clock runs on while the
+ * With the list showing nothing reaches the player, and only K4's list filter's commands reach the list's side, which
+ * ListRemoteCommandsTest drives on MainActivity. long-16min.mp4 is a grey 16x16 frame at 1 fps for 960 s. The engine's clock runs on while the
  * player plays, so the seeks are read from SeekLog, where they were asked to go, not from where the player is after a
  * settle. File names are synthetic.
  */
@@ -110,7 +111,35 @@ class ScreenRemoteCommandsTest {
     // each close to the list, true when to the blank screen, and each file Blank's rewind selected
     private val closes = mutableListOf<Boolean>()
     private val selected = mutableListOf<String>()
-    private val commands = ScreenRemoteCommands(connection, { shown }, { quiet }, { closes += it }, { selected += it })
+
+    // what reached the list's side, with the list showing
+    private val listCalls = mutableListOf<String>()
+    private val listCommands = object : ScreenRemoteCommands.RemoteList {
+        override fun playLastItem() {
+            listCalls += "play"
+        }
+
+        override fun selectAdjacent(direction: Int, distance: Float, velocity: Float) {
+            listCalls += "adjacent $direction"
+        }
+
+        override fun selectOpposite() {
+            listCalls += "opposite"
+        }
+
+        override fun exit() {
+            listCalls += "exit"
+        }
+
+        override fun blank() {
+            listCalls += "blank"
+        }
+
+        override fun pressVolumeKey(key: VolumeKey) {
+            listCalls += "volume $key"
+        }
+    }
+    private val commands = ScreenRemoteCommands(connection, { shown }, { quiet }, { closes += it }, { selected += it }, listCommands)
 
     @After
     fun release() {
@@ -176,7 +205,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
-    @Covers(326)
+    @Covers(325, 326)
     fun pausePausesAPlayingPlayerWithTheOverlayAndItsSeekBarAndPlayResumesIt() {
         playingAt2Min()
 
@@ -197,6 +226,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(320)
     fun aTapPlaysWhenPausedSeeksForwardWhenPlayingWithTheOverlayButNoSeekBarAndLeavesARepeatAlone() {
         playingAt2Min()
         remote(RemoteProtocol.COMMAND_PAUSE)
@@ -223,6 +253,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(321)
     fun aBackTapSeeksBackwardWithTheOverlayButNoSeekBarUnlessARepeatRuns() {
         playingAt2Min()
         val seeks = SeekLog(player, clock)
@@ -373,6 +404,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(334)
     fun stopStopsThePlayerAndClosesItToTheList() {
         playingAt2Min()
 
@@ -400,7 +432,8 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
-    fun withTheListShowingNoCommandReachesThePlayer() {
+    @Covers(339)
+    fun withTheListShowingNoCommandReachesThePlayerAndOnlyTheListsReachTheList() {
         val (a, _) = playingAt2Min()
         shown = null
         val seeks = SeekLog(player, clock)
@@ -430,9 +463,11 @@ class ScreenRemoteCommandsTest {
         assertEquals("no seek", 0, seeks.size)
         assertEquals(emptyList<Boolean>(), closes)
         assertEquals(emptyList<String>(), selected)
+        assertEquals(listOf("play", "play", "exit", "play", "adjacent 1", "play", "blank"), listCalls)
     }
 
     @Test
+    @Covers(322)
     fun inQuietModeACornerTapStepsTheSpeedAndStopsTheRepeatWithTheOverlayAndItsSeekBar() {
         playingAt2Min()
         quiet = true
@@ -453,6 +488,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(322)
     fun outsideQuietModeACornerTapIsATap() {
         playingAt2Min()
         val seeks = SeekLog(player, clock)
@@ -466,6 +502,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(322, 335)
     fun inQuietModeACornerTapMarksWhereTheFingerLandedForBlank() {
         val (a, _) = playingAt2Min()
         quiet = true
@@ -482,6 +519,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(335)
     fun inQuietModeBlankGoesBackToWhereTheTapStartedStopsAndClosesToTheBlankScreenSelectingIt() {
         val (a, _) = playingAt2Min()
         quiet = true
@@ -503,6 +541,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(335)
     fun inQuietModeBlankAfterTheRepeatMovedOnPutsTheTappedFileBackAndSelectsIt() {
         val (a, b) = playingAt2Min()
         quiet = true
@@ -524,6 +563,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(335)
     fun inQuietModeBlankWithNoTapMarkedStillClosesToTheBlankScreenSelectingNothing() {
         playingAt2Min()
         quiet = true
@@ -538,6 +578,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(335)
     fun outsideQuietModeBlankDoesNothing() {
         val (a, _) = playingAt2Min()
         remote(RemoteProtocol.COMMAND_TAP)
@@ -553,6 +594,7 @@ class ScreenRemoteCommandsTest {
     }
 
     @Test
+    @Covers(336, 337)
     fun pinchAndTheVolumeKeysGoToTheScreensOwnTwoFingersAndKeys() {
         playingAt2Min()
         val pinches = mutableListOf<Pair<Float, Float>>()

@@ -13,7 +13,8 @@ import com.prettygoodcomputing.m4.protocol.RemoteProtocol
  * does: with its seek bar after a play, a pause, a jump and a repeat's stop, without it after a seek and the hold's
  * repeat. The corner tap, the pinch and the volume keys act as the screen's own top corner, two fingers and keys, and
  * Blank closes to the blank screen as a face down would, without muting. Seek forward, seek backward and repeat stop do
- * nothing (P6-D15). With the list showing, nothing yet.
+ * nothing (P6-D15). With the list showing, only the play button's commands (play and the taps), the selection's moves,
+ * stop, Blank and the volume keys reach it, as K4's list filter, and go to the list.
  */
 class ScreenRemoteCommands(
     private val controls: PlayerControls,
@@ -26,9 +27,30 @@ class ScreenRemoteCommands(
     private val closePlayer: (blankScreen: Boolean) -> Unit,
     // setSelectedItem and saveDatabase: the file Blank's rewind put back selected in the list
     private val selectItem: (url: String) -> Unit,
+    private val list: RemoteList,
 ) {
+    /** MainActivity's list side of K4's onRemoteCommand, with no player open; swipes in px. */
+    interface RemoteList {
+        // playLastItemFromRemote: the blank screen removed, then the page's selected file played, or its first
+        fun playLastItem()
+
+        // selectAdjacentItemFromRemote in direction (1 or -1) and selectOppositeItemFromRemote
+        fun selectAdjacent(direction: Int, distance: Float, velocity: Float)
+
+        fun selectOpposite()
+
+        // exitApp(), keeping deleted records
+        fun exit()
+
+        // showBlankScreen() without muting
+        fun blank()
+
+        // onKeyDown's list branch
+        fun pressVolumeKey(key: VolumeKey)
+    }
+
     fun onRemoteCommand(command: RemoteCommand) {
-        val state = player() ?: return
+        val state = player() ?: return onListCommand(command)
         when (command.name) {
             RemoteProtocol.COMMAND_REPEAT_START -> seek(state, controls::startSeekForwardRepeat)
             RemoteProtocol.COMMAND_REPEAT_FAST_ON -> seek(state) { controls.setSeekRepeatFast(true) }
@@ -85,6 +107,28 @@ class ScreenRemoteCommands(
             // as the phone's volume keys, resume, pause and close to the list on them included
             RemoteProtocol.COMMAND_VOLUME_UP -> state.pressVolumeKey(VolumeKey.UP)
             RemoteProtocol.COMMAND_VOLUME_DOWN -> state.pressVolumeKey(VolumeKey.DOWN)
+        }
+    }
+
+    // with no player open only play and the taps (the play button), next, previous and select opposite (the selection's
+    // moves), stop (exit), Blank and the volume keys apply; the corner tap is a tap here, quiet mode or not
+    private fun onListCommand(command: RemoteCommand) {
+        when (command.name) {
+            RemoteProtocol.COMMAND_PLAY,
+            RemoteProtocol.COMMAND_TAP,
+            RemoteProtocol.COMMAND_BACK_TAP,
+            RemoteProtocol.COMMAND_CORNER_TAP -> list.playLastItem()
+            RemoteProtocol.COMMAND_NEXT -> (command as? RemoteCommand.Next)?.let {
+                list.selectAdjacent(1, it.distance, it.velocity)
+            }
+            RemoteProtocol.COMMAND_PREVIOUS -> (command as? RemoteCommand.Previous)?.let {
+                list.selectAdjacent(-1, it.distance, it.velocity)
+            }
+            RemoteProtocol.COMMAND_SELECT_OPPOSITE -> list.selectOpposite()
+            RemoteProtocol.COMMAND_STOP -> list.exit()
+            RemoteProtocol.COMMAND_BLANK -> if (quietMode()) list.blank()
+            RemoteProtocol.COMMAND_VOLUME_UP -> list.pressVolumeKey(VolumeKey.UP)
+            RemoteProtocol.COMMAND_VOLUME_DOWN -> list.pressVolumeKey(VolumeKey.DOWN)
         }
     }
 

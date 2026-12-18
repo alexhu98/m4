@@ -183,6 +183,7 @@ class PlayerBlankTest {
     }
 
     @Test
+    @Covers(335)
     fun inQuietModeTheRemotesBlankClosesThePlayerToTheListUnderTheBlankScreenUnmuted() {
         quiet = true
         showPlayer()
@@ -197,6 +198,7 @@ class PlayerBlankTest {
     }
 
     @Test
+    @Covers(335)
     fun outsideQuietModeTheRemotesBlankDoesNothing() {
         showPlayer()
         remoteBlank()
