@@ -412,7 +412,7 @@ class AudioEffectsEngineTest {
         events.clear()
         setMode(a, EffectsMode.OFF)
         runMainLooperUntil { player.volume == 0f }
-        val silencedAt = clock.elapsedRealtime()
+        val silencedAt = volumes.last { it.second == 0f }.first
         assertTrue("the effect still on while the player is silenced", effect.lastPlan!!.enabled)
         runMainLooperUntil { player.volume == 0.05f }
         val offAt = effect.plans.last { !it.second.enabled }.first

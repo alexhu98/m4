@@ -141,6 +141,7 @@ class BackgroundRemoteCommandsTest {
         engine.push()
         engine.seek(SeekAction.SeekTo(120_000L))
         run(player).untilPositionAtLeast(120_500L)
+        runMainLooperUntil { files[a].position >= 120_000L }
         return a to b
     }
 
