@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -120,10 +121,14 @@ import com.prettygoodcomputing.m4.player.StreamVolume
 import com.prettygoodcomputing.m4.player.SystemBrightness
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val FOLDER_PAGE_TAG = "folder-page"
 const val REFRESH_INDICATOR_TAG = "refresh-indicator"
@@ -143,6 +148,9 @@ internal val SELECTION_BACKGROUND = Color(0xFF181818)
 private val MULTI_SELECTION_BACKGROUND = Color(0xFF343434)
 private val LIST_DIVIDER = Color(0xFF181818)
 private val SMOOTH_SCROLL_EASING = Easing { 1f - (1f - it).pow(4) }
+private val SMOOTH_SCROLL_UNSCALED = object : MotionDurationScale {
+    override val scaleFactor = 1f
+}
 
 // a TextView's font padding above and below its lines, which sets K4's row height
 @Suppress("DEPRECATION")
@@ -553,15 +561,28 @@ private fun FolderPage(model: FolderListModel, folder: String, active: Boolean, 
     val selecting = model.selecting && folder == model.currentFolder
     val listState = rememberLazyListState()
     val scrollRequest = model.scrollRequest(folder)
+    val requestOnEntry = remember { scrollRequest.count }
     var scrolledFor by rememberSaveable { mutableIntStateOf(0) }
     val density = LocalDensity.current.density
+    val glides = rememberCoroutineScope()
     LaunchedEffect(scrollRequest) {
-        if (scrollRequest.count > scrolledFor) {
+        val count = scrollRequest.count
+        if (count > scrolledFor) {
             val index = files.indexOf(highlight)
             val layout = if (index >= 0) laidOut(listState, files.size) else null
-            scrolledFor = scrollRequest.count
-            if (layout != null) {
-                scrollToSelection(listState, layout, index, files.size, scrollRequest.smooth, density)
+            val smooth = scrollRequest.smooth && count > requestOnEntry
+            val glide = layout?.let { scrollToSelection(listState, it, index, files.size, smooth, density) }
+            if (glide == null) {
+                scrolledFor = count
+                return@LaunchedEffect
+            }
+            glides.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    glide()
+                } catch (interrupted: CancellationException) {
+                    ensureActive()
+                }
+                scrolledFor = maxOf(scrolledFor, count)
             }
         }
     }
@@ -601,8 +622,8 @@ private fun FolderPage(model: FolderListModel, folder: String, active: Boolean, 
 private suspend fun laidOut(listState: LazyListState, size: Int): LazyListLayoutInfo =
     snapshotFlow { listState.layoutInfo }.first { it.totalItemsCount == size && it.visibleItemsInfo.isNotEmpty() }
 
-// FileItemsFragment.setSelectedItem's scroll, from the rows wholly on screen; smooth, it glides the row to the middle
-// as smoothScrollToCenter, on DecelerateInterpolator(2)'s curve
+// FileItemsFragment.setSelectedItem's scroll, from the rows wholly on screen; smooth, it gives the glide that brings
+// the row to the middle as smoothScrollToCenter, on DecelerateInterpolator(2)'s curve
 private suspend fun scrollToSelection(
     listState: LazyListState,
     layout: LazyListLayoutInfo,
@@ -610,24 +631,28 @@ private suspend fun scrollToSelection(
     size: Int,
     smooth: Boolean,
     density: Float,
-) {
+): (suspend () -> Unit)? {
     val whole = layout.visibleItemsInfo.filter {
         it.offset >= layout.viewportStartOffset && it.offset + it.size <= layout.viewportEndOffset
     }
     val scroll = ListRules.scrollToSelection(index, whole.firstOrNull()?.index ?: -1, whole.lastOrNull()?.index ?: -1, size)
-        ?: return
+        ?: return null
     if (smooth) {
         val first = whole.first()
         val dy = ListRules.scrollToCenter(first.offset, first.index, index, first.size, layout.viewportSize.height)
         val millis = ListRules.smoothScrollMillis(abs(dy) / density)
-        listState.animateScrollBy(dy.toFloat(), tween(millis, easing = SMOOTH_SCROLL_EASING))
-        return
+        return {
+            withContext(SMOOTH_SCROLL_UNSCALED) {
+                listState.animateScrollBy(dy.toFloat(), tween(millis, easing = SMOOTH_SCROLL_EASING))
+            }
+        }
     }
     listState.scrollToItem(scroll.index)
     if (scroll.atBottom) {
-        val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scroll.index } ?: return
+        val row = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == scroll.index } ?: return null
         listState.scrollBy((row.offset + row.size - listState.layoutInfo.viewportEndOffset).toFloat())
     }
+    return null
 }
 
 // FileItemRecyclerViewAdapter's row (fragment_fileitem.xml): the name, then size over position and duration, then the

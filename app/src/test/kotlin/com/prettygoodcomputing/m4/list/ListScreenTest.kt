@@ -3,6 +3,10 @@ package com.prettygoodcomputing.m4.list
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -52,6 +56,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,8 +75,12 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ListScreenTest {
+    private val animationScale = object : MotionDurationScale {
+        override var scaleFactor = 1f
+    }
+
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createComposeRule(animationScale)
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val stores = SharedPreferencesStores(context)
@@ -98,12 +107,17 @@ class ListScreenTest {
         local.listings[folder] = names.map { LocalFile(url(folder, it), size, NOW) }
     }
 
-    private fun show(vararg folders: String) {
+    private fun show(vararg folders: String, shown: MutableState<Boolean> = mutableStateOf(true)) {
         settings.setSelectedFolders(folders.toList())
         model = FolderListModel(settings, files, lists, { scan(it) }, scope, EmptyCoroutineContext, ClockTimers()) { NOW }
         model.onPlay = { url, files -> played += url to files }
         compose.setContent {
-            ListScreen(model, { LibraryText.formatFolderName(it, volumeNames::name) }, FolderTotals(files, lists, FreeSpace { 0L }), onExit = {})
+            val saved = rememberSaveableStateHolder()
+            if (shown.value) {
+                saved.SaveableStateProvider(LIST_SCREEN_KEY) {
+                    ListScreen(model, { LibraryText.formatFolderName(it, volumeNames::name) }, FolderTotals(files, lists, FreeSpace { 0L }), onExit = {})
+                }
+            }
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
         idle(0)
@@ -287,10 +301,10 @@ class ListScreenTest {
     }
 
     // rows 100 to 199 shown from the top, the spinner gone, and the frames stepped by hand
-    private fun showHundredRows(): List<String> {
+    private fun showHundredRows(shown: MutableState<Boolean> = mutableStateOf(true)): List<String> {
         val urls = (100..199).map { url(folderT, "clip $it.mp4") }
         list(folderT, *(100..199).map { "clip $it.mp4" }.toTypedArray())
-        show(folderT)
+        show(folderT, shown = shown)
         idle(FolderListModel.DISMISS_REFRESH_DELAY + 2 * FRAME_MILLIS)
         compose.mainClock.autoAdvance = false
         frame()
@@ -357,9 +371,7 @@ class ListScreenTest {
         for (k in ended until scrolls.size) {
             assertEquals("ended by frame ${k - moved + 1}", scrolls.last(), scrolls[k], 1f)
         }
-        val page = compose.onNodeWithTag(FOLDER_PAGE_TAG).fetchSemanticsNode().boundsInRoot
-        val row = bounds(url)
-        assertEquals("in the middle", (page.height - row.height) / 2, row.top - page.top, 2f)
+        assertInTheMiddle(url)
     }
 
     @Test
@@ -401,6 +413,110 @@ class ListScreenTest {
         val upDp = (up.first() - up.last()) / DENSITY
         assertTrue("up: $upDp dp", upDp > 0f)
         assertGlide(up, ListRules.smoothScrollMillis(upDp), above)
+    }
+
+    private fun offMiddle(url: String): Float {
+        val page = compose.onNodeWithTag(FOLDER_PAGE_TAG).fetchSemanticsNode().boundsInRoot
+        val row = bounds(url)
+        return abs(row.top - page.top - (page.height - row.height) / 2)
+    }
+
+    private fun assertInTheMiddle(url: String) = assertEquals("$url in the middle", 0f, offMiddle(url), 2f)
+
+    @Test
+    @Covers(329)
+    fun aRemoteMoveOntoARowOnScreenMidGlideLetsTheGlideFinish() {
+        val urls = showHundredRows()
+        compose.runOnIdle { model.selectFromRemote(urls[60]) }
+        var frames = 0
+        while (61 !in wholeRows(urls)) {
+            frame()
+            assertTrue("61 comes on screen", ++frames < ListRules.SMOOTH_SCROLL_MAX_MILLIS / FRAME_MILLIS)
+        }
+        assertTrue("60 still ${offMiddle(urls[60])} px off the middle", offMiddle(urls[60]) > 10f)
+
+        compose.runOnIdle { model.selectFromRemote(urls[61]) }
+        repeat((ListRules.SMOOTH_SCROLL_MAX_MILLIS / FRAME_MILLIS + 6).toInt()) { frame() }
+
+        assertEquals(urls[61], model.highlight(folderT))
+        assertInTheMiddle(urls[60])
+    }
+
+    @Test
+    @Covers(329)
+    fun aRemoteMoveOffScreenMidGlideGlidesOnToItsRow() {
+        val urls = showHundredRows()
+        compose.runOnIdle { model.selectFromRemote(urls[60]) }
+        repeat(4) { frame() }
+        assertFalse("90 off screen", 90 in wholeRows(urls))
+
+        compose.runOnIdle { model.selectFromRemote(urls[90]) }
+        repeat((ListRules.SMOOTH_SCROLL_MAX_MILLIS / FRAME_MILLIS + 6).toInt()) { frame() }
+
+        assertInTheMiddle(urls[90])
+    }
+
+    @Test
+    @Covers(329)
+    fun aGlideCutShortAsThePageLeavesBringsTheSelectionIntoViewWhenItComesBack() {
+        val shown = mutableStateOf(true)
+        val urls = showHundredRows(shown)
+        compose.runOnIdle { model.selectFromRemote(urls[60]) }
+        repeat(4) { frame() }
+        assertFalse("60 not yet on screen", 60 in wholeRows(urls))
+
+        compose.runOnIdle { shown.value = false }
+        repeat(2) { frame() }
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).assertDoesNotExist()
+        compose.runOnIdle { shown.value = true }
+        repeat(3) { frame() }
+
+        assertTrue("60 on screen: ${wholeRows(urls)}", 60 in wholeRows(urls))
+    }
+
+    @Test
+    @Covers(329)
+    fun aGlideAnotherScrollCutsShortStaysCutWhenThePageComesBack() {
+        val shown = mutableStateOf(true)
+        val urls = showHundredRows(shown)
+        compose.runOnIdle { model.selectFromRemote(urls[60]) }
+        repeat(4) { frame() }
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).performScrollToIndex(0)
+        repeat(2) { frame() }
+        compose.onNodeWithTag(urls[0]).assertIsDisplayed()
+
+        compose.runOnIdle { shown.value = false }
+        repeat(2) { frame() }
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).assertDoesNotExist()
+        compose.runOnIdle { shown.value = true }
+        repeat((ListRules.SMOOTH_SCROLL_MAX_MILLIS / FRAME_MILLIS + 6).toInt()) { frame() }
+
+        compose.onNodeWithTag(urls[0]).assertIsDisplayed()
+    }
+
+    @Test
+    @Covers(329)
+    fun aGlideKeepsItsLengthWithTheSystemAnimationsSpedUp() {
+        animationScale.scaleFactor = 0.5f
+        val urls = showHundredRows()
+        val stride = stride(urls)
+
+        assertGlide(glide(urls, stride, urls[60]), ListRules.SMOOTH_SCROLL_MAX_MILLIS, urls[60])
+    }
+
+    @Test
+    @Covers(329)
+    fun aPageBuiltAgainAfterARemoteMoveJumpsToTheSelection() {
+        list(folderU, "clip u.mp4")
+        val urls = showHundredRows()
+        glide(urls, stride(urls), urls[60])
+        compose.runOnIdle { model.setSelectedFolders(listOf(folderT, folderU)) }
+        repeat(3) { frame() }
+
+        assertTrue("60 on screen: ${wholeRows(urls)}", 60 in wholeRows(urls))
+        val placed = bounds(urls[60]).top
+        repeat(10) { frame() }
+        assertEquals("no glide", placed, bounds(urls[60]).top, 0f)
     }
 
     @Test
@@ -531,6 +647,7 @@ class ListScreenTest {
         const val NOW = 1_700_000_000_000L
         const val FRAME_MILLIS = 16L
         const val DENSITY = 2f
+        const val LIST_SCREEN_KEY = "list"
         const val BOOT_TIME = 10_000_000L
         const val MIB = 1024L * 1024L
         const val SD_UUID = "1A2B-3C4D"
