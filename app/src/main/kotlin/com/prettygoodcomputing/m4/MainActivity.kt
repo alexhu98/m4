@@ -106,7 +106,13 @@ class MainActivity : ComponentActivity() {
         get() = player != null
 
     private val remoteCommands by lazy {
-        ScreenRemoteCommands(playback, { player }) { closePlayer(exitApp = false) }
+        ScreenRemoteCommands(
+            playback,
+            { player },
+            { quietMode() },
+            closePlayer = { blankScreen -> closePlayer(exitApp = blankScreen, blankScreenIfQuietMode = blankScreen, silence = false) },
+            selectItem = ::selectRewound,
+        )
     }
 
     // TimeProfile.quietMode, which turns picture-in-picture, the right strip's swipes and the swipe up's push off
@@ -583,15 +589,15 @@ class MainActivity : ComponentActivity() {
 
     // MainActivity.onPlayerFragmentFinish, once the player was stopped: exitApp, or the list with the records saved and
     // the file that played selected; asked for, quiet mode turns the exit into the list with the file that played
-    // selected under the blank screen, leaving the records and Recents as they are
-    internal fun closePlayer(exitApp: Boolean, blankScreenIfQuietMode: Boolean = false) {
+    // selected under the blank screen, leaving the records and Recents as they are, muted unless silence is false
+    internal fun closePlayer(exitApp: Boolean, blankScreenIfQuietMode: Boolean = false, silence: Boolean = true) {
         if (player == null) return
         player = null
         cancelAutoPlay()
         when {
             exitApp && blankScreenIfQuietMode && quietMode() -> {
                 list.playerClosed(M4Application.folderSettings.lastPlayItem())
-                showBlankScreen()
+                showBlankScreen(silence = silence)
             }
             exitApp -> exitApp(removeDeleted = true)
             else -> {
@@ -601,6 +607,13 @@ class MainActivity : ComponentActivity() {
                 setExcludeFromRecents(false)
             }
         }
+    }
+
+    // the remote's Blank: setSelectedItem and saveDatabase for the file its rewind put back, once the list shows
+    private fun selectRewound(url: String) {
+        if (player != null) return
+        list.playerClosed(url)
+        M4Application.fileItems.save()
     }
 
     // registered from onStart until it fires or the screen is destroyed

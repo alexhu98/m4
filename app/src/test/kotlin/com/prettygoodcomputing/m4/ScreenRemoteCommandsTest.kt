@@ -27,6 +27,7 @@ import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
 import com.prettygoodcomputing.m4.core.playback.RemoteStarts
 import com.prettygoodcomputing.m4.core.playback.SeekAction
+import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.player.ClockTimers
@@ -59,8 +60,9 @@ import org.robolectric.Shadows.shadowOf
 /**
  * MainActivity.onRemoteCommand with the player showing, on Robolectric: the commands go through M4's own controller
  * (PlaybackConnection) to a real session over the engine, with Media3's fake renderers and a fake clock, as
- * GestureCommandsTest, and the overlay shows on the player screen's state as K4's showControls. With the list showing
- * nothing happens yet. long-16min.mp4 is a grey 16x16 frame at 1 fps for 960 s. The engine's clock runs on while the
+ * GestureCommandsTest, and the overlay shows on the player screen's state as K4's showControls; the pinch and the
+ * volume keys reach the screen's state, whose own two fingers and keys PinchAndTwistTest and PlayerVolumeTest drive.
+ * With the list showing nothing happens yet. long-16min.mp4 is a grey 16x16 frame at 1 fps for 960 s. The engine's clock runs on while the
  * player plays, so the seeks are read from SeekLog, where they were asked to go, not from where the player is after a
  * settle. File names are synthetic.
  */
@@ -103,8 +105,12 @@ class ScreenRemoteCommandsTest {
     private val controllers = mutableListOf<ListenableFuture<MediaController>>()
 
     private var shown: PlayerScreenState? = newState()
-    private var closes = 0
-    private val commands = ScreenRemoteCommands(connection, { shown }) { closes++ }
+    private var quiet = false
+
+    // each close to the list, true when to the blank screen, and each file Blank's rewind selected
+    private val closes = mutableListOf<Boolean>()
+    private val selected = mutableListOf<String>()
+    private val commands = ScreenRemoteCommands(connection, { shown }, { quiet }, { closes += it }, { selected += it })
 
     @After
     fun release() {
@@ -374,7 +380,7 @@ class ScreenRemoteCommandsTest {
 
         assertFalse(player.playWhenReady)
         assertTrue(engine.isStopped)
-        assertEquals(1, closes)
+        assertEquals(listOf(false), closes)
     }
 
     @Test
@@ -407,16 +413,159 @@ class ScreenRemoteCommandsTest {
             RemoteProtocol.COMMAND_REPEAT_START,
             RemoteProtocol.COMMAND_REPEAT_FAST_ON,
             RemoteProtocol.COMMAND_STOP,
+            RemoteProtocol.COMMAND_CORNER_TAP,
+            RemoteProtocol.COMMAND_BLANK,
         ).forEach(::remote)
         remote(RemoteCommand.Next(markFinished = true))
         remote(RemoteCommand.Jump(120f, 0f))
+        quiet = true
+        remote(RemoteProtocol.COMMAND_CORNER_TAP)
+        remote(RemoteProtocol.COMMAND_BLANK)
 
         assertTrue(player.playWhenReady)
         assertEquals(a, engine.url)
         assertFalse(files[a].finished)
         assertFalse(engine.isSeekRepeat)
+        assertEquals(PlaybackRules.PLAYBACK_SPEED_NORMAL, engine.playbackSpeed)
         assertEquals("no seek", 0, seeks.size)
-        assertEquals(0, closes)
+        assertEquals(emptyList<Boolean>(), closes)
+        assertEquals(emptyList<String>(), selected)
+    }
+
+    @Test
+    fun inQuietModeACornerTapStepsTheSpeedAndStopsTheRepeatWithTheOverlayAndItsSeekBar() {
+        playingAt2Min()
+        quiet = true
+        val seeks = SeekLog(player, clock)
+        shown = newState()
+
+        remote(RemoteProtocol.COMMAND_CORNER_TAP)
+        assertEquals("no seek", 0, seeks.size)
+        assertEquals(PlaybackRules.stepSpeed(PlaybackRules.PLAYBACK_SPEED_NORMAL), engine.playbackSpeed)
+        assertTrue(overlayShown)
+        assertTrue(seekBarShown)
+
+        remote(RemoteProtocol.COMMAND_REPEAT_START)
+        assertTrue(engine.isSeekRepeat)
+        remote(RemoteProtocol.COMMAND_CORNER_TAP)
+        assertFalse(engine.isSeekRepeat)
+        assertEquals("the repeat's start set 1x, the tap stepped it", PlaybackRules.stepSpeed(PlaybackRules.PLAYBACK_SPEED_NORMAL), engine.playbackSpeed)
+    }
+
+    @Test
+    fun outsideQuietModeACornerTapIsATap() {
+        playingAt2Min()
+        val seeks = SeekLog(player, clock)
+
+        remote(RemoteProtocol.COMMAND_CORNER_TAP)
+
+        assertOneSeekBy(PlaybackRules.seekForwardOffset(960_000L).toLong(), seeks)
+        assertEquals(PlaybackRules.PLAYBACK_SPEED_NORMAL, engine.playbackSpeed)
+        assertTrue(overlayShown)
+        assertFalse(seekBarShown)
+    }
+
+    @Test
+    fun inQuietModeACornerTapMarksWhereTheFingerLandedForBlank() {
+        val (a, _) = playingAt2Min()
+        quiet = true
+        val start = files[a].position
+        val seeks = SeekLog(player, clock)
+        remote(RemoteProtocol.COMMAND_CORNER_TAP)
+        runFor(1_000L)
+
+        remote(RemoteProtocol.COMMAND_BLANK)
+
+        val blank = seeks.seeks.single()
+        assertTrue("to ${blank.to}", blank.to in start..start + PLAY_ON)
+        assertEquals(listOf(a), selected)
+    }
+
+    @Test
+    fun inQuietModeBlankGoesBackToWhereTheTapStartedStopsAndClosesToTheBlankScreenSelectingIt() {
+        val (a, _) = playingAt2Min()
+        quiet = true
+        val start = files[a].position
+        val seeks = SeekLog(player, clock)
+        remote(RemoteProtocol.COMMAND_TAP)
+        assertTrue("the tap sought on", files[a].position > start)
+        runFor(1_000L)
+
+        remote(RemoteProtocol.COMMAND_BLANK)
+
+        assertTrue(engine.isStopped)
+        assertEquals(listOf(true), closes)
+        assertEquals(listOf(a), selected)
+        assertEquals(2, seeks.size)
+        val (tap, blank) = seeks.seeks
+        assertTrue("to ${blank.to}", blank.to in start..tap.to - tap.step)
+        assertTrue("saved ${files[a].position}", files[a].position in blank.to..blank.to + PLAY_ON)
+    }
+
+    @Test
+    fun inQuietModeBlankAfterTheRepeatMovedOnPutsTheTappedFileBackAndSelectsIt() {
+        val (a, b) = playingAt2Min()
+        quiet = true
+        val start = files[a].position
+        remote(RemoteProtocol.COMMAND_TAP)
+        remote(RemoteProtocol.COMMAND_REPEAT_START)
+        engine.seek(SeekAction.PlayNext(finishedAt = 957_000L))
+        settle()
+        assertEquals(b, engine.url)
+        assertTrue(files[a].finished)
+
+        remote(RemoteProtocol.COMMAND_BLANK)
+
+        assertTrue(engine.isStopped)
+        assertEquals(listOf(true), closes)
+        assertEquals(listOf(a), selected)
+        assertTrue("put back at ${files[a].position}", files[a].position in start..start + PLAY_ON)
+        assertFalse("the finished mark as the tap found it", files[a].finished)
+    }
+
+    @Test
+    fun inQuietModeBlankWithNoTapMarkedStillClosesToTheBlankScreenSelectingNothing() {
+        playingAt2Min()
+        quiet = true
+        val seeks = SeekLog(player, clock)
+
+        remote(RemoteProtocol.COMMAND_BLANK)
+
+        assertTrue(engine.isStopped)
+        assertEquals(listOf(true), closes)
+        assertEquals(emptyList<String>(), selected)
+        assertEquals("no seek", 0, seeks.size)
+    }
+
+    @Test
+    fun outsideQuietModeBlankDoesNothing() {
+        val (a, _) = playingAt2Min()
+        remote(RemoteProtocol.COMMAND_TAP)
+        val seeks = SeekLog(player, clock)
+
+        remote(RemoteProtocol.COMMAND_BLANK)
+
+        assertTrue(player.playWhenReady)
+        assertEquals(a, engine.url)
+        assertEquals("no seek", 0, seeks.size)
+        assertEquals(emptyList<Boolean>(), closes)
+        assertEquals(emptyList<String>(), selected)
+    }
+
+    @Test
+    fun pinchAndTheVolumeKeysGoToTheScreensOwnTwoFingersAndKeys() {
+        playingAt2Min()
+        val pinches = mutableListOf<Pair<Float, Float>>()
+        val keys = mutableListOf<VolumeKey>()
+        shown!!.pincher = { scale, rotation -> pinches += scale to rotation }
+        shown!!.volumeKeyPresser = { keys += it }
+
+        remote(RemoteCommand.Pinch(0.4f, 90f))
+        remote(RemoteProtocol.COMMAND_VOLUME_UP)
+        remote(RemoteProtocol.COMMAND_VOLUME_DOWN)
+
+        assertEquals(listOf(0.4f to 90f), pinches)
+        assertEquals(listOf(VolumeKey.UP, VolumeKey.DOWN), keys)
     }
 
     @Test

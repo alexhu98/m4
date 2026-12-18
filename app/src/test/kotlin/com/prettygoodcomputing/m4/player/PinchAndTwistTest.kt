@@ -3,6 +3,9 @@ package com.prettygoodcomputing.m4.player
 import android.content.pm.ActivityInfo
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -166,6 +169,71 @@ class PinchAndTwistTest {
         swipeRight()
         assertEquals(listOf("jump 600 right"), controls.calls)
         assertTrue(state.overlayShown)
+    }
+
+    // the remote's pinch, which MainActivity's remote commands pass to the screen's state
+    private fun remotePinch(scaleFactor: Float, rotation: Float) {
+        compose.runOnIdle { state.pinch(scaleFactor, rotation) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    @Covers(333)
+    fun theRemotesPinchFitsUnderHalfAndZoomsOver1Point8AsTwoFingersDo() {
+        show()
+        remotePinch(0.4f, 0f)
+        assertEquals(VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT), layer())
+        assertEquals(ResizeMode.FIT to 1.1f, saved())
+        remotePinch(0.4f, 0f)
+        assertEquals(VideoLayer(1.0f, 0.0f, 0.0f, ResizeMode.FIT), layer())
+        remotePinch(1.0f, 0f)
+        assertEquals("between 0.5x and 1.8x nothing", VideoLayer(1.0f, 0.0f, 0.0f, ResizeMode.FIT), layer())
+        remotePinch(2.0f, 0f)
+        assertEquals(VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT), layer())
+        remotePinch(2.0f, 0f)
+        assertEquals(VideoLayer(1.0f, 0.0f, 0.0f, ResizeMode.ZOOM), layer())
+        assertEquals(ResizeMode.ZOOM to 1.0f, saved())
+        assertEquals(emptyList<String>(), controls.calls)
+    }
+
+    @Test
+    @Covers(333)
+    fun theRemotesTwistPast45DegreesTurnsTheVideoWhateverItsSpread() {
+        show()
+        remotePinch(1.0f, 30f)
+        remotePinch(1.0f, 350f)
+        assertFalse("45 degrees or less either way turns nothing", controls.isRotated)
+        assertEquals(VideoLayer(1.0f, 0.0f, 0.0f, ResizeMode.ZOOM), layer())
+
+        remotePinch(0.4f, 90f)
+        assertTrue(controls.isRotated)
+        assertEquals("turned, not fitted", VideoLayer(1.8f, -90.0f, 0.0f, ResizeMode.FIT), layer())
+        assertEquals("a turn isn't saved as a zoom", -1 to 0.0f, saved())
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, compose.activity.requestedOrientation)
+        remotePinch(2.0f, -300f)
+        assertFalse(controls.isRotated)
+        assertEquals(VideoLayer(1.0f, 0.0f, 0.0f, ResizeMode.ZOOM), layer())
+    }
+
+    @Test
+    @Covers(333)
+    fun aSwipeRightAfterTheRemotesPinchStillJumps() {
+        show()
+        remotePinch(0.4f, 0f)
+        swipeRight()
+        assertEquals(listOf("jump 600 right"), controls.calls)
+    }
+
+    @Test
+    fun theRemotesPinchDoesNothingOnceTheScreenIsGone() {
+        var shown by mutableStateOf(true)
+        compose.setContent { if (shown) PlayerScreen(controls, onFinish = { finishes += it }, state = state, zoom = zoom) }
+        compose.waitForIdle()
+        shown = false
+        compose.waitForIdle()
+        remotePinch(0.4f, 90f)
+        assertFalse(controls.isRotated)
+        assertEquals(-1 to 0.0f, saved())
     }
 
     @Test

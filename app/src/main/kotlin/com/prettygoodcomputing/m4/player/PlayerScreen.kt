@@ -130,10 +130,11 @@ interface PlayerControls {
     // standing on its edge, counts as a touch for the night's asleep check (rows 281, 285)
     fun touched()
 
-    // PlayerFragment's markJumpStart, markRestStart and rewindToRestStart, on a remote tap and hold (RemoteStarts)
+    // PlayerFragment's markJumpStart, markRestStart and rewindToRestStart, on a remote tap, hold and Blank (RemoteStarts);
+    // onRewound gets the url of the file put back, "" with none
     fun markJumpStart()
     fun markRestStart()
-    fun rewindToRestStart(before: Long)
+    fun rewindToRestStart(before: Long, onRewound: (url: String) -> Unit = {})
 
     // PlayerFragment.startSeekForwardRepeat and setSeekRepeatFast, the remote hold's repeat: the speed back to 1x, then a
     // forward repeat unless one runs, and fast on (starting the repeat) or off
@@ -174,6 +175,10 @@ class PlayerScreenState(
 
     internal var tickRestarter: () -> Unit = {}
 
+    // the screen's own volume keys and two-finger zoom and turn, while it is drawn
+    internal var volumeKeyPresser: (VolumeKey) -> Unit = {}
+    internal var pincher: (scaleFactor: Float, rotation: Float) -> Unit = { _, _ -> }
+
     // the activity's window is in picture-in-picture
     private var pictureInPicture = false
 
@@ -183,6 +188,12 @@ class PlayerScreenState(
             changes
             return overlay.isShown
         }
+
+    // PlayerFragment.onKeyDown, which the remote's volume keys call as the phone's do (P6-D20)
+    fun pressVolumeKey(key: VolumeKey) = volumeKeyPresser(key)
+
+    // PlayerFragment.pinch: the remote's pinch or twist, the twist checked first
+    fun pinch(scaleFactor: Float, rotation: Float) = pincher(scaleFactor, rotation)
 
     // PlayerFragment.showControls: seeks and repeats show it without its seek bar
     fun showOverlay(withSeekBar: Boolean = true) {
@@ -377,7 +388,15 @@ fun PlayerScreen(
             currentQuietMode, currentEffects,
         )
     }
-    DisposableEffect(touches) { onDispose(touches::cancel) }
+    DisposableEffect(touches) {
+        state.volumeKeyPresser = touches::volumeKey
+        state.pincher = touches::remotePinch
+        onDispose {
+            touches.cancel()
+            state.volumeKeyPresser = {}
+            state.pincher = { _, _ -> }
+        }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
     val currentControls = rememberUpdatedState(controls)
@@ -683,29 +702,43 @@ private class PlayerTouches(
     private fun videoInput() =
         ZoomInput(controls.fileItem, display.value.screen, controls.videoSize.width, controls.videoSize.height)
 
-    // GesturePanelScaleGestureListener.onScaleEnd and scalePlayer
+    // GesturePanelScaleGestureListener.onScaleEnd: scalePlayer, and the 1.5 s without swipes
     private inner class PinchListener : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScaleEnd(detector: ScaleGestureDetector) {
             val now = state.now()
-            if (controls.url.isNotEmpty()) {
-                ZoomRules.pinch(zoom.zoom, videoInput(), detector.scaleFactor, zoom.shownResizeMode)?.let { change ->
-                    if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
-                    zoom.change(change)
-                }
-            }
+            scale(detector.scaleFactor)
             pinchEndedAt = now
         }
     }
 
-    // GesturePanelRotateGestureListener.onRotateEnd and rotatePlayer: the record turned or back, then lockRotatedVideo,
-    // which tests the rotation the view shows
+    // GesturePanelRotateGestureListener.onRotateEnd
     private inner class TwistListener : RotateGestureDetector.SimpleOnRotateGestureListener() {
         override fun onRotateEnd(detector: RotateGestureDetector) {
-            if (!ZoomRules.isTwist(detector.rotation) || controls.url.isEmpty()) return
-            controls.toggleRotated()
-            ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), videoInput())?.let { zoom.change(ZoomChange(it, save = false)) }
-            state.updateControls(controls)
+            if (ZoomRules.isTwist(detector.rotation)) turn()
         }
+    }
+
+    // PlayerFragment.pinch, from the remote: a twist far enough to turn wins, as its fingers rarely keep their spread; it
+    // starts no 1.5 s without swipes, as K4's scalePlayer from the remote doesn't
+    fun remotePinch(scaleFactor: Float, rotation: Float) {
+        if (ZoomRules.isTwist(rotation)) turn() else scale(scaleFactor)
+    }
+
+    // scalePlayer
+    private fun scale(scaleFactor: Float) {
+        if (controls.url.isEmpty()) return
+        ZoomRules.pinch(zoom.zoom, videoInput(), scaleFactor, zoom.shownResizeMode)?.let { change ->
+            if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
+            zoom.change(change)
+        }
+    }
+
+    // rotatePlayer: the record turned or back, then lockRotatedVideo, which tests the rotation the view shows
+    private fun turn() {
+        if (controls.url.isEmpty()) return
+        controls.toggleRotated()
+        ZoomRules.lockRotated(zoom.zoom.copy(rotation = zoom.rotation.value), videoInput())?.let { zoom.change(ZoomChange(it, save = false)) }
+        state.updateControls(controls)
     }
 
     // a volume key acts on each press and repeat; its release is taken too, so it never reaches the system's volume keys
@@ -720,7 +753,7 @@ private class PlayerTouches(
     }
 
     // K4's resumePlayer and pausePlayer show the overlay, and the volume bar's show then drops its seek bar
-    private fun volumeKey(key: VolumeKey) {
+    fun volumeKey(key: VolumeKey) {
         when (VolumeKeys.action(key, controls.isPlaying, volume.volume)) {
             VolumeKeyAction.RESUME, VolumeKeyAction.PAUSE -> {
                 controls.pauseOrResume()

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -115,6 +116,36 @@ class PlayerVolumeTest {
         volume.volume = 3
         press(KeyEvent.KEYCODE_VOLUME_DOWN)
         assertEquals("while paused above 0 it only lowers", listOf("lower"), controls.calls)
+    }
+
+    // the remote's volume keys, which MainActivity's remote commands pass to the screen's state
+    private fun remoteKey(key: VolumeKey) {
+        compose.runOnIdle { state.pressVolumeKey(key) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theRemotesVolumeKeysActAsThePhonesResumingPausingAndClosingOnce() {
+        controls.isPlaying = false
+        volume.volume = 1
+        remoteKey(VolumeKey.UP)
+        assertEquals(listOf("pauseOrResume"), controls.calls)
+        assertTrue(state.volumeBarShown)
+        assertTrue(state.overlayShown)
+        controls.isPlaying = true
+        remoteKey(VolumeKey.UP)
+        remoteKey(VolumeKey.DOWN)
+        remoteKey(VolumeKey.DOWN)
+        remoteKey(VolumeKey.DOWN)
+        assertEquals(listOf("pauseOrResume", "raise", "lower", "lower", "pauseOrResume"), controls.calls)
+        assertEquals(0, volume.volume)
+        controls.isPlaying = false
+        controls.calls.clear()
+        remoteKey(VolumeKey.DOWN)
+        assertEquals(listOf("stop"), controls.calls)
+        assertEquals(listOf(false), finishes)
+        press(KeyEvent.KEYCODE_VOLUME_DOWN)
+        assertEquals("the phone's key after the remote's closes nothing more", listOf(false), finishes)
     }
 
     @Test

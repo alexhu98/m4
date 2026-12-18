@@ -199,7 +199,14 @@ class PlaybackConnection(
 
     override fun markRestStart() = send(PlaybackCommands.MARK_REST_START, Bundle.EMPTY)
 
-    override fun rewindToRestStart(before: Long) = send(PlaybackCommands.REWIND_TO_REST_START, PlaybackCommands.rewindArgs(before))
+    // a rewind the session never answers, as its controller was let go first, puts back no url
+    override fun rewindToRestStart(before: Long, onRewound: (url: String) -> Unit) = act { controller ->
+        val result = controller.sendCustomCommand(PlaybackCommands.REWIND_TO_REST_START, PlaybackCommands.rewindArgs(before))
+        result.addListener({
+            val url = runCatching { result.get().extras.getString(PlaybackCommands.KEY_URL) }.getOrNull()
+            onRewound(url.orEmpty())
+        }, mainExecutor)
+    }
 
     override fun startSeekForwardRepeat() = send(PlaybackCommands.START_SEEK_FORWARD_REPEAT, Bundle.EMPTY)
 

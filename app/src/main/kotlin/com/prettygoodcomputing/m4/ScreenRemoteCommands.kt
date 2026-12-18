@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4
 
 import com.prettygoodcomputing.m4.core.playback.RemoteStarts
+import com.prettygoodcomputing.m4.core.player.VolumeKey
 import com.prettygoodcomputing.m4.player.PlayerControls
 import com.prettygoodcomputing.m4.player.PlayerScreenState
 import com.prettygoodcomputing.m4.protocol.RemoteCommand
@@ -10,14 +11,21 @@ import com.prettygoodcomputing.m4.protocol.RemoteProtocol
  * MainActivity.onRemoteCommand: a remote command while M4's screen is started (row 318), its swipes already in px. With
  * the player showing, it goes to the player as K4's PlayerFragment takes it, the overlay showing as its showControls
  * does: with its seek bar after a play, a pause, a jump and a repeat's stop, without it after a seek and the hold's
- * repeat. Seek forward, seek backward and repeat stop do nothing (P6-D15). With the list showing, nothing yet.
+ * repeat. The corner tap, the pinch and the volume keys act as the screen's own top corner, two fingers and keys, and
+ * Blank closes to the blank screen as a face down would, without muting. Seek forward, seek backward and repeat stop do
+ * nothing (P6-D15). With the list showing, nothing yet.
  */
 class ScreenRemoteCommands(
     private val controls: PlayerControls,
     // the player screen's state while it shows, null with the list
     private val player: () -> PlayerScreenState?,
-    // MainActivity.onPlayerFragmentFinish once the player stopped: to the list
-    private val closePlayer: () -> Unit,
+    // TimeProfile.quietMode, which K4's corner tap and Blank read
+    private val quietMode: () -> Boolean,
+    // MainActivity.onPlayerFragmentFinish once the player stopped: to the list, or with blankScreen to the list under
+    // the blank screen, unmuted
+    private val closePlayer: (blankScreen: Boolean) -> Unit,
+    // setSelectedItem and saveDatabase: the file Blank's rewind put back selected in the list
+    private val selectItem: (url: String) -> Unit,
 ) {
     fun onRemoteCommand(command: RemoteCommand) {
         val state = player() ?: return
@@ -29,17 +37,7 @@ class ScreenRemoteCommands(
             RemoteProtocol.COMMAND_PAUSE -> if (controls.isPlaying) pauseOrResume(state)
             RemoteProtocol.COMMAND_NEXT -> controls.playNext((command as? RemoteCommand.Next)?.markFinished == true)
             RemoteProtocol.COMMAND_PREVIOUS -> controls.playPrevious((command as? RemoteCommand.Previous)?.markFinished == true)
-            // the Forward button: play when paused, leave a repeat for a hold to toggle, otherwise seek forward
-            RemoteProtocol.COMMAND_TAP -> {
-                controls.markRestStart()
-                when {
-                    !controls.isPlaying -> pauseOrResume(state)
-                    !controls.seekRepeat.repeat -> {
-                        controls.markJumpStart()
-                        seek(state, controls::seekForward)
-                    }
-                }
-            }
+            RemoteProtocol.COMMAND_TAP -> tap(state)
             // the Back button: leave a repeat for the lift to stop, otherwise seek backward
             RemoteProtocol.COMMAND_BACK_TAP -> {
                 controls.markRestStart()
@@ -57,14 +55,47 @@ class ScreenRemoteCommands(
                 controls.cancelSeekRepeat()
                 state.showOverlay()
             }
+            // the player's top corner: the speed steps in quiet mode (pressTopCorner), otherwise the Forward button
+            RemoteProtocol.COMMAND_CORNER_TAP -> when (quietMode()) {
+                true -> {
+                    controls.markRestStart()
+                    controls.stepSpeed()
+                    state.showOverlay()
+                }
+                false -> tap(state)
+            }
             // PlayerFragment.exitPlayer(): back to the file list
             RemoteProtocol.COMMAND_STOP -> {
                 controls.stop()
-                closePlayer()
+                closePlayer(false)
+            }
+            // a finger left resting on the remote, likely fallen asleep: in quiet mode as if the phone was turned face
+            // down, back where the finger landed, before its hold's repeat sought on, but unmuted, so the next play from
+            // the remote isn't silent; the repeat may have moved on to a later file, so the list selects the one rewound
+            RemoteProtocol.COMMAND_BLANK -> if (quietMode()) {
+                controls.rewindToRestStart(0L) { url -> if (url.isNotEmpty()) selectItem(url) }
+                controls.stop()
+                closePlayer(true)
             }
             RemoteProtocol.COMMAND_JUMP -> (command as? RemoteCommand.Jump)?.let {
                 controls.jump(it.distance, it.velocity)
                 state.showOverlay()
+            }
+            RemoteProtocol.COMMAND_PINCH -> (command as? RemoteCommand.Pinch)?.let { state.pinch(it.scale, it.angle) }
+            // as the phone's volume keys, resume, pause and close to the list on them included
+            RemoteProtocol.COMMAND_VOLUME_UP -> state.pressVolumeKey(VolumeKey.UP)
+            RemoteProtocol.COMMAND_VOLUME_DOWN -> state.pressVolumeKey(VolumeKey.DOWN)
+        }
+    }
+
+    // the Forward button: play when paused, leave a repeat for a hold to toggle, otherwise seek forward
+    private fun tap(state: PlayerScreenState) {
+        controls.markRestStart()
+        when {
+            !controls.isPlaying -> pauseOrResume(state)
+            !controls.seekRepeat.repeat -> {
+                controls.markJumpStart()
+                seek(state, controls::seekForward)
             }
         }
     }

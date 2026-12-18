@@ -112,8 +112,9 @@ class FakePlayerControls : PlayerControls {
         calls += "markRestStart"
     }
 
-    override fun rewindToRestStart(before: Long) {
+    override fun rewindToRestStart(before: Long, onRewound: (url: String) -> Unit) {
         calls += "rewindToRestStart $before"
+        onRewound("")
     }
 
     override fun startSeekForwardRepeat() {
