@@ -1,7 +1,7 @@
 package com.prettygoodcomputing.m4.remote
 
 import android.content.Context
-import com.prettygoodcomputing.m4.protocol.RemoteProtocol
+import com.prettygoodcomputing.m4.core.remote.M4RemoteService
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
@@ -36,7 +36,7 @@ class RemoteSettings(context: Context) {
 
         fun normalizeAddress(address: String) = when (address.isEmpty() || address.contains(":")) {
             true -> address
-            false -> "$address:${RemoteProtocol.DEFAULT_PORT}"
+            false -> "$address:${M4RemoteService.PORT}"
         }
     }
 }

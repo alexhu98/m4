@@ -137,12 +137,12 @@ class RemoteScreenTest {
         rig.model.start()
         rig.client.polls.last().answer(RemoteClient.Result(StatusPoller.HTTP_UNAUTHORIZED, null))
         compose.waitForIdle()
-        compose.onNodeWithText("Wrong pairing code. Check K4 Settings › Remote Control.").assertIsDisplayed()
+        compose.onNodeWithText("Wrong pairing code. Check M4 Settings › Remote Control.").assertIsDisplayed()
         advanceTo(15000)
         rig.client.polls.last().answer(RemoteClient.Result(StatusPoller.HTTP_UNAUTHORIZED, null))
         advanceTo(30000)
         assertEquals(listOf(0L, 15000L, 30000L), rig.client.polls.map { it.time })
-        compose.onNodeWithText("Wrong pairing code. Check K4 Settings › Remote Control.").assertIsDisplayed()
+        compose.onNodeWithText("Wrong pairing code. Check M4 Settings › Remote Control.").assertIsDisplayed()
     }
 
     @Test
@@ -280,7 +280,7 @@ class RemoteScreenTest {
         connect()
         assertFalse(rig.settings.pauseWhenIdle)
         compose.onNodeWithText("MENU").performClick()
-        compose.onNodeWithText("Pause K4 after 60 min idle").performClick()
+        compose.onNodeWithText("Pause M4 after 60 min idle").performClick()
         compose.waitForIdle()
         assertTrue(rig.settings.pauseWhenIdle)
         advanceTo(RemoteControl.IDLE_TIMEOUT)
@@ -288,7 +288,7 @@ class RemoteScreenTest {
         rig.client.commands.last().answer(KEEP_RUNNING.copy(playing = false))
         assertEquals(listOf(RemoteProtocol.COMMAND_PAUSE, RemoteProtocol.COMMAND_IDLE), commands())
         compose.onNodeWithText("MENU").performClick()
-        compose.onNodeWithText("Pause K4 after 60 min idle").performClick()
+        compose.onNodeWithText("Pause M4 after 60 min idle").performClick()
         compose.waitForIdle()
         assertFalse(rig.settings.pauseWhenIdle)
     }
@@ -299,7 +299,7 @@ class RemoteScreenTest {
         show()
         connect()
         compose.onNodeWithText("MENU").performClick()
-        compose.onNodeWithText("Find K4 again").performClick()
+        compose.onNodeWithText("Find M4 again").performClick()
         compose.waitForIdle()
         assertEquals("", rig.settings.address)
         assertTrue(rig.discovery.running)

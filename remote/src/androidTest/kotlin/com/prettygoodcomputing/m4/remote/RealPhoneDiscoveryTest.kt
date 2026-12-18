@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.remote
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.prettygoodcomputing.m4.core.remote.M4RemoteService
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -13,7 +14,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Rows 378 and 379, on the Remote's phone with K4 open on the player's phone on the same Wi-Fi. */
+/**
+ * Rows 378 and 379, on the Remote's phone with K4 or M4 open on the player's phone on the same Wi-Fi, its pairing code
+ * saved in M4 Remote: the Remote searches for both apps and keeps the first found, so only that app's code connects.
+ * The M4 case needs M4 open with Allow remote control on and K4's off, so that M4 is the only app found.
+ */
 @RunWith(AndroidJUnit4::class)
 class RealPhoneDiscoveryTest {
 
@@ -37,8 +42,8 @@ class RealPhoneDiscoveryTest {
     }
 
     private fun connectedToFoundAddress() {
-        DeviceShell.waitFor("K4 found", FIND_TIMEOUT) { phone.settings.address.let { it.isNotEmpty() && it != DeviceShell.UNREACHABLE_ADDRESS } }
-        DeviceShell.waitFor("connected to K4", FIND_TIMEOUT) { read { it.model.control.poller.connected } }
+        DeviceShell.waitFor("the player found", FIND_TIMEOUT) { phone.settings.address.let { it.isNotEmpty() && it != DeviceShell.UNREACHABLE_ADDRESS } }
+        DeviceShell.waitFor("connected to the player", FIND_TIMEOUT) { read { it.model.control.poller.connected } }
         assertFalse("still searching", read { it.discovery.isRunning() })
     }
 
@@ -58,6 +63,15 @@ class RealPhoneDiscoveryTest {
         launch()
         assertTrue("not searching on open", read { it.discovery.isRunning() } || phone.settings.address.isNotEmpty())
         connectedToFoundAddress()
+    }
+
+    @Test
+    fun findsM4OnItsOwnPort() {
+        phone.settings.address = ""
+        launch()
+        connectedToFoundAddress()
+        assertTrue("found ${phone.settings.address}, not M4; turn off K4's Allow remote control",
+            phone.settings.address.endsWith(":${M4RemoteService.PORT}"))
     }
 
     @Test

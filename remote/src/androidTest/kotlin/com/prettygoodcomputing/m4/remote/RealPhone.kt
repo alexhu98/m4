@@ -14,7 +14,7 @@ class RealPhone : PutBackConnection() {
     override fun before() {
         assumeTrue("a real-phone test, run with -e realPhone true", InstrumentationRegistry.getArguments().getString("realPhone") == "true")
         super.before()
-        check(settings.pairingCode.isNotEmpty()) { "save K4's pairing code in M4 Remote first" }
+        check(settings.pairingCode.isNotEmpty()) { "save the player's pairing code in M4 Remote first" }
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).wakeUp()
     }
 }

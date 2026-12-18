@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.remote
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Looper
+import com.prettygoodcomputing.m4.core.remote.M4RemoteService
 import com.prettygoodcomputing.m4.protocol.RemoteProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,19 +19,21 @@ import java.net.InetAddress
 class NsdDiscoveryTest {
 
     private val discoveries = mutableListOf<NsdManager.DiscoveryListener>()
+    private val types = mutableMapOf<NsdManager.DiscoveryListener, String>()
     private val stopped = mutableListOf<NsdManager.DiscoveryListener>()
     private val resolves = mutableListOf<NsdManager.ResolveListener>()
     private val resolvedNames = mutableListOf<String>()
-    private var stopThrows = false
+    private var stopThrows: (NsdManager.DiscoveryListener) -> Boolean = { false }
     private val found = mutableListOf<String>()
 
     private val discovery = NsdDiscovery(object : NsdDiscovery.Nsd {
-        override fun discover(listener: NsdManager.DiscoveryListener) {
+        override fun discover(serviceType: String, listener: NsdManager.DiscoveryListener) {
             discoveries += listener
+            types[listener] = serviceType
         }
 
         override fun stop(listener: NsdManager.DiscoveryListener) {
-            if (stopThrows) throw IllegalArgumentException("listener not registered")
+            if (stopThrows(listener)) throw IllegalArgumentException("listener not registered")
             stopped += listener
         }
 
@@ -42,15 +45,27 @@ class NsdDiscoveryTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun service(name: String = "K4", host: String? = null, port: Int = RemoteProtocol.DEFAULT_PORT) = NsdServiceInfo().apply {
+    private fun service(
+        name: String = "K4",
+        host: String? = null,
+        port: Int = RemoteProtocol.DEFAULT_PORT,
+        type: String = RemoteProtocol.SERVICE_TYPE,
+    ) = NsdServiceInfo().apply {
         serviceName = name
-        serviceType = RemoteProtocol.SERVICE_TYPE
+        serviceType = type
         host?.let { setHost(InetAddress.getByName(it)) }
         setPort(port)
     }
 
+    private fun m4(name: String = "M4", host: String? = null) =
+        service(name, host, M4RemoteService.PORT, M4RemoteService.SERVICE_TYPE)
+
+    // the latest search started for that type
+    private fun k4Search() = discoveries.last { types[it] == RemoteProtocol.SERVICE_TYPE }
+    private fun m4Search() = discoveries.last { types[it] == M4RemoteService.SERVICE_TYPE }
+
     private fun foundAndResolved(host: String) {
-        discoveries.last().onServiceFound(service())
+        k4Search().onServiceFound(service())
         idle()
         resolves.last().onServiceResolved(service(host = host))
     }
@@ -61,12 +76,88 @@ class NsdDiscoveryTest {
         discovery.start()
         discovery.start()
         assertTrue(discovery.isRunning())
-        assertEquals(1, discoveries.size)
+        assertEquals(2, discoveries.size)
         discovery.stop()
         assertFalse(discovery.isRunning())
         assertEquals(discoveries, stopped)
         discovery.start()
-        assertEquals(2, discoveries.size)
+        assertEquals(4, discoveries.size)
+    }
+
+    @Test
+    fun searchesForK4AndM4Together() {
+        discovery.start()
+        assertEquals(listOf(RemoteProtocol.SERVICE_TYPE, M4RemoteService.SERVICE_TYPE), discoveries.map { types[it] })
+        discovery.stop()
+        assertEquals(discoveries.toSet(), stopped.toSet())
+    }
+
+    @Test
+    fun anM4ServiceKeepsItsOwnPort() {
+        discovery.start()
+        m4Search().onServiceFound(m4())
+        idle()
+        resolves.last().onServiceResolved(m4(host = "192.0.2.15"))
+        idle()
+        assertEquals(listOf("192.0.2.15:8766"), found)
+    }
+
+    @Test
+    fun theFirstResolvedOfEitherAppIsReported() {
+        discovery.start()
+        m4Search().onServiceFound(m4())
+        k4Search().onServiceFound(service("K4"))
+        idle()
+        assertEquals(listOf("M4"), resolvedNames)
+        resolves.last().onServiceResolved(m4(host = "192.0.2.15"))
+        idle()
+        assertEquals(listOf("192.0.2.15:8766"), found)
+    }
+
+    @Test
+    fun eitherAppIsResolvedOnceTheOtherFails() {
+        discovery.start()
+        k4Search().onServiceFound(service("K4"))
+        m4Search().onServiceFound(m4())
+        idle()
+        resolves.last().onResolveFailed(service("K4"), NsdManager.FAILURE_INTERNAL_ERROR)
+        idle()
+        assertEquals(listOf("K4", "M4"), resolvedNames)
+        resolves.last().onServiceResolved(m4(host = "192.0.2.15"))
+        idle()
+        assertEquals(listOf("192.0.2.15:8766"), found)
+    }
+
+    @Test
+    fun oneAppsFailedStartLeavesTheOtherSearching() {
+        discovery.start()
+        k4Search().onStartDiscoveryFailed(RemoteProtocol.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
+        idle()
+        assertTrue(discovery.isRunning())
+        m4Search().onServiceFound(m4())
+        idle()
+        resolves.last().onServiceResolved(m4(host = "192.0.2.15"))
+        idle()
+        assertEquals(listOf("192.0.2.15:8766"), found)
+    }
+
+    @Test
+    fun startAgainRestartsOnlyTheFailedSearch() {
+        discovery.start()
+        m4Search().onStartDiscoveryFailed(M4RemoteService.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
+        idle()
+        discovery.start()
+        assertEquals(listOf(RemoteProtocol.SERVICE_TYPE, M4RemoteService.SERVICE_TYPE, M4RemoteService.SERVICE_TYPE), discoveries.map { types[it] })
+    }
+
+    @Test
+    fun stopStopsTheOtherSearchWhenOneThrows() {
+        discovery.start()
+        val m4 = m4Search()
+        stopThrows = { it === k4Search() }
+        discovery.stop()
+        assertEquals(listOf(m4), stopped)
+        assertFalse(discovery.isRunning())
     }
 
     @Test
@@ -89,8 +180,8 @@ class NsdDiscoveryTest {
     @Test
     fun onlyOneServiceIsResolvedAtATime() {
         discovery.start()
-        discoveries.last().onServiceFound(service("K4"))
-        discoveries.last().onServiceFound(service("K4 (2)"))
+        k4Search().onServiceFound(service("K4"))
+        k4Search().onServiceFound(service("K4 (2)"))
         idle()
         assertEquals(1, resolves.size)
         resolves.last().onResolveFailed(service("K4"), NsdManager.FAILURE_ALREADY_ACTIVE)
@@ -104,8 +195,8 @@ class NsdDiscoveryTest {
     @Test
     fun aServiceResolvedWithoutAUsableAddressIsSkipped() {
         discovery.start()
-        discoveries.last().onServiceFound(service("K4"))
-        discoveries.last().onServiceFound(service("K4 (2)"))
+        k4Search().onServiceFound(service("K4"))
+        k4Search().onServiceFound(service("K4 (2)"))
         idle()
         resolves.last().onServiceResolved(service("K4"))
         idle()
@@ -132,38 +223,44 @@ class NsdDiscoveryTest {
     @Test
     fun aServiceFoundAfterStopIsNotResolved() {
         discovery.start()
-        discoveries.last().onServiceFound(service())
+        k4Search().onServiceFound(service())
         discovery.stop()
         idle()
         assertEquals(0, resolves.size)
     }
 
     @Test
-    fun aFailedStartLetsDiscoveryStartAgain() {
+    fun aFailedStartOfBothLetsDiscoveryStartAgain() {
         discovery.start()
-        discoveries.last().onStartDiscoveryFailed(RemoteProtocol.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
+        k4Search().onStartDiscoveryFailed(RemoteProtocol.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
+        m4Search().onStartDiscoveryFailed(M4RemoteService.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
         assertTrue(discovery.isRunning())
         idle()
         assertFalse(discovery.isRunning())
         discovery.start()
-        assertEquals(2, discoveries.size)
+        assertEquals(4, discoveries.size)
     }
 
     @Test
     fun aLateStartFailureDoesNotStopTheNextSearch() {
         discovery.start()
-        val first = discoveries.last()
+        val firstK4 = k4Search()
+        val firstM4 = m4Search()
         discovery.stop()
         discovery.start()
-        first.onStartDiscoveryFailed(RemoteProtocol.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
+        firstK4.onStartDiscoveryFailed(RemoteProtocol.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
+        firstM4.onStartDiscoveryFailed(M4RemoteService.SERVICE_TYPE, NsdManager.FAILURE_INTERNAL_ERROR)
         idle()
         assertTrue(discovery.isRunning())
+        k4Search().onServiceFound(service())
+        idle()
+        assertEquals(listOf("K4"), resolvedNames)
     }
 
     @Test
     fun stoppingADiscoveryThatNeverStartedIsHarmless() {
         discovery.start()
-        stopThrows = true
+        stopThrows = { true }
         discovery.stop()
         assertFalse(discovery.isRunning())
     }

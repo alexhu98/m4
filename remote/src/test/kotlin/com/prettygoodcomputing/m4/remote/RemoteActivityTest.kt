@@ -206,7 +206,7 @@ class RemoteActivityTest {
         launch()
         val first = nextRequest()
         assertEquals(CODE, first.headers[RemoteProtocol.HEADER_CODE])
-        compose.onNodeWithText("Wrong pairing code. Check K4 Settings › Remote Control.").assertExists()
+        compose.onNodeWithText("Wrong pairing code. Check M4 Settings › Remote Control.").assertExists()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(14900))
         assertEquals(null, noRequest())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
