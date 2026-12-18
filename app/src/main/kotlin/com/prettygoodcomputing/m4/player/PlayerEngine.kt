@@ -24,6 +24,7 @@ import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.Playlist
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
+import com.prettygoodcomputing.m4.core.playback.RemoteStarts
 import com.prettygoodcomputing.m4.core.playback.SaveCadence
 import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.playback.SeekQueue
@@ -234,6 +235,7 @@ class PlayerEngine(
     private var tick: Cancelable? = null
     private val seeks = SeekQueue(timers, elapsedRealtime, ::seekForward, ::seekBackward, ::seekRepeatChanged)
     private val focusRules = FocusRules(elapsedRealtime)
+    private val remoteStarts = RemoteStarts(elapsedRealtime)
     private val focus = AudioFocus(context, player.applicationLooper, ::focusChanged, ::headphonesUnplugged)
     private val probes = CoroutineScope(SupervisorJob() + Handler(player.applicationLooper).asCoroutineDispatcher())
 
@@ -583,6 +585,41 @@ class PlayerEngine(
         autoBounce.fastToggled(seeks.fast)
     }
 
+    // PlayerController.startSeekForwardRepeat: the remote's hold starts a forward repeat unless one runs
+    fun startSeekForwardRepeat() {
+        if (!seeks.repeat) seekForwardRepeat()
+    }
+
+    // PlayerController.setSeekRepeatFast: fast on starts the repeat first, which can end at once, as at the playlist's end
+    fun setSeekRepeatFast(fast: Boolean) {
+        if (fast) startSeekForwardRepeat()
+        if (seeks.fast != (fast && seeks.repeat)) toggleSeekRepeatFast()
+    }
+
+    // PlayerController.markJumpStart and markRestStart, on a remote tap, from the playing file's record
+    fun markJumpStart() {
+        remoteStarts.markJumpStart(url, files[url].position)
+    }
+
+    fun markRestStart() {
+        val item = files[url]
+        remoteStarts.markRestStart(url, item.position, item.finished)
+    }
+
+    // PlayerController.rewindToRestStart: stops the repeat and puts the file the resting finger's tap marked back where
+    // it was, less before, its finished mark as it was; the url, which the repeat may have left for a later file, or ""
+    // when no tap was marked within 10 s
+    fun rewindToRestStart(before: Long = 0L): String {
+        val start = remoteStarts.takeRestStart(before) ?: return ""
+        if (released) return ""
+        seeks.cancelPending()
+        seeks.cancelRepeat()
+        if (start.url == url) seekTo(start.position)
+        // written after the seek, whose position update rewrites the record while playing
+        files.update(start.url) { it.copy(position = start.position, finished = start.finished) }
+        return start.url
+    }
+
     override val isSeekRepeat get() = seeks.repeat
 
     override val isSeekRepeatFast get() = seeks.fast
@@ -641,7 +678,8 @@ class PlayerEngine(
             touches.touch()
             autoBounce.reset()
         }
-        val action = PlaybackRules.jump(item.position, item.duration, swipeDistance, swipeVelocity, playingDuration)
+        val from = remoteStarts.jumpFrom(url, item.position)
+        val action = PlaybackRules.jump(from, item.duration, swipeDistance, swipeVelocity, playingDuration)
         if (action is SeekAction.SeekTo) {
             seeks.cancelPending()
         }

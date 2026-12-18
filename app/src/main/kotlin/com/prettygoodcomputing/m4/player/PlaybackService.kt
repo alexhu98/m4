@@ -69,7 +69,8 @@ import java.util.UUID
  * (rows 260, 262, 263), and an item picked there pauses the background player and goes to M4's started screen, or with
  * none is saved as the last played file and M4 opens on it (row 259). An exit before the service took M4's start stops
  * it 10 s after it starts (P4-D58); a start M4 didn't send stops it at once unless something needs it (P4-D115). While
- * Allow remote control is on, it runs M4's remote control server, which ends with it or as it stops (row 317).
+ * Allow remote control is on, it runs M4's remote control server, which ends with it or as it stops (row 317), and
+ * whose commands go to M4's started screen, else to a pushed playlist (row 318).
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaLibraryService() {
@@ -87,6 +88,7 @@ class PlaybackService : MediaLibraryService() {
     private val bluetoothWatch = BluetoothWatch(M4Application.bluetoothPlayGuard)
     private val nextPlayIgnore = NextPlayIgnore(SystemClock::elapsedRealtime)
     private lateinit var remoteHost: RemoteHost
+    private lateinit var remoteCommands: BackgroundRemoteCommands
 
     override fun onCreate() {
         super.onCreate()
@@ -122,6 +124,14 @@ class PlaybackService : MediaLibraryService() {
         engine.zeroVolumeListener = { handler.post { screen?.zeroVolume() } }
         engine.asleepListener = { handler.post { screen?.asleep() } }
         bluetoothWatch.register(this)
+        remoteCommands = BackgroundRemoteCommands(
+            engine,
+            screen = { screen },
+            density = { resources.displayMetrics.density },
+            quietMode = { M4Application.timeProfile.quietMode() },
+            stopService = ::stopForRemote,
+            adjustVolume = BackgroundRemoteCommands.musicVolume(this),
+        )
         remoteHost = RemoteHost(
             this,
             getSharedPreferences(StreamingSetting.fileName(this), MODE_PRIVATE),
@@ -232,6 +242,14 @@ class PlaybackService : MediaLibraryService() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         released?.let(::release)
         stopSelf()
+    }
+
+    // a remote's stop in the background: the session shows nothing at once, as K4's released controller gives the
+    // empty status, and the service ends once the stop's reply has gone (P6-D40); M4 opening meanwhile keeps it
+    private fun stopForRemote() {
+        player.close()
+        handler.removeCallbacks(pendingStop)
+        handler.postDelayed(pendingStop, BackgroundRemoteCommands.STOP_DELAY)
     }
 
     // its notification is cancelled once it no longer holds the foreground, as Android keeps the foreground's
@@ -418,9 +436,9 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    // PlayerService's RemoteControlServer.Listener; the commands are handled from step 5 on
+    // PlayerService's RemoteControlServer.Listener
     private inner class RemoteListener : RemoteServer.Listener {
-        override fun onRemoteCommand(command: RemoteCommand) = M4Application.log.v(TAG, "onRemoteCommand() $command")
+        override fun onRemoteCommand(command: RemoteCommand) = remoteCommands.onRemoteCommand(command)
 
         override fun remoteStatus(): RemoteStatus = this@PlaybackService.remoteStatus()
 
@@ -466,7 +484,8 @@ class PlaybackService : MediaLibraryService() {
      * file at its end, as K4's controller tells its PlayerFragment (row 280). Told to toggle the screen's brightness for the
      * repeat button, and to play an item a car picked. While one is set, M4 is in front for the remote control server's
      * Wi-Fi locks, as K4's RemoteControlServer.foreground from MainActivity's onStart to its onStop, and the server runs
-     * with Allow remote control on, even in a service a stop left alive (P6-D34).
+     * with Allow remote control on, even in a service a stop left alive (P6-D34). Given every remote command, its swipes
+     * in px, while the background player gets none (row 318).
      */
     interface Screen {
         fun sessionStopped()
@@ -483,6 +502,8 @@ class PlaybackService : MediaLibraryService() {
         fun zeroVolume() {}
 
         fun asleep() {}
+
+        fun remoteCommand(command: RemoteCommand) {}
     }
 
     companion object {

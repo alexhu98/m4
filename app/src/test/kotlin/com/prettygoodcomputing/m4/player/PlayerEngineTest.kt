@@ -27,6 +27,7 @@ import com.prettygoodcomputing.m4.core.playback.PlayItem
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.playback.PlaylistEndCloser
 import com.prettygoodcomputing.m4.core.playback.RecentlyTouched
+import com.prettygoodcomputing.m4.core.playback.RemoteStarts
 import com.prettygoodcomputing.m4.core.playback.SeekAction
 import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -1181,5 +1182,115 @@ class PlayerEngineTest {
 
         assertTrue(engine.isSeekRepeat)
         assertFalse("turned off by the repeat, not by hand: no touch", engine.isRecentlyTouched)
+    }
+
+    // a file playing at about 2 min, with its record's position where the seek put it
+    private fun playLongAt2Min(): String {
+        val a = playLong()
+        engine.seek(SeekAction.SeekTo(120_000L))
+        run(player).untilPositionAtLeast(120_500L)
+        return a
+    }
+
+    @Test
+    fun aJumpWithin1Point5sOfARemoteTapGoesFromWhereTheTapStartedAndOnlyOnce() {
+        val a = playLongAt2Min()
+        val start = files[a].position
+        engine.markJumpStart()
+        engine.seekForward()
+        runFor(1_000L)
+
+        engine.jump(120f, 0f)
+
+        assertTrue("from $start, at ${player.currentPosition}", player.currentPosition in start + 10_000L..start + 11_000L)
+        val second = files[a].position
+        engine.jump(120f, 0f)
+        assertTrue("the mark used up: from $second", player.currentPosition in second + 10_000L..second + 11_000L)
+    }
+
+    @Test
+    fun aJumpPast1Point5sAfterARemoteTapGoesFromWhereTheFileIs() {
+        val a = playLongAt2Min()
+        val start = files[a].position
+        engine.markJumpStart()
+        engine.seekForward()
+        runFor(RemoteStarts.JUMP_START_TIMEOUT + 500L)
+        val now = files[a].position
+        assertTrue(now > start + PlaybackRules.seekForwardOffset(960_000L))
+
+        engine.jump(120f, 0f)
+
+        assertTrue("from $now, at ${player.currentPosition}", player.currentPosition in now + 10_000L..now + 11_000L)
+    }
+
+    @Test
+    fun aHoldAfterARemoteTapGoesBackTo10sBeforeWhereTheTapStartedOnce() {
+        val a = playLongAt2Min()
+        val start = files[a].position
+        engine.markRestStart()
+        engine.seekForward()
+        runFor(1_000L)
+
+        assertEquals(a, engine.rewindToRestStart(RemoteStarts.HOLD_REWIND))
+
+        assertTrue("at ${player.currentPosition}", player.currentPosition in start - 10_000L..start - 9_000L)
+        assertEquals(start - 10_000L, files[a].position)
+        assertEquals("the mark used up", "", engine.rewindToRestStart(RemoteStarts.HOLD_REWIND))
+    }
+
+    @Test
+    fun aHoldAfterTheTappedFileMovedOnPutsThatFilesPositionAndFinishedMarkBackWithNoSeek() {
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        files.update(b) { it.copy(duration = 960_000L) }
+        engine.open(a, listOf(a, b))
+        ready()
+        engine.seek(SeekAction.SeekTo(900_000L))
+        run(player).untilPositionAtLeast(900_500L)
+        val start = files[a].position
+        assertFalse(files[a].finished)
+        engine.markRestStart()
+        engine.seek(SeekAction.PlayNext(start))
+        run(player).untilPendingCommandsAreFullyHandled()
+        assertEquals(b, engine.url)
+        assertTrue("the move on marked a finished", files[a].finished)
+
+        assertEquals(a, engine.rewindToRestStart(RemoteStarts.HOLD_REWIND))
+
+        assertEquals("b plays on", b, engine.url)
+        assertEquals(start - 10_000L, files[a].position)
+        assertFalse(files[a].finished)
+    }
+
+    @Test
+    fun aHoldPast10sAfterTheRemoteTapLeavesTheFileAsItIs() {
+        val a = playLongAt2Min()
+        engine.markRestStart()
+        runFor(RemoteStarts.REST_START_TIMEOUT + 500L)
+        val now = player.currentPosition
+
+        assertEquals("", engine.rewindToRestStart(RemoteStarts.HOLD_REWIND))
+        assertTrue(player.currentPosition >= now)
+        assertTrue(files[a].position >= 120_000L)
+    }
+
+    @Test
+    fun theRemotesFastOnStartsAFastForwardRepeatAndFastOffLeavesTheRepeatRunning() {
+        playLong()
+        engine.setSeekRepeatFast(false)
+        assertFalse(engine.isSeekRepeat)
+
+        engine.setSeekRepeatFast(true)
+        assertTrue(engine.isSeekRepeat)
+        assertTrue(engine.isSeekRepeatFast)
+
+        engine.setSeekRepeatFast(false)
+        assertTrue(engine.isSeekRepeat)
+        assertFalse(engine.isSeekRepeatFast)
+
+        engine.cancelSeekRepeat()
+        engine.startSeekForwardRepeat()
+        assertTrue(engine.isSeekRepeat)
+        assertTrue(engine.isSeekForwardRepeat)
     }
 }
