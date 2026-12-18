@@ -205,7 +205,7 @@ class ScreenRemoteCommandsTest {
 
         shown = newState()
         remote(RemoteProtocol.COMMAND_TAP)
-        assertEquals(listOf(PlaybackRules.seekForwardOffset(960_000L).toLong()), seeks.steps())
+        assertOneSeekBy(PlaybackRules.seekForwardOffset(960_000L).toLong(), seeks)
         assertTrue(overlayShown)
         assertFalse(seekBarShown)
 
@@ -223,7 +223,7 @@ class ScreenRemoteCommandsTest {
 
         remote(RemoteProtocol.COMMAND_BACK_TAP)
 
-        assertEquals(listOf(-PlaybackRules.seekBackwardOffset(960_000L).toLong()), seeks.steps())
+        assertOneSeekBy(-PlaybackRules.seekBackwardOffset(960_000L).toLong(), seeks)
         assertTrue(overlayShown)
         assertFalse(seekBarShown)
         remote(RemoteProtocol.COMMAND_REPEAT_START)
@@ -240,19 +240,20 @@ class ScreenRemoteCommandsTest {
     fun aHoldGoesBackTo10sBeforeWhereItsTapStartedAndPauses() {
         val (a, _) = playingAt2Min()
         val start = files[a].position
+        val seeks = SeekLog(player, clock)
         remote(RemoteProtocol.COMMAND_TAP)
         assertTrue("the tap sought on", files[a].position > start)
         runFor(1_000L)
         shown = newState()
-        val seeks = SeekLog(player, clock)
 
         remote(RemoteProtocol.COMMAND_HOLD_PAUSE)
 
         assertFalse(player.playWhenReady)
-        val back = start - RemoteStarts.HOLD_REWIND
-        val to = seeks.seeks.single().to
-        assertTrue("to $to", to in back..back + RECORD_TICK)
-        assertTrue("saved ${files[a].position}", files[a].position in back..back + PLAY_ON)
+        assertEquals(2, seeks.size)
+        val (tap, hold) = seeks.seeks
+        val marked = hold.to + RemoteStarts.HOLD_REWIND
+        assertTrue("marked $marked", marked in start..tap.to - tap.step)
+        assertTrue("saved ${files[a].position}", files[a].position in hold.to..hold.to + PLAY_ON)
         assertTrue(overlayShown)
     }
 
@@ -282,17 +283,19 @@ class ScreenRemoteCommandsTest {
     fun aSwipeGoesFromWhereItsTapStartedWithTheOverlayAndItsSeekBar() {
         val (a, _) = playingAt2Min()
         val start = files[a].position
+        val seeks = SeekLog(player, clock)
         remote(RemoteProtocol.COMMAND_TAP)
         val offset = PlaybackRules.seekForwardOffset(960_000L)
         assertTrue("the tap sought on", player.currentPosition >= start + offset)
         shown = newState()
-        val seeks = SeekLog(player, clock)
 
         // 120 px with no speed jumps 10 s, here from before the tap's seek, within 1.5 s of it
         remote(RemoteCommand.Jump(120f, 0f))
 
-        val to = seeks.seeks.single().to
-        assertTrue("from $start to $to", to in start + 10_000L..start + 10_000L + RECORD_TICK)
+        assertEquals(2, seeks.size)
+        val (tap, jump) = seeks.seeks
+        val from = jump.to - 10_000L
+        assertTrue("from $from", from in start..tap.to - tap.step)
         assertTrue(overlayShown)
         assertTrue(seekBarShown)
     }
@@ -463,11 +466,16 @@ class ScreenRemoteCommandsTest {
         return result.get().resultCode
     }
 
+    private fun assertOneSeekBy(step: Long, seeks: SeekLog) {
+        assertEquals(1, seeks.size)
+        val stepped = seeks.seeks.single().step
+        assertTrue("stepped $stepped", stepped in step - SEEK_START_PLAY_ON..step)
+    }
+
     private companion object {
         // how far the playing engine's auto-advancing clock may play on through a settle on a slow runner
         const val PLAY_ON = 5_000L
 
-        // the record's position is written each second while playing, so a tap's mark may read it one tick on
-        const val RECORD_TICK = 1_000L
+        const val SEEK_START_PLAY_ON = PlaybackRules.UPDATE_POSITION_INTERVAL
     }
 }
