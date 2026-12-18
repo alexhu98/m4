@@ -106,4 +106,11 @@ class RemoteStartsTest {
     fun withNoTapThereIsNoRestStart() {
         assertNull(starts.takeRestStart(RemoteStarts.HOLD_REWIND))
     }
+
+    @Test
+    fun aTapWithNoFileMarksNoRestStart() {
+        starts.markRestStart("", 60_000L, finished = false)
+
+        assertNull(starts.takeRestStart(RemoteStarts.HOLD_REWIND))
+    }
 }

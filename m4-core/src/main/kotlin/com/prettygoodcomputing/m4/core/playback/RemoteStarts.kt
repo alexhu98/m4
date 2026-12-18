@@ -38,7 +38,7 @@ class RemoteStarts(private val elapsedRealtime: () -> Long) {
     // the marked rest start, before ms earlier and not below 0, which the repeat may have left for a later file,
     // or null when no tap has just been marked
     fun takeRestStart(before: Long = 0L): RestStart? {
-        val marked = restStartTime > 0 && elapsedRealtime() - restStartTime < REST_START_TIMEOUT
+        val marked = restStartTime > 0 && restStart.url.isNotEmpty() && elapsedRealtime() - restStartTime < REST_START_TIMEOUT
         restStartTime = 0L
         return if (marked) restStart.copy(position = maxOf(0L, restStart.position - before)) else null
     }
