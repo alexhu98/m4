@@ -35,6 +35,7 @@ class PlaybackConnection(
     context: Context,
     private val fileItems: FileItemStore,
     private val log: M4Log,
+    private val token: (Context) -> SessionToken = { SessionToken(it, ComponentName(it, PlaybackService::class.java)) },
 ) : PlayerControls {
     private val context = context.applicationContext
     private val mainExecutor = ContextCompat.getMainExecutor(this.context)
@@ -194,6 +195,16 @@ class PlaybackConnection(
 
     override fun touched() = send(PlaybackCommands.TOUCHED, Bundle.EMPTY)
 
+    override fun markJumpStart() = send(PlaybackCommands.MARK_JUMP_START, Bundle.EMPTY)
+
+    override fun markRestStart() = send(PlaybackCommands.MARK_REST_START, Bundle.EMPTY)
+
+    override fun rewindToRestStart(before: Long) = send(PlaybackCommands.REWIND_TO_REST_START, PlaybackCommands.rewindArgs(before))
+
+    override fun startSeekForwardRepeat() = send(PlaybackCommands.START_SEEK_FORWARD_REPEAT, Bundle.EMPTY)
+
+    override fun setSeekRepeatFast(fast: Boolean) = send(PlaybackCommands.SET_SEEK_REPEAT_FAST, PlaybackCommands.fastArgs(fast))
+
     private fun send(command: SessionCommand, args: Bundle) = act { it.sendCustomCommand(command, args) }
 
     fun release() {
@@ -271,8 +282,7 @@ class PlaybackConnection(
     }
 
     private fun connect(): ListenableFuture<MediaController> {
-        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        return MediaController.Builder(context, token)
+        return MediaController.Builder(context, token(context))
             .setListener(object : MediaController.Listener {
                 override fun onDisconnected(controller: MediaController) {
                     if (stopping?.let(::connectedOrNull) === controller) {

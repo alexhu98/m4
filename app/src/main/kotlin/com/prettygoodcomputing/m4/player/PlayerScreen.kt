@@ -130,6 +130,16 @@ interface PlayerControls {
     // standing on its edge, counts as a touch for the night's asleep check (rows 281, 285)
     fun touched()
 
+    // PlayerFragment's markJumpStart, markRestStart and rewindToRestStart, on a remote tap and hold (RemoteStarts)
+    fun markJumpStart()
+    fun markRestStart()
+    fun rewindToRestStart(before: Long)
+
+    // PlayerFragment.startSeekForwardRepeat and setSeekRepeatFast, the remote hold's repeat: the speed back to 1x, then a
+    // forward repeat unless one runs, and fast on (starting the repeat) or off
+    fun startSeekForwardRepeat()
+    fun setSeekRepeatFast(fast: Boolean)
+
     // PlayerFragment.applyZoom: the zoom kept on the playing file's record, which auto-fit restores on its next open
     fun saveZoom(resizeMode: Int, scaleFactor: Float)
 

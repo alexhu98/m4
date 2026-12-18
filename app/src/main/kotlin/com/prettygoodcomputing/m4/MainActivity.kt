@@ -59,6 +59,7 @@ import com.prettygoodcomputing.m4.player.SystemBrightness
 import com.prettygoodcomputing.m4.player.VideoZoomState
 import com.prettygoodcomputing.m4.player.WideScreenAdjustment
 import com.prettygoodcomputing.m4.player.muteMusic
+import com.prettygoodcomputing.m4.protocol.RemoteCommand
 import com.prettygoodcomputing.m4.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 
@@ -103,6 +104,10 @@ class MainActivity : ComponentActivity() {
 
     internal val playerShown: Boolean
         get() = player != null
+
+    private val remoteCommands by lazy {
+        ScreenRemoteCommands(playback, { player }) { closePlayer(exitApp = false) }
+    }
 
     // TimeProfile.quietMode, which turns picture-in-picture, the right strip's swipes and the swipe up's push off
     internal var quietMode: () -> Boolean = { M4Application.timeProfile.quietMode() }
@@ -336,7 +341,7 @@ class MainActivity : ComponentActivity() {
     // Untouched at night, the player's file stopped at its end: PlayerFragment.onPlayerNonInteractive's finish(true, true),
     // the player stopped and closed to the blank screen in quiet mode, else M4 closed.
     // The repeat button's onBrightnessControl toggles the brightness, list or player. A car's onPlayFromMediaId plays
-    // the item. onRemoteConnectionChanged updates the toolbar's glyph
+    // the item. onRemoteConnectionChanged updates the toolbar's glyph, and onRemoteCommand takes the remote's commands
     private val sessionScreen = object : PlaybackService.Screen {
         override fun sessionStopped() {
             if (player == null) exitApp(removeDeleted = true)
@@ -360,6 +365,8 @@ class MainActivity : ComponentActivity() {
         override fun remoteConnectionChanged(connected: Boolean) {
             remoteConnected = connected
         }
+
+        override fun remoteCommand(command: RemoteCommand) = remoteCommands.onRemoteCommand(command)
     }
 
     // the onPlayFromMediaId branches: with the player showing, an item of the folder it plays from plays in its playlist,

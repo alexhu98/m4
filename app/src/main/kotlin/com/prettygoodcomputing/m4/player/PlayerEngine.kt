@@ -107,6 +107,13 @@ interface PlayerHolder {
     // PlayerFragment.onFling's `interactive = true`: any swipe on the video counts as a touch (RecentlyTouched)
     fun touch()
 
+    // PlayerController's remote marks, rewind, repeat start and fast set (RemoteStarts)
+    fun markJumpStart()
+    fun markRestStart()
+    fun rewindToRestStart(before: Long = 0L): String
+    fun startSeekForwardRepeat()
+    fun setSeekRepeatFast(fast: Boolean)
+
     // releases the player for good
     fun release()
 }
@@ -586,22 +593,22 @@ class PlayerEngine(
     }
 
     // PlayerController.startSeekForwardRepeat: the remote's hold starts a forward repeat unless one runs
-    fun startSeekForwardRepeat() {
+    override fun startSeekForwardRepeat() {
         if (!seeks.repeat) seekForwardRepeat()
     }
 
     // PlayerController.setSeekRepeatFast: fast on starts the repeat first, which can end at once, as at the playlist's end
-    fun setSeekRepeatFast(fast: Boolean) {
+    override fun setSeekRepeatFast(fast: Boolean) {
         if (fast) startSeekForwardRepeat()
         if (seeks.fast != (fast && seeks.repeat)) toggleSeekRepeatFast()
     }
 
     // PlayerController.markJumpStart and markRestStart, on a remote tap, from the playing file's record
-    fun markJumpStart() {
+    override fun markJumpStart() {
         remoteStarts.markJumpStart(url, files[url].position)
     }
 
-    fun markRestStart() {
+    override fun markRestStart() {
         val item = files[url]
         remoteStarts.markRestStart(url, item.position, item.finished)
     }
@@ -609,7 +616,7 @@ class PlayerEngine(
     // PlayerController.rewindToRestStart: stops the repeat and puts the file the resting finger's tap marked back where
     // it was, less before, its finished mark as it was; the url, which the repeat may have left for a later file, or ""
     // when no tap was marked within 10 s
-    fun rewindToRestStart(before: Long = 0L): String {
+    override fun rewindToRestStart(before: Long): String {
         val start = remoteStarts.takeRestStart(before) ?: return ""
         if (released) return ""
         seeks.cancelPending()

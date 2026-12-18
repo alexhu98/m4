@@ -627,6 +627,11 @@ class PlaybackSessionCallback(
                 .add(PlaybackCommands.STEP_SPEED)
                 .add(PlaybackCommands.CANCEL_SPEED_OR_SEEK_BACKWARD)
                 .add(PlaybackCommands.TOUCHED)
+                .add(PlaybackCommands.MARK_JUMP_START)
+                .add(PlaybackCommands.MARK_REST_START)
+                .add(PlaybackCommands.REWIND_TO_REST_START)
+                .add(PlaybackCommands.START_SEEK_FORWARD_REPEAT)
+                .add(PlaybackCommands.SET_SEEK_REPEAT_FAST)
         }
         return result.setAvailableSessionCommands(sessionCommands.build()).build()
     }
@@ -750,6 +755,16 @@ class PlaybackSessionCallback(
                 true -> engine.cancelSeekRepeat()
                 false -> seekForwardRepeat()
             }
+            // the remote's, through MainActivity.onRemoteCommand to PlayerFragment's markJumpStart, markRestStart,
+            // rewindToRestStart, startSeekForwardRepeat and setSeekRepeatFast, the last two with its cancelFastForward
+            PlaybackCommands.ACTION_MARK_JUMP_START -> engine.markJumpStart()
+            PlaybackCommands.ACTION_MARK_REST_START -> engine.markRestStart()
+            PlaybackCommands.ACTION_REWIND_TO_REST_START -> return rewindToRestStart(args)
+            PlaybackCommands.ACTION_START_SEEK_FORWARD_REPEAT -> {
+                engine.cancelSpeed()
+                engine.startSeekForwardRepeat()
+            }
+            PlaybackCommands.ACTION_SET_SEEK_REPEAT_FAST -> return setSeekRepeatFast(args)
             else -> return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -809,6 +824,24 @@ class PlaybackSessionCallback(
             return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
         }
         engine.jump(args.getFloat(PlaybackCommands.KEY_DISTANCE), args.getFloat(PlaybackCommands.KEY_VELOCITY))
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+    }
+
+    // the url of the file put back, "" with no tap marked within 10 s
+    private fun rewindToRestStart(args: Bundle): ListenableFuture<SessionResult> {
+        if (!args.containsKey(PlaybackCommands.KEY_BEFORE)) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        }
+        val url = engine.rewindToRestStart(args.getLong(PlaybackCommands.KEY_BEFORE))
+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, PlaybackCommands.playItemArgs(url)))
+    }
+
+    private fun setSeekRepeatFast(args: Bundle): ListenableFuture<SessionResult> {
+        if (!args.containsKey(PlaybackCommands.KEY_FAST)) {
+            return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+        }
+        engine.cancelSpeed()
+        engine.setSeekRepeatFast(args.getBoolean(PlaybackCommands.KEY_FAST))
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
     }
 
@@ -886,7 +919,7 @@ internal fun isM4(session: MediaSession, controller: ControllerInfo): Boolean =
 /**
  * The session's own commands: M4 alone opens or preloads a playlist at a file, plays another file in it, plays the
  * previous file, jumps, starts and stops a seek repeat, steps the speed, cancels it or else seeks back (quiet mode's
- * back button) and marks a swipe as a touch; Next file and
+ * back button), marks a swipe as a touch, and takes the remote's marks, rewind, repeat start and fast set; Next file and
  * Stop are also the notification's buttons on Android 13 and later, and seek repeat, which stops a running repeat or
  * starts one, is K4's onSeekForwardRepeat for any controller Next file reaches. Only M4 may mark the file finished on
  * the way. While a playlist is only preloaded, or a Stop closed it, or none was opened, every command but open, preload
@@ -910,11 +943,18 @@ object PlaybackCommands {
     const val ACTION_STEP_SPEED = "com.prettygoodcomputing.m4.player.STEP_SPEED"
     const val ACTION_CANCEL_SPEED_OR_SEEK_BACKWARD = "com.prettygoodcomputing.m4.player.CANCEL_SPEED_OR_SEEK_BACKWARD"
     const val ACTION_TOUCHED = "com.prettygoodcomputing.m4.player.TOUCHED"
+    const val ACTION_MARK_JUMP_START = "com.prettygoodcomputing.m4.player.MARK_JUMP_START"
+    const val ACTION_MARK_REST_START = "com.prettygoodcomputing.m4.player.MARK_REST_START"
+    const val ACTION_REWIND_TO_REST_START = "com.prettygoodcomputing.m4.player.REWIND_TO_REST_START"
+    const val ACTION_START_SEEK_FORWARD_REPEAT = "com.prettygoodcomputing.m4.player.START_SEEK_FORWARD_REPEAT"
+    const val ACTION_SET_SEEK_REPEAT_FAST = "com.prettygoodcomputing.m4.player.SET_SEEK_REPEAT_FAST"
     const val KEY_URL = "url"
     const val KEY_FILES = "files"
     const val KEY_MARK_FINISHED = "markFinished"
     const val KEY_DISTANCE = "distance"
     const val KEY_VELOCITY = "velocity"
+    const val KEY_BEFORE = "before"
+    const val KEY_FAST = "fast"
 
     val OPEN = SessionCommand(ACTION_OPEN, Bundle.EMPTY)
     val PREPARE = SessionCommand(ACTION_PREPARE, Bundle.EMPTY)
@@ -933,6 +973,11 @@ object PlaybackCommands {
     val STEP_SPEED = SessionCommand(ACTION_STEP_SPEED, Bundle.EMPTY)
     val CANCEL_SPEED_OR_SEEK_BACKWARD = SessionCommand(ACTION_CANCEL_SPEED_OR_SEEK_BACKWARD, Bundle.EMPTY)
     val TOUCHED = SessionCommand(ACTION_TOUCHED, Bundle.EMPTY)
+    val MARK_JUMP_START = SessionCommand(ACTION_MARK_JUMP_START, Bundle.EMPTY)
+    val MARK_REST_START = SessionCommand(ACTION_MARK_REST_START, Bundle.EMPTY)
+    val REWIND_TO_REST_START = SessionCommand(ACTION_REWIND_TO_REST_START, Bundle.EMPTY)
+    val START_SEEK_FORWARD_REPEAT = SessionCommand(ACTION_START_SEEK_FORWARD_REPEAT, Bundle.EMPTY)
+    val SET_SEEK_REPEAT_FAST = SessionCommand(ACTION_SET_SEEK_REPEAT_FAST, Bundle.EMPTY)
 
     fun moveArgs(markFinished: Boolean): Bundle = Bundle().apply { putBoolean(KEY_MARK_FINISHED, markFinished) }
 
@@ -940,6 +985,10 @@ object PlaybackCommands {
         putFloat(KEY_DISTANCE, distance)
         putFloat(KEY_VELOCITY, velocity)
     }
+
+    fun rewindArgs(before: Long): Bundle = Bundle().apply { putLong(KEY_BEFORE, before) }
+
+    fun fastArgs(fast: Boolean): Bundle = Bundle().apply { putBoolean(KEY_FAST, fast) }
 
     fun playItemArgs(url: String): Bundle = Bundle().apply { putString(KEY_URL, url) }
 

@@ -103,4 +103,24 @@ class FakePlayerControls : PlayerControls {
     override fun touched() {
         touches += calls.size
     }
+
+    override fun markJumpStart() {
+        calls += "markJumpStart"
+    }
+
+    override fun markRestStart() {
+        calls += "markRestStart"
+    }
+
+    override fun rewindToRestStart(before: Long) {
+        calls += "rewindToRestStart $before"
+    }
+
+    override fun startSeekForwardRepeat() {
+        calls += "startSeekForwardRepeat"
+    }
+
+    override fun setSeekRepeatFast(fast: Boolean) {
+        calls += "setSeekRepeatFast $fast"
+    }
 }
