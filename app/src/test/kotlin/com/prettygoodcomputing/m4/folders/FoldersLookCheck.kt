@@ -45,7 +45,7 @@ class FoldersLookCheck {
 
     @Test
     fun theSettingsScreen() = render("settings") {
-        SettingsScreen(M4Application.preferences, { "http://192.0.2.1:8003/" }, {}, { "" }, onUp = {})
+        SettingsScreen(M4Application.preferences, { "http://192.0.2.1:8003/" }, {}, { "" }, { "192.0.2.20:8766" }, { "123456" }, onUp = {})
     }
 
     private fun render(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {

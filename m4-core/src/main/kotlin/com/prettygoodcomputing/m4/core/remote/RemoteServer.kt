@@ -7,6 +7,9 @@ import com.prettygoodcomputing.m4.protocol.RemoteProtocol
 import com.prettygoodcomputing.m4.protocol.RemoteStatus
 import fi.iki.elonen.NanoHTTPD
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.Random
@@ -25,6 +28,26 @@ object M4RemoteService {
     private const val NAME_PREFIX = "M4"
 
     fun serviceName(model: String) = "$NAME_PREFIX $model"
+
+    /** A network interface as [address] reads it. */
+    data class Interface(val name: String, val up: Boolean, val loopback: Boolean, val addresses: List<InetAddress>)
+
+    /**
+     * RemoteControlServer.getAddress: where M4 Remote reaches M4, the first site-local IPv4 address of an interface
+     * that is up, Wi-Fi first, as mobile data often has a private 10.x address too, with M4's [PORT]; "" when none.
+     */
+    fun address(interfaces: List<Interface> = interfaces()): String {
+        val address = interfaces
+            .filter { it.up && !it.loopback }
+            .sortedByDescending { it.name.startsWith("wlan") }
+            .flatMap { it.addresses }
+            .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }
+            ?.hostAddress ?: return ""
+        return "$address:$PORT"
+    }
+
+    private fun interfaces(): List<Interface> = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+        .map { Interface(it.name, it.isUp, it.isLoopback, it.inetAddresses.toList()) }
 }
 
 /**

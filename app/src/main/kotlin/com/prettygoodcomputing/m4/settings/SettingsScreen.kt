@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +56,7 @@ import androidx.core.widget.doAfterTextChanged
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.ScreenToolbar
 import com.prettygoodcomputing.m4.core.player.TimeProfile
+import com.prettygoodcomputing.m4.core.remote.RemoteServer
 import com.prettygoodcomputing.m4.core.store.KeyValueStore
 import com.prettygoodcomputing.m4.core.streaming.ServerPaths
 import com.prettygoodcomputing.m4.list.APP_BACKGROUND
@@ -66,17 +69,25 @@ const val NIGHT_TIME_QUIET_MODE_TAG = "night-time-quiet-mode"
 const val DAY_TIME_QUIET_MODE_TAG = "day-time-quiet-mode"
 const val QUIET_MODE_VOLUME_TAG = "quiet-mode-volume"
 const val QUIET_MODE_VOLUME_VALUE_TAG = "quiet-mode-volume-value"
+const val REMOTE_CONTROL_TAG = "remote-control"
+const val REMOTE_CONTROL_INFO_TAG = "remote-control-info"
+const val REMOTE_CONTROL_INFO_SUMMARY_TAG = "remote-control-info-summary"
 
 // K4's color_accent (the category's title) and text_color_secondary (a summary)
 private val CATEGORY_COLOR = Color(0xFFAAAAAA)
 private val SUMMARY_COLOR = Color(0xFFAAAAAA)
 
+// the info row while Allow remote control is off, greyed as P5-D80's disabled menu item (P6-D35)
+private const val DISABLED_ALPHA = 0.5f
+
 /**
  * K4's Settings screen (SettingsActivity, root_preferences.xml): the toolbar with Up, then, 36 dp down, General's Enable
- * auto play, Audio's Night time and Day time quiet mode and Quiet mode volume, and Streaming's Streaming Server Path.
- * The switches and the volume write K4's keys in [preferences], the store the time profile reads at each call; the
- * Remote Control category comes with its Phase 6 rows. The server path's summary is the setting, with the server in
- * use on a second line when it names backups; a tap edits it in K4's dialog, and OK saves it as typed.
+ * auto play, Audio's Night time and Day time quiet mode and Quiet mode volume, Remote Control's Allow remote control and
+ * Address and pairing code, and Streaming's Streaming Server Path. The switches and the volume write K4's keys in
+ * [preferences], the store the time profile and the media service's remote control server read. The address and the
+ * pairing code are read once as the screen opens, as K4's; their row takes no tap and is greyed while Allow remote
+ * control is off. The server path's summary is the setting, with the server in use on a second line when it names
+ * backups; a tap edits it in K4's dialog, and OK saves it as typed.
  */
 @Composable
 fun SettingsScreen(
@@ -84,9 +95,14 @@ fun SettingsScreen(
     value: () -> String,
     setValue: (String) -> Unit,
     activeServer: () -> String,
+    remoteAddress: () -> String,
+    pairingCode: () -> String,
     onUp: () -> Unit,
 ) {
     var setting by remember { mutableStateOf(value()) }
+    var remoteControl by remember { mutableStateOf(preferences.getBoolean(RemoteServer.PREF_ENABLED, false)) }
+    val address = remember { remoteAddress() }
+    val code = remember { pairingCode() }
     var editing by rememberSaveable { mutableStateOf(false) }
     var typed by rememberSaveable { mutableStateOf("") }
     Column(
@@ -128,6 +144,25 @@ fun SettingsScreen(
                 stringResource(R.string.pref_title_quiet_mode_volume),
                 stringResource(R.string.pref_description_quiet_mode_volume),
                 preferences,
+            )
+            Category(stringResource(R.string.pref_header_remote_control))
+            SwitchPreference(
+                stringResource(R.string.pref_title_remote_control),
+                stringResource(R.string.pref_description_remote_control),
+                preferences,
+                RemoteServer.PREF_ENABLED,
+                false,
+                REMOTE_CONTROL_TAG,
+                onChange = { remoteControl = it },
+            )
+            InfoPreference(
+                stringResource(R.string.pref_title_remote_control_info),
+                stringResource(
+                    R.string.pref_remote_control_info,
+                    address.ifEmpty { stringResource(R.string.pref_remote_control_no_address) },
+                    code,
+                ),
+                enabled = remoteControl,
             )
             Category(stringResource(R.string.pref_header_streaming))
             Preference(
@@ -190,10 +225,39 @@ private fun Preference(title: String, summary: String, modifier: Modifier, summa
     }
 }
 
+// An unselectable Preference with app:dependency, as preference_material.xml lays it out: no tap and no ripple. While
+// enabled, Preference.onBindViewHolder gives an unselectable row's title the summary's colour (K4 on the API 36
+// emulator: both #AAAAAA); while disabled, both at half alpha (P6-D35).
+@Composable
+private fun InfoPreference(title: String, summary: String, enabled: Boolean) {
+    val color = if (enabled) SUMMARY_COLOR else SUMMARY_COLOR.copy(alpha = DISABLED_ALPHA)
+    Box(
+        Modifier
+            .testTag(REMOTE_CONTROL_INFO_TAG)
+            .semantics(mergeDescendants = true) { if (!enabled) disabled() }
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 72.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+    ) {
+        Column {
+            Title(title, color)
+            Summary(summary, maxLines = 10, Modifier.testTag(REMOTE_CONTROL_INFO_SUMMARY_TAG), color)
+        }
+    }
+}
+
 // SwitchPreference in preference_material.xml: a tap anywhere on the row turns it over and writes it at once; the
 // platform Switch in the widget frame, 16 dp past the text and 16 dp from the edge, takes no touch of its own
 @Composable
-private fun SwitchPreference(title: String, summary: String, preferences: KeyValueStore, key: String, default: Boolean, tag: String) {
+private fun SwitchPreference(
+    title: String,
+    summary: String,
+    preferences: KeyValueStore,
+    key: String,
+    default: Boolean,
+    tag: String,
+    onChange: (Boolean) -> Unit = {},
+) {
     var checked by remember { mutableStateOf(preferences.getBoolean(key, default)) }
     Row(
         Modifier
@@ -203,6 +267,7 @@ private fun SwitchPreference(title: String, summary: String, preferences: KeyVal
             .toggleable(checked, role = Role.Switch) {
                 checked = it
                 preferences.edit { putBoolean(key, it) }
+                onChange(it)
             }
             .padding(start = 72.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -304,13 +369,13 @@ private fun QuietModeVolume(title: String, summary: String, preferences: KeyValu
 }
 
 @Composable
-private fun Title(title: String) {
-    Text(title, style = TextStyle(color = TEXT_COLOR, fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Title(title: String, color: Color = TEXT_COLOR) {
+    Text(title, style = TextStyle(color = color, fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
-private fun Summary(summary: String, maxLines: Int, modifier: Modifier = Modifier) {
-    Text(summary, modifier = modifier, style = TextStyle(color = SUMMARY_COLOR, fontSize = 14.sp), maxLines = maxLines)
+private fun Summary(summary: String, maxLines: Int, modifier: Modifier = Modifier, color: Color = SUMMARY_COLOR) {
+    Text(summary, modifier = modifier, style = TextStyle(color = color, fontSize = 14.sp), maxLines = maxLines)
 }
 
 // EditTextPreference's dialog, a platform AlertDialog as K4's: the title, its message, one line to edit, focused with
