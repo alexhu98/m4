@@ -6,11 +6,12 @@ import com.prettygoodcomputing.m4.core.playback.SeekQueue
 import org.junit.Assert.assertTrue
 
 /**
- * The seeks a player makes, each with the clock's time and how far it went from where the player was, and the times
+ * The seeks a player makes, each with the clock's time, how far it went from where the player was and where it was
+ * asked to go, and the times
  * the player became ready.
  */
 class SeekLog(player: Player, private val clock: Clock) {
-    class Seek(val at: Long, val step: Long)
+    class Seek(val at: Long, val step: Long, val to: Long)
 
     val seeks = mutableListOf<Seek>()
     private val readies = mutableListOf<Long>()
@@ -21,7 +22,7 @@ class SeekLog(player: Player, private val clock: Clock) {
         player.addListener(object : Player.Listener {
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                    seeks += Seek(clock.elapsedRealtime(), newPosition.positionMs - oldPosition.positionMs)
+                    seeks += Seek(clock.elapsedRealtime(), newPosition.positionMs - oldPosition.positionMs, newPosition.positionMs)
                 }
             }
 
