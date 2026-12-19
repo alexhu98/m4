@@ -201,37 +201,86 @@ class VideoZoomTest {
     @Test
     @Covers(413)
     fun theVideoIsCoveredFromAMoveToTheNextFileUntilItsFirstFrame() {
-        val player = PlaylistPlayer(listOf(TURNED_FILE, T_FOLDER_FILE))
-        controls.player = player
-        controls.url = TURNED_FILE
         controls.isRotated = true
+        assertCoveredFromTheMoveUntilTheFirstFrame(
+            TURNED_FILE,
+            VideoLayer(1.8f, -90.0f, 0.0f, ResizeMode.FIT),
+            T_FOLDER_FILE,
+            VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT),
+        ) { controls.isRotated = false }
+    }
+
+    @Test
+    @Covers(413)
+    fun theVideoIsCoveredFromAMoveToANextFileAtAnotherScale() = assertCoveredFromTheMoveUntilTheFirstFrame(
+        controls.url,
+        LAST_SHOWS,
+        TURNED_FILE,
+        VideoLayer(1.5f, 0.0f, 0.0f, ResizeMode.ZOOM),
+    ) {
+        controls.savedResizeMode = ResizeMode.ZOOM
+        controls.savedScaleFactor = 1.5f
+    }
+
+    @Test
+    @Covers(413)
+    fun theVideoIsCoveredFromAMoveFromFillToANextFileInFit() = assertCoveredFromTheMoveUntilTheFirstFrame(
+        controls.url,
+        LAST_SHOWS,
+        T_FOLDER_FILE,
+        VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT),
+    )
+
+    @Test
+    @Covers(413)
+    fun theVideoIsCoveredFromAMoveFromFitToANextFileInFill() = assertCoveredFromTheMoveUntilTheFirstFrame(
+        T_FOLDER_FILE,
+        VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT),
+        TURNED_FILE,
+        LAST_SHOWS,
+    ) {
+        controls.savedResizeMode = ResizeMode.ZOOM
+        controls.savedScaleFactor = 1.0f
+    }
+
+    // the first file shown with its first frame, then a move to the next, whose zoom shows at once: covered in every
+    // frame that shows the next file's zoom until its first frame, its tracks loaded meanwhile
+    private fun assertCoveredFromTheMoveUntilTheFirstFrame(
+        firstUrl: String,
+        first: VideoLayer,
+        nextUrl: String,
+        next: VideoLayer,
+        nextFile: () -> Unit = {},
+    ) {
+        assertTrue("the zoom changes", first != next)
+        val player = PlaylistPlayer(listOf(firstUrl, nextUrl))
+        controls.player = player
+        controls.url = firstUrl
         show(clockRuns = false)
-        val turned = VideoLayer(1.8f, -90.0f, 0.0f, ResizeMode.FIT)
-        assertEquals(turned, layer())
+        assertEquals(first, layer())
         assertTrue("covered until the first file's first frame", covered())
         player(player::renderFirstFrame)
         frames()
         assertFalse("the first file's frame shows", covered())
         player {
             player.moveTo(1)
-            controls.url = T_FOLDER_FILE
-            controls.isRotated = false
+            controls.url = nextUrl
+            nextFile()
             state.updateControls(controls)
         }
-        val opened = VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT)
         val shown = List(3) {
             compose.mainClock.advanceTimeByFrame()
             layer() to covered()
         }
-        assertEquals(opened, shown.last().first)
-        assertEquals("the last file's frame in the next one's zoom", emptyList<VideoLayer>(), shown.filter { !it.second && it.first != turned }.map { it.first })
+        assertEquals(next, shown.last().first)
+        assertEquals("the last file's frame in the next one's zoom", emptyList<VideoLayer>(), shown.filter { !it.second && it.first != first }.map { it.first })
         player(player::loadTracks)
         frames()
         assertTrue("covered until the next file's first frame", covered())
         player(player::renderFirstFrame)
         frames()
         assertFalse("the next file's frame shows", covered())
-        assertEquals(opened, layer())
+        assertEquals(next, layer())
     }
 
     @Test
