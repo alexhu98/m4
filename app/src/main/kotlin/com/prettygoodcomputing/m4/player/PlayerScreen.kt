@@ -72,7 +72,6 @@ import com.prettygoodcomputing.m4.core.player.VolumeKeys
 import com.prettygoodcomputing.m4.core.player.ZoomChange
 import com.prettygoodcomputing.m4.core.player.ZoomInput
 import com.prettygoodcomputing.m4.core.player.ZoomRules
-import kotlinx.coroutines.flow.drop
 
 /** What the player screen's gestures do to the playing file. */
 interface PlayerControls {
@@ -265,7 +264,7 @@ class PlayerScreenState(
     }
 
     fun headsetChanged(controls: PlayerControls) {
-        if (controls.url.isEmpty() || !isVisible(isHeld(controls))) return
+        if (controls.url.isEmpty() || clockReadAt == null || !isVisible(isHeld(controls))) return
         clockText = clock()
         changes++
     }
@@ -454,7 +453,7 @@ fun PlayerScreen(
     val insets = wideScreen.adjust(display)
     val currentInsets = rememberUpdatedState(insets)
     LaunchedEffect(state) {
-        snapshotFlow { headsetChanges() }.drop(1).collect { state.headsetChanged(currentControls.value) }
+        snapshotFlow { headsetChanges() }.collect { state.headsetChanged(currentControls.value) }
     }
     LaunchedEffect(display) {
         M4Application.log.v(TAG, "adjustForWideScreen() display = $display, insets = $insets")

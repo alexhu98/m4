@@ -458,6 +458,16 @@ class PlayerOverlayTest {
     }
 
     @Test
+    @Covers(412)
+    fun aHeadsetLevelReportedBetweenTheShowAndTheScreensFirstFrameRedrawsTheClock() {
+        bluetoothWatch.register(context)
+        state.showOverlay()
+        headsetLevel(60)
+        show()
+        node(CLOCK_TAG).assertTextEquals("(60%)  85% 9:41")
+    }
+
+    @Test
     @Covers(187)
     fun seekBarIsHiddenDuringARepeatAndAfterSeekTapsOrVolumeChanges() {
         show()
