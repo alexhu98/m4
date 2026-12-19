@@ -89,6 +89,21 @@ class BluetoothBatteryTest {
 
     @Test
     @Covers(412)
+    fun aDisconnectKeepsADeviceWhoseLevelStillReadsWithoutGivingItTheClock() {
+        bluetoothWatch.register(context)
+        level(buds, 60)
+        level(watch, 90)
+        seeded = mapOf(buds to 60, watch to -1)
+
+        disconnect(buds)
+        assertEquals("(90%)  85% 9:41", clockText())
+
+        disconnect(watch)
+        assertEquals("(60%)  85% 9:41", clockText())
+    }
+
+    @Test
+    @Covers(412)
     fun anUnknownLevelDropsTheDeviceAndADisconnectWithNoDeviceChangesNothing() {
         bluetoothWatch.register(context)
         level(buds, 60)

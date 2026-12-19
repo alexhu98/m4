@@ -35,7 +35,9 @@ class BluetoothWatch(
             BluetoothDevice.ACTION_ACL_CONNECTED -> guard.onConnected()
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                 guard.onDisconnected()
-                intent.device()?.let { battery.disconnected(it.address) }
+                intent.device()?.let { device ->
+                    if (runCatching { batteryLevel(device) }.getOrDefault(-1) !in 0..100) battery.disconnected(device.address)
+                }
             }
             ACTION_BATTERY_LEVEL_CHANGED ->
                 intent.device()?.let { battery.report(it.address, intent.getIntExtra(EXTRA_BATTERY_LEVEL, -1)) }
@@ -45,15 +47,15 @@ class BluetoothWatch(
     fun register(context: Context) {
         guard.onDisconnected()
         battery.clear()
-        pairedDevices(context).forEach { device ->
-            runCatching { batteryLevel(device) }.onSuccess { battery.report(device.address, it) }
-        }
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(ACTION_BATTERY_LEVEL_CHANGED)
         }
         ContextCompat.registerReceiver(context, this, filter, ContextCompat.RECEIVER_EXPORTED)
+        pairedDevices(context).forEach { device ->
+            runCatching { batteryLevel(device) }.onSuccess { battery.report(device.address, it) }
+        }
     }
 
     fun unregister(context: Context) {
