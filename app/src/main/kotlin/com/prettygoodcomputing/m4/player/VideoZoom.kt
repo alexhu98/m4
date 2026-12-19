@@ -98,7 +98,7 @@ class VideoZoomState {
             scale.snapTo(change.zoom.scale)
             rotation.snapTo(change.zoom.rotation)
             translationX.snapTo(change.zoom.translationX)
-            animating = false
+            if (pending == null) animating = false
         }
     }
 

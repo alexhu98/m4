@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -184,6 +185,33 @@ class PictureInPictureScreenTest {
         assertEquals("no lock, and auto-fit skips a turned file", VideoZoom(ResizeMode.FIT, 1.8f, 0.0f, 0.0f), zoom.zoom)
     }
 
+    @Test
+    fun leavingPictureInPictureAsTheNextFileOpensKeepsTheOverlayHiddenWhileLeavingAnimates() {
+        controls.saveZoom(ResizeMode.FIT, 1.3f)
+        controls.url = NEXT_FILE
+        compose.runOnIdle { state.showOverlay() }
+        idle(ANIMATION_END_MILLIS)
+        assertEquals(1.3f, zoom.scale.value)
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            window.isInPictureInPicture = true
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue("entering animates", zoom.animating)
+
+        compose.runOnUiThread {
+            window.isInPictureInPicture = false
+            controls.url = THIRD_FILE
+            Snapshot.sendApplyNotifications()
+        }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue("leaving animates, the overlay hidden", zoom.animating)
+        compose.mainClock.advanceTimeBy(250)
+        assertFalse(zoom.animating)
+    }
+
     // the display read in the frame the window comes back may still be part way to the full screen's
     @Test
     fun leavingPictureInPictureReadsTheScreenAsTheLongPressFoundIt() {
@@ -219,5 +247,7 @@ class PictureInPictureScreenTest {
         val topStrip = Offset(400f * 2, 10f * 2)
 
         const val NEXT_FILE = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2002.mp4"
+
+        const val THIRD_FILE = "content://test/tree/primary%3AVideos/document/primary%3AVideos%2FSample%20Clip%2003.mp4"
     }
 }
