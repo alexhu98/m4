@@ -105,13 +105,14 @@ object TextShader {
  * XorPlayerView.applyTextShader's mask, drawn as drawPanels lays the overlay out: each text run's outline (green) kept
  * off its glyphs, then its glyphs (red), then the seek bar and the volume bar, outline first; and the boxes the shader
  * picks a colour for, each text panel's runs joined under "panel <right> <top>", then "seek" and "volume", outlines
- * included, at most TextShader.MAX_RUNS. (Not "density": TextPaint has its own, 1 by default.)
+ * included, at most TextShader.MAX_RUNS. The text's outline is 2 px at any density, as K4's `2f * density` reads
+ * TextPaint's own density, 1; the bars' is 1 dp.
  */
 internal class OverlayMask(private val screenDensity: Float) {
     private val glyphPaint = infoPaint(Color.RED)
     private val outlinePaint = infoPaint(Color.GREEN).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2f * screenDensity
+        strokeWidth = TEXT_OUTLINE_PX
         strokeJoin = Paint.Join.ROUND
     }
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.RED }

@@ -83,6 +83,24 @@ class OverlayTextTest {
         }
     }
 
+    // K4's text outline is a 2 px stroke at any density, half of it inside the glyph, so about 1 px shows round each
+    // glyph, where 2 dp would show 2.6 px at 420 dpi: the median run of outline from the video's grey to a glyph, across
+    // the info bar over the dark half, as the overlay draws it (White outline)
+    @Test
+    @Covers(409)
+    fun theTextOutlineIsK4s2PxAtAnyDensity() {
+        TextShader.playerSource = "not a shader"
+        var runs = emptyList<Int>()
+        try {
+            play("dark-light-90s.mp4", ::FileItem, true) { shot ->
+                runs = outlineRuns(shot, 0, (shot.width * 0.35f).toInt(), topRows().coerceAtMost(shot.height))
+                runs.size >= MIN_EDGES && runs.sorted()[runs.size / 2] <= MAX_OUTLINE_RUN
+            }
+        } catch (failure: AssertionError) {
+            throw AssertionError("outline runs ${runs.sorted()}", failure)
+        }
+    }
+
     // the look check against docs/reference/k4-s26-player.jpg: the screen saved as /data/local/tmp/look-check.png, only
     // with -e lookCheck true, on a display set to the S26's 1080 x 2340 at 480 dpi
     @Test
@@ -166,9 +184,36 @@ class OverlayTextTest {
 
     // the top 60 dp, the info bar in the left 35% and the time panel in the right 35%
     private fun regions(shot: Bitmap, read: (left: Int, right: Int, bottom: Int) -> Boolean?): Panels {
-        val bottom = (60 * device.context.resources.displayMetrics.density).toInt().coerceAtMost(shot.height)
+        val bottom = topRows().coerceAtMost(shot.height)
         val side = (shot.width * 0.35f).toInt()
         return Panels(read(0, side, bottom), read(shot.width - side, shot.width, bottom))
+    }
+
+    private fun topRows(): Int = (60 * device.context.resources.displayMetrics.density).toInt()
+
+    // scanning each row both ways, the pixels between the video's grey and a glyph more than 16 lighter than it
+    private fun outlineRuns(shot: Bitmap, left: Int, right: Int, bottom: Int): List<Int> {
+        val greys = IntArray(256)
+        for (y in 0 until bottom) for (x in left until right) greys[grey(shot.getPixel(x, y))]++
+        val background = greys.indices.maxBy { greys[it] }
+        val runs = mutableListOf<Int>()
+        for (y in 0 until bottom) {
+            for (direction in listOf(left until right, (left until right).reversed())) {
+                var run = -1
+                for (x in direction) {
+                    val difference = grey(shot.getPixel(x, y)) - background
+                    when {
+                        difference > 16 -> {
+                            if (run > 0) runs += run
+                            run = -1
+                        }
+                        abs(difference) <= 6 -> run = 0
+                        run >= 0 -> run++
+                    }
+                }
+            }
+        }
+        return runs
     }
 
     private fun whitePixels(shot: Bitmap, left: Int, right: Int, bottom: Int): Int {
@@ -209,6 +254,7 @@ class OverlayTextTest {
 
     private companion object {
         const val MIN_EDGES = 20
+        const val MAX_OUTLINE_RUN = 2
         const val SWIFT_SHADER = "the text shader takes an emulator whose GLES translator draws on SwiftShader offline (P3-D93)"
     }
 }

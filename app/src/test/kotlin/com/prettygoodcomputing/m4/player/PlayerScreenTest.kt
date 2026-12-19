@@ -653,20 +653,23 @@ class PlayerScreenTest {
 
     private fun assertInfoBar(text: String) = compose.onNodeWithTag(INFO_BAR_TAG).assertTextEquals(text)
 
+    private fun assertTimePanel(text: String) = compose.onNodeWithTag(TIME_PANEL_TAG).assertTextEquals(text)
+
     @Test
     @Covers(152)
-    fun aDoubleTapOnTheTopStripCyclesTheFoldersAudioEffectsAndTheInfoBarShowsThem() {
+    fun aDoubleTapOnTheTopStripCyclesTheFoldersAudioEffectsAndTheTimePanelShowsThem() {
         controls.savedFileSize = 984L * 1024 * 1024
         doubleTap(topStrip)
         assertEquals(EffectsMode.NORMALIZE, savedEffectsMode())
         assertTrue(state.overlayShown)
         assertTrue("with its seek bar", state.content(controls, "Paused").seekBarShown)
-        assertInfoBar("1920  x 1080\n984M  Normalize")
+        assertTimePanel("5:00\n10:00\nNormalize")
         doubleTap(topStrip)
         assertEquals(EffectsMode.LOUD, savedEffectsMode())
-        assertInfoBar("1920  x 1080\n984M  Loud")
+        assertTimePanel("5:00\n10:00\nLoud")
         doubleTap(topStrip)
         assertEquals("and back to off", EffectsMode.OFF, savedEffectsMode())
+        assertTimePanel("5:00\n10:00")
         assertInfoBar("1920  x 1080\n984M")
         assertEquals(emptyList<String>(), controls.calls)
         assertEquals(emptyList<Boolean>(), finishes)
@@ -701,7 +704,7 @@ class PlayerScreenTest {
         assertEquals(EffectsMode.LOUD, savedEffectsMode())
         assertFalse(state.overlayShown)
         tap()
-        assertInfoBar("1920  x 1080\n984M")
+        assertTimePanel("5:00\n10:00")
     }
 
     private fun onRoot() = compose.onNode(isRoot())

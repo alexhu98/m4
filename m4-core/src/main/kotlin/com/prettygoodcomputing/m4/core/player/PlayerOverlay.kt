@@ -81,25 +81,32 @@ object OverlayHold {
 /** What the overlay says (PlayerFragment.formatInfo, formatTimeInfo, updateInfoImpl and updateProgress). */
 object OverlayText {
     // position over duration, the position shown even at 0; a speed above 1x goes before it as "3x ", and a fast forward
-    // repeat puts " >>" after both lines; an empty line is left out, as XorPlayerView draws none
-    fun timeLines(position: Long, duration: Long, speed: Float = PlaybackRules.PLAYBACK_SPEED_NORMAL, fastForwardRepeat: Boolean = false): List<String> {
+    // repeat puts " >>" after both lines; the folder's Audio Effects on a line under them unless they are off (idea 7,
+    // where K4 puts them after the file size); an empty line is left out, as XorPlayerView draws none
+    fun timeLines(
+        position: Long,
+        duration: Long,
+        speed: Float = PlaybackRules.PLAYBACK_SPEED_NORMAL,
+        fastForwardRepeat: Boolean = false,
+        effectsLabel: String = "",
+    ): List<String> {
         val speedUp = if (speed > PlaybackRules.PLAYBACK_SPEED_NORMAL) "%dx ".format(speed.toInt()) else ""
         val fast = if (fastForwardRepeat) FAST_INDICATOR else ""
         return lines(
             speedUp + LibraryText.formatTime(position, showZero = true) + fast,
             LibraryText.formatTime(duration) + fast,
+            effectsLabel,
         )
     }
 
     // the info bar: "↱ " leading a turned video's first line, paused while not playing, the video's size (the player's,
-    // else the record's) and the file size, the folder's Audio Effects after it unless they are off
-    fun infoLines(rotated: Boolean, paused: String?, width: Int, height: Int, fileSize: Long, effectsLabel: String = ""): List<String> {
+    // else the record's) and the file size
+    fun infoLines(rotated: Boolean, paused: String?, width: Int, height: Int, fileSize: Long): List<String> {
         val text = buildString {
             if (rotated) append(ROTATED_MARK)
             paused?.let { append(it).append('\n') }
             if (width != 0 && height != 0) append("$width  x $height\n")
             append(LibraryText.formatFileSize(fileSize))
-            if (effectsLabel.isNotEmpty()) append("  $effectsLabel")
         }
         return lines(*text.split('\n').toTypedArray())
     }

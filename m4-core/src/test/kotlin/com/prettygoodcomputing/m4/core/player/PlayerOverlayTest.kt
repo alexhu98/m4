@@ -116,12 +116,14 @@ class PlayerOverlayTest {
     }
 
     @Test
-    fun infoBarPutsTheFoldersAudioEffectsAfterTheFileSize() {
+    fun timePanelPutsTheFoldersAudioEffectsOnALineUnderTheDuration() {
+        assertEquals(listOf("38:15", "42:46", "Normalize"), OverlayText.timeLines(2_295_000, 2_566_000, effectsLabel = "Normalize"))
+        assertEquals("the speed and the mark stay on the time lines", listOf("3x 38:15 >>", "42:46 >>", "Loud"),
+            OverlayText.timeLines(2_295_000, 2_566_000, speed = 3f, fastForwardRepeat = true, effectsLabel = "Loud"))
+        assertEquals("under the position while the duration is unknown", listOf("38:15", "Loud"), OverlayText.timeLines(2_295_000, 0, effectsLabel = "Loud"))
+        assertEquals("off says nothing", listOf("38:15", "42:46"), OverlayText.timeLines(2_295_000, 2_566_000, effectsLabel = ""))
         val mb = 1024L * 1024L
-        assertEquals(listOf("1920  x 960", "984M  Normalize"), OverlayText.infoLines(false, null, 1920, 960, 984 * mb, "Normalize"))
-        assertEquals(listOf("Paused", "984M  Loud"), OverlayText.infoLines(false, "Paused", 0, 0, 984 * mb, "Loud"))
-        assertEquals("with the file size unknown, as K4's", listOf("  Loud"), OverlayText.infoLines(false, null, 0, 0, 0, "Loud"))
-        assertEquals("off says nothing", listOf("984M"), OverlayText.infoLines(false, null, 0, 0, 984 * mb, ""))
+        assertEquals("and the info bar ends with the file size", listOf("1920  x 960", "984M"), OverlayText.infoLines(false, null, 1920, 960, 984 * mb))
     }
 
     @Test

@@ -90,18 +90,19 @@ data class OverlayColors(val fill: Color, val outline: Color) {
 }
 
 /**
- * XorPlayerView.drawPanels: 14 dp text of weight 600, filled with a 2 dp stroke of the outline colour half outside it,
- * 4 dp and the cutout padding in px in from the sides and 2 dp from the top and bottom; the info bar top left, the
- * time panel top right, the clock bottom right and the file name bottom left, cut with "…" 8 dp short of the clock;
- * the seek bar filled with a 1 dp outline. It takes no touches. In a text shader frame it is laid out but not drawn, as
- * XorPlayerView draws nothing there and the shader draws the overlay from its mask.
+ * XorPlayerView.drawPanels: 14 dp text of weight 600, filled with a 2 px stroke of the outline colour half outside it
+ * at any screen density (K4's `2f * density` reads TextPaint's own density, 1), 4 dp and the cutout padding in px in
+ * from the sides and 2 dp from the top and bottom; the info bar top left, the time panel top right, the clock bottom
+ * right and the file name bottom left, cut with "…" 8 dp short of the clock; the seek bar filled with a 1 dp outline.
+ * It takes no touches. In a text shader frame it is laid out but not drawn, as XorPlayerView draws nothing there and
+ * the shader draws the overlay from its mask.
  */
 @Composable
 internal fun PlayerOverlay(content: OverlayContent, cutoutPadding: Int = 0, modifier: Modifier = Modifier, drawn: Boolean = true) {
     if (!content.shown) return
     val colors = content.colors
     val fill = rememberInfoTextStyle(Fill, colors.fill)
-    val outline = rememberInfoTextStyle(Stroke(width = with(LocalDensity.current) { 2.dp.toPx() }, join = StrokeJoin.Round), colors.outline)
+    val outline = rememberInfoTextStyle(Stroke(width = TEXT_OUTLINE_PX, join = StrokeJoin.Round), colors.outline)
     val sideMargin = H_MARGIN + with(LocalDensity.current) { cutoutPadding.toDp() }
     Box(modifier.fillMaxSize().drawWithContent { if (drawn) drawContent() }) {
         if (content.infoLines.isNotEmpty()) {
@@ -234,3 +235,4 @@ private val H_MARGIN = 4.dp
 private val V_MARGIN = 2.dp
 private val FILE_NAME_GAP = 8.dp
 private const val INFO_TEXT_WEIGHT = 600
+internal const val TEXT_OUTLINE_PX = 2f

@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.player
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -25,6 +26,10 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.VideoSize
+import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import com.prettygoodcomputing.m4.core.store.FolderSettings
+import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -114,6 +119,33 @@ class PlayerOverlayTest {
         idle(1_000)
         node(TIME_PANEL_TAG).assertTextEquals("5:00 >>\n10:00 >>")
         controls.seekRepeat = SeekRepeatState(repeat = true, forward = false, fast = true)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00")
+    }
+
+    @Test
+    @Covers(410)
+    fun theFoldersAudioEffectsShowTopRightOnTheirOwnLineUnderTheDuration() {
+        val settings = FolderSettings(SharedPreferencesStores(ApplicationProvider.getApplicationContext<Context>()))
+        settings.setAudioEffectsMode(PLAYING_FOLDER, EffectsMode.LOUD)
+        controls.savedFileSize = 984L * 1024 * 1024
+        compose.setContent { PlayerScreen(controls, onFinish = {}, state = state, effects = PlayerEffects(settings, supported = true)) }
+        compose.waitForIdle()
+        screen = compose.onNode(isRoot()).fetchSemanticsNode().size
+        tap()
+        node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00\nLoud")
+        node(INFO_BAR_TAG).assertTextEquals("1920  x 1080\n984M")
+        assertEquals(screen.width - 4f * PX_PER_DP, bounds(TIME_PANEL_TAG).right)
+        assertEquals(2f * PX_PER_DP, bounds(TIME_PANEL_TAG).top)
+        val panel = layout(TIME_PANEL_TAG)
+        assertEquals(3, panel.lineCount)
+        assertEquals("right-aligned as the duration", panel.getLineRight(1), panel.getLineRight(2), 0.5f)
+        assertTrue("though narrower", panel.getLineLeft(2) > panel.getLineLeft(1))
+        assertTrue("under it", panel.getLineTop(2) >= panel.getLineBottom(1))
+        settings.setAudioEffectsMode(PLAYING_FOLDER, EffectsMode.NORMALIZE)
+        idle(1_000)
+        node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00\nNormalize")
+        settings.setAudioEffectsMode(PLAYING_FOLDER, EffectsMode.OFF)
         idle(1_000)
         node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00")
     }
@@ -446,5 +478,8 @@ class PlayerOverlayTest {
     private companion object {
         const val PX_PER_DP = 2
         const val TAP_CONFIRM_MILLIS = 1_000L
+
+        // FakePlayerControls' file's folder
+        const val PLAYING_FOLDER = "content://test/tree/primary%3AVideos"
     }
 }

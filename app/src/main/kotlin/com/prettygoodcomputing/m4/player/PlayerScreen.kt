@@ -312,7 +312,7 @@ class PlayerScreenState(
             val hasVideo = videoSize.width > 0 && videoSize.height > 0
             OverlayContent(
                 shown = isVisible(held),
-                timeLines = OverlayText.timeLines(position, duration, seekRepeat.speed, seekRepeat.forward && seekRepeat.fast),
+                timeLines = OverlayText.timeLines(position, duration, seekRepeat.speed, seekRepeat.forward && seekRepeat.fast, effectsLabel),
                 fileName = OverlayText.fileName(url),
                 seekBarShown = !pictureInPicture && overlay.isSeekBarShown(held, seekRepeat.repeat),
                 seekBarMax = OverlayText.seconds(duration),
@@ -323,7 +323,6 @@ class PlayerScreenState(
                     if (videoSize.width == 0) controls.savedWidth else videoSize.width,
                     if (videoSize.height == 0) controls.savedHeight else videoSize.height,
                     controls.savedFileSize,
-                    effectsLabel,
                 ),
                 clock = clockText,
                 audioOnly = !hasVideo,
