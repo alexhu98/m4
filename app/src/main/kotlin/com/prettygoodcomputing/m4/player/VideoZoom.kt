@@ -29,7 +29,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.SubtitleView
@@ -165,6 +167,7 @@ internal fun VideoZoomAnimation(zoom: VideoZoomState) {
 @Composable
 internal fun PlayerVideo(player: Player, zoom: VideoZoomState, textShader: TextShaderState) {
     val presentation = rememberPresentationState(player)
+    val noVideoSelected = rememberNoVideoSelected(player)
     val layer = VideoLayer(zoom.scale.value, zoom.rotation.value, zoom.translationX.value, zoom.shownResizeMode)
     var viewHeight by remember { mutableIntStateOf(0) }
     var frameHeight by remember { mutableIntStateOf(0) }
@@ -186,10 +189,32 @@ internal fun PlayerVideo(player: Player, zoom: VideoZoomState, textShader: TextS
     ) {
         Box(Modifier.resizeWithContentScale(contentScale, presentation.videoSizeDp).onSizeChanged { frameHeight = it.height }) {
             VideoTexture(player, textShader, Modifier.fillMaxSize().testTag(VIDEO_TAG))
-            if (presentation.coverSurface) Box(Modifier.fillMaxSize().background(Color.Black).testTag(VIDEO_SHUTTER_TAG))
+            if (presentation.coverSurface || noVideoSelected) Box(Modifier.fillMaxSize().background(Color.Black).testTag(VIDEO_SHUTTER_TAG))
             Subtitles(player, ZoomRules.subtitleRatio(layer.resizeMode, frameHeight, viewHeight), Modifier.fillMaxSize())
         }
     }
+}
+
+@Composable
+private fun rememberNoVideoSelected(player: Player): Boolean {
+    var noVideo by remember(player) { mutableStateOf(noVideoSelected(player)) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                noVideo = noVideoSelected(player)
+            }
+        }
+        noVideo = noVideoSelected(player)
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    return noVideo
+}
+
+private fun noVideoSelected(player: Player): Boolean {
+    if (!player.isCommandAvailable(Player.COMMAND_GET_TRACKS)) return false
+    val tracks = player.currentTracks
+    return !tracks.isEmpty && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
 }
 
 /**

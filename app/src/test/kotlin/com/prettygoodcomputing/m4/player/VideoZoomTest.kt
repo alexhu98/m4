@@ -235,6 +235,30 @@ class VideoZoomTest {
     }
 
     @Test
+    @Covers(413)
+    fun aNextFileWithSubtitlesButNoVideoKeepsTheLastFilesFrameCovered() {
+        val player = PlaylistPlayer(listOf(TURNED_FILE, T_FOLDER_FILE))
+        controls.player = player
+        controls.url = TURNED_FILE
+        controls.isRotated = true
+        show(clockRuns = false)
+        player(player::renderFirstFrame)
+        frames()
+        assertFalse("the first file's frame shows", covered())
+        player {
+            player.moveTo(1)
+            controls.url = T_FOLDER_FILE
+            controls.isRotated = false
+            state.updateControls(controls)
+        }
+        frames()
+        assertTrue("covered from the move", covered())
+        player { player.loadTracks(video = false) }
+        frames()
+        assertTrue("PlayerView's shutter stays shut with no video track, subtitles or not", covered())
+    }
+
+    @Test
     @Covers(193)
     fun theTextAndBarsStayUprightAndFullSizeOverATurnedZoomedVideo() {
         show()

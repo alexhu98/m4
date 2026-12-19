@@ -11,19 +11,20 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * A playlist of videos as ExoPlayer reports it: a move to another file has no tracks until that file is prepared
- * (ExoPlayerImpl.maskTimelineAndPosition), and each first frame shows when the test renders it.
+ * (ExoPlayerImpl.maskTimelineAndPosition), with its video track or with only subtitles, and each first frame shows when
+ * the test renders it.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.getMainLooper()) {
     private var index = 0
     private var prepared = true
     private var firstFrame = false
+    private var tracks = VIDEO_TRACKS
 
     fun moveTo(index: Int) {
         this.index = index
@@ -31,7 +32,8 @@ class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.g
         invalidateState()
     }
 
-    fun loadTracks() {
+    fun loadTracks(video: Boolean = true) {
+        tracks = if (video) VIDEO_TRACKS else SUBTITLE_TRACKS
         prepared = true
         invalidateState()
     }
@@ -45,7 +47,7 @@ class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.g
         val playlist = urls.mapIndexed { i, url ->
             MediaItemData.Builder(url)
                 .setMediaItem(MediaItem.Builder().setMediaId(url).build())
-                .setTracks(if (i == index && prepared) VIDEO_TRACKS else Tracks.EMPTY)
+                .setTracks(if (i == index && prepared) tracks else Tracks.EMPTY)
                 .build()
         }
         val state = State.Builder()
@@ -74,15 +76,19 @@ class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.g
     override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     private companion object {
-        val VIDEO_TRACKS = Tracks(
-            ImmutableList.of(
+        val VIDEO_TRACKS = tracksOf(MimeTypes.VIDEO_H264)
+
+        val SUBTITLE_TRACKS = tracksOf(MimeTypes.AUDIO_AAC, MimeTypes.TEXT_VTT)
+
+        fun tracksOf(vararg mimeTypes: String) = Tracks(
+            mimeTypes.map { mimeType ->
                 Tracks.Group(
-                    TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()),
+                    TrackGroup(Format.Builder().setSampleMimeType(mimeType).build()),
                     false,
                     intArrayOf(C.FORMAT_HANDLED),
                     booleanArrayOf(true),
-                ),
-            ),
+                )
+            },
         )
     }
 }
