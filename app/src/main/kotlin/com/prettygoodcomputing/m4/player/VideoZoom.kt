@@ -50,7 +50,8 @@ import kotlinx.coroutines.withContext
  * value as the view holds it once its animation ends; an open tests the rotation and [shownResizeMode] the view shows
  * now, as K4 reads its view. Each change animates the scale, rotation and shift over K4's 200 ms on
  * ViewPropertyAnimator's accelerate-decelerate curve, from wherever the last one left them, with the overlay hidden
- * (overlaysHidden); the resize mode switches as the animation starts or as it ends, as the K4 call that made it.
+ * (overlaysHidden); the resize mode switches as the animation starts or as it ends, as the K4 call that made it. A
+ * file's open [cut]s to its zoom instead, where K4 animates it too.
  */
 @Stable
 class VideoZoomState {
@@ -87,6 +88,18 @@ class VideoZoomState {
         if (change.resizesFirst) shownResizeMode = change.zoom.resizeMode
         animating = true
         pending = Pending(change.zoom, resizesAtEnd = !change.resizesFirst, snapsRotation = snapRotation)
+    }
+
+    suspend fun cut(change: ZoomChange) {
+        pending = null
+        zoom = change.zoom
+        shownResizeMode = change.zoom.resizeMode
+        withContext(NonCancellable) {
+            scale.snapTo(change.zoom.scale)
+            rotation.snapTo(change.zoom.rotation)
+            translationX.snapTo(change.zoom.translationX)
+            animating = false
+        }
     }
 
     // a change the screen's leaving cut short ends where it would have, as K4's animation runs on behind the list

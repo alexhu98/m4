@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -54,6 +55,12 @@ class ScreenInsetsTest {
                 PlayerScreen(controls, onFinish = {}, state = state, zoom = zoom, wideScreen = wideScreen, display = display)
             }
         }
+        compose.waitForIdle()
+    }
+
+    // the remote's pinch, which MainActivity's remote commands pass to the screen's state
+    private fun remotePinch(scaleFactor: Float) {
+        compose.runOnIdle { state.pinch(scaleFactor, 0.0f) }
         compose.waitForIdle()
     }
 
@@ -190,15 +197,18 @@ class ScreenInsetsTest {
     @Test
     @Covers(215)
     fun aFitDuringASavedZoomsAnimationStaysAtItsEnd() {
-        zoom.fit()
         display = PlayerDisplay(WIDE, rotation = Surface.ROTATION_90)
+        show()
+        remotePinch(0.4f)
+        assertEquals(ResizeMode.FIT, layer().resizeMode)
         compose.mainClock.autoAdvance = false
-        compose.setContent {
-            val state = remember { PlayerScreenState({ "85% 3:42" }) { 1_000_000L } }
-            PlayerScreen(controls, onFinish = {}, state = state, zoom = zoom, wideScreen = wideScreen, display = display)
+        compose.runOnUiThread {
+            state.pinch(2.0f, 0.0f)
+            Snapshot.sendApplyNotifications()
         }
         repeat(3) { compose.mainClock.advanceTimeByFrame() }
         assertEquals(ResizeMode.ZOOM, controls.savedResizeMode)
+        assertEquals(ResizeMode.ZOOM, layer().resizeMode)
         assertTrue(zoom.animating)
 
         display = PlayerDisplay(SPLIT, inMultiWindowMode = true)

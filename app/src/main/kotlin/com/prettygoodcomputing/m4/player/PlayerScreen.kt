@@ -451,7 +451,7 @@ fun PlayerScreen(
     // adjustForWideScreen first; K4 resets the video size, so the rules read the record's. onPlaylistChange in
     // picture-in-picture runs enterPictureInPicture, which sets the window's shape for the next file, 16:9 or 9:16 for
     // a turned one as the video's size was just reset, and forces the lock, or in quiet mode does nothing, so no lock
-    // runs
+    // runs. Each file's zoom shows at once, where K4 animates it
     val url = controls.url
     val opened = remember(state) { mutableStateOf(false) }
     LaunchedEffect(state, url) {
@@ -475,7 +475,7 @@ fun PlayerScreen(
             )
         } ?: return@LaunchedEffect
         if (change.save) controls.saveZoom(change.zoom.resizeMode, change.zoom.scale)
-        zoom.change(change, snapRotation = inPictureInPicture && controls.isRotated)
+        zoom.cut(change)
     }
     // onPictureInPictureModeChanged: entering, the lock enterPictureInPicture forces, a turned video shown upright;
     // both ways updateControls; leaving, the lock and auto-fit by the player's video size, adjustForWideScreen following
