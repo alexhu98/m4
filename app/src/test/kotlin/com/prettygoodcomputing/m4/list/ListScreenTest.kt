@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
@@ -276,6 +278,51 @@ class ListScreenTest {
         title().assertTextEquals("t")
         assertNotEquals(folderU, settings.lastSelectedFolder())
         assertEquals(0, selects())
+    }
+
+    @Test
+    @Covers(408)
+    fun aTouchThatCatchesTheSlidingPagesKeepsTheNewFolderWhileItHolds() {
+        showTwoFoldersForADrag()
+        dragPages(List(3) { -60f })
+        lift()
+        repeat(4) { frame() }
+        title().assertTextEquals("u")
+
+        compose.onRoot().performTouchInput { down(center) }
+        repeat(10) {
+            frame()
+            title().assertTextEquals("u")
+        }
+        lift()
+        settle()
+        val shown = if (compose.onNodeWithTag(url(folderU, "clip c.mp4")).isDisplayed()) folderU else folderT
+        assertEquals(shown, model.currentFolder)
+        assertEquals(shown, settings.lastSelectedFolder())
+    }
+
+    @Test
+    @Covers(408)
+    fun aPageScrollThatCutsAFlingShortTakesTheFolderThePagesSettleOn() {
+        val folderV = FakeLocalFolders.folder("v")
+        list(folderT, "clip a.mp4")
+        list(folderU, "clip c.mp4")
+        list(folderV, "clip e.mp4")
+        show(folderT, folderU, folderV)
+        compose.mainClock.autoAdvance = false
+        dragPages(List(3) { -60f })
+        lift()
+        repeat(4) { frame() }
+        title().assertTextEquals("u")
+
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.PageLeft)).performSemanticsAction(SemanticsActions.PageLeft)
+        settle()
+        assertNotEquals(folderU, model.currentFolder)
+        val listed = listOf(folderT to "clip a.mp4", folderU to "clip c.mp4", folderV to "clip e.mp4")
+            .filter { (folder, name) -> compose.onNodeWithTag(url(folder, name)).isDisplayed() }
+            .map { it.first }
+        assertEquals(listOf(model.currentFolder), listed)
+        assertEquals(model.currentFolder, settings.lastSelectedFolder())
     }
 
     @Test

@@ -537,7 +537,8 @@ private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: Lis
 
 // K4's ViewPager.onPageSelected: a drag of the pages selects the page its fling settles to on touch-up, read as
 // targetPage once the pages first move, as the snap sets it on its first frame, before they move; a fling that never
-// moves them selects its page at its end. From a drag's start to its fling's end, settled pages are the fling's.
+// moves them selects its page at its end. From a drag's start to its fling's end, settled pages are the fling's; a fling
+// cut short by a scroll other than the next drag ends there.
 private class FolderSwipe(
     private val pager: PagerState,
     private val snap: TargetedFlingBehavior,
@@ -545,11 +546,15 @@ private class FolderSwipe(
 ) : TargetedFlingBehavior {
     var dragging = false
         private set
+    private var drags = 0
 
     suspend fun followDrags() {
         pager.interactionSource.interactions.collectLatest { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> dragging = true
+                is DragInteraction.Start -> {
+                    drags++
+                    dragging = true
+                }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
                     val released = pager.currentPage to pager.currentPageOffsetFraction
                     snapshotFlow { pager.currentPage to pager.currentPageOffsetFraction }.first { it != released }
@@ -560,7 +565,13 @@ private class FolderSwipe(
     }
 
     override suspend fun ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
-        val velocityLeft = with(snap) { performFling(initialVelocity, onRemainingDistanceUpdated) }
+        val drag = drags
+        val velocityLeft = try {
+            with(snap) { performFling(initialVelocity, onRemainingDistanceUpdated) }
+        } catch (e: CancellationException) {
+            if (drags == drag) dragging = false
+            throw e
+        }
         dragging = false
         select(pager.currentPage)
         return velocityLeft
