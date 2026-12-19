@@ -19,8 +19,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.TargetedFlingBehavior
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +46,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DrawerValue
@@ -126,6 +131,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -480,9 +486,19 @@ private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: Lis
         val pagerState = rememberPagerState(
             initialPage = FolderPager.getPageInSameLap(FolderPager.getStartPage(count), model.folderIndex, count),
         ) { FolderPager.getPageCount(count) }
-        LaunchedEffect(pagerState) {
+        val snap = PagerDefaults.flingBehavior(pagerState)
+        val swipe = remember(pagerState, snap) {
+            FolderSwipe(pagerState, snap) { page ->
+                val index = FolderPager.toFolderIndex(page, count)
+                if (index != model.folderIndex) model.selectFolder(index)
+            }
+        }
+        LaunchedEffect(swipe) {
+            swipe.followDrags()
+        }
+        LaunchedEffect(swipe) {
             snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
-                model.selectFolder(FolderPager.toFolderIndex(page, count))
+                if (!swipe.dragging) swipe.select(page)
             }
         }
         LaunchedEffect(pagerState) {
@@ -502,7 +518,7 @@ private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: Lis
                     onRefresh = model::pullRefresh,
                 ),
         ) {
-            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize(), flingBehavior = swipe) { page ->
                 FolderPage(model, folders[FolderPager.toFolderIndex(page, count)], active, thumbnails)
             }
             PullToRefreshDefaults.Indicator(
@@ -516,6 +532,38 @@ private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: Lis
                 color = SPINNER_COLOR,
             )
         }
+    }
+}
+
+// K4's ViewPager.onPageSelected: a drag of the pages selects the page its fling settles to on touch-up, read as
+// targetPage once the pages first move, as the snap sets it on its first frame, before they move; a fling that never
+// moves them selects its page at its end. From a drag's start to its fling's end, settled pages are the fling's.
+private class FolderSwipe(
+    private val pager: PagerState,
+    private val snap: TargetedFlingBehavior,
+    val select: (page: Int) -> Unit,
+) : TargetedFlingBehavior {
+    var dragging = false
+        private set
+
+    suspend fun followDrags() {
+        pager.interactionSource.interactions.collectLatest { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> dragging = true
+                is DragInteraction.Stop, is DragInteraction.Cancel -> {
+                    val released = pager.currentPage to pager.currentPageOffsetFraction
+                    snapshotFlow { pager.currentPage to pager.currentPageOffsetFraction }.first { it != released }
+                    if (dragging) select(pager.targetPage)
+                }
+            }
+        }
+    }
+
+    override suspend fun ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
+        val velocityLeft = with(snap) { performFling(initialVelocity, onRemainingDistanceUpdated) }
+        dragging = false
+        select(pager.currentPage)
+        return velocityLeft
     }
 }
 

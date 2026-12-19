@@ -57,6 +57,7 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -172,6 +173,109 @@ class ListScreenTest {
         title().assertTextEquals("t")
         compose.onNodeWithTag(url(folderT, "clip b.mp4")).assertIsDisplayed()
         assertEquals(folderT, settings.lastSelectedFolder())
+    }
+
+    // folders t and u shown and the frames stepped by hand, for a drag of the pages by hand; the count of the model's
+    // selectFolder calls, read from the action each one starts with
+    private fun showTwoFoldersForADrag(): () -> Int {
+        list(folderT, "clip a.mp4")
+        list(folderU, "clip c.mp4")
+        show(folderT, folderU)
+        var selects = 0
+        model.onAction = { if (Throwable().stackTrace.any { it.methodName == "selectFolder" }) selects++ }
+        compose.mainClock.autoAdvance = false
+        return { selects }
+    }
+
+    // a finger down mid-page, moved by each step's px 16 ms apart, then held still for holdMillis
+    private fun dragPages(steps: List<Float>, holdMillis: Long = 0) {
+        compose.onRoot().performTouchInput {
+            down(center)
+            steps.forEach { moveBy(Offset(it, 0f), FRAME_MILLIS) }
+            if (holdMillis > 0) moveBy(Offset.Zero, holdMillis)
+        }
+    }
+
+    private fun lift() {
+        compose.onRoot().performTouchInput { up() }
+    }
+
+    // folder u's row's left edge, 0 once its page is in place
+    private fun uPageLeft(): Float = bounds(url(folderU, "clip c.mp4")).left
+
+    private fun settle() {
+        compose.mainClock.autoAdvance = true
+        idle(1_000)
+    }
+
+    @Test
+    @Covers(408)
+    fun aShortFlingTakesTheNewFolderOnTouchUpWhileThePagesStillSlide() {
+        val selects = showTwoFoldersForADrag()
+        dragPages(List(3) { -60f })
+        title().assertTextEquals("t")
+        lift()
+        repeat(4) { frame() }
+        title().assertTextEquals("u")
+        assertEquals(folderU, settings.lastSelectedFolder())
+        assertTrue("the pages still slide: ${uPageLeft()}", uPageLeft() > 100f)
+
+        settle()
+        assertEquals(0f, uPageLeft())
+        title().assertTextEquals("u")
+        assertEquals(1, selects())
+    }
+
+    @Test
+    @Covers(408)
+    fun aSlowDragPastHalfwayTakesTheNewFolderOnTouchUpNotBefore() {
+        val selects = showTwoFoldersForADrag()
+        dragPages(List(20) { -50f }, holdMillis = 200)
+        frame()
+        title().assertTextEquals("t")
+        assertNotEquals(folderU, settings.lastSelectedFolder())
+        assertEquals(0, selects())
+
+        lift()
+        repeat(4) { frame() }
+        title().assertTextEquals("u")
+        assertEquals(folderU, settings.lastSelectedFolder())
+        assertTrue("the pages still slide: ${uPageLeft()}", uPageLeft() > 100f)
+
+        settle()
+        assertEquals(0f, uPageLeft())
+        assertEquals(1, selects())
+    }
+
+    @Test
+    @Covers(408)
+    fun aDragTakenBackUnderHalfwayKeepsTheFolder() {
+        val selects = showTwoFoldersForADrag()
+        dragPages(List(20) { -50f } + List(14) { 50f }, holdMillis = 200)
+        lift()
+        repeat(4) { frame() }
+        title().assertTextEquals("t")
+
+        settle()
+        title().assertTextEquals("t")
+        assertNotEquals(folderU, settings.lastSelectedFolder())
+        assertEquals(0, selects())
+    }
+
+    @Test
+    @Covers(408)
+    fun aDragPastHalfwayFlungBackNeverTakesTheNewFolder() {
+        val selects = showTwoFoldersForADrag()
+        dragPages(List(22) { -50f } + List(6) { 25f })
+        lift()
+        repeat(30) {
+            frame()
+            title().assertTextEquals("t")
+        }
+        settle()
+        title().assertTextEquals("t")
+        assertNotEquals(folderU, settings.lastSelectedFolder())
+        assertEquals(0, selects())
     }
 
     @Test
