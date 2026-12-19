@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The rows' thumbnails on Robolectric at xhdpi (2 px per dp), as K4's FileItemRecyclerViewAdapter binds them through
  * ThumbnailLoader: a 48x36 dp frame after the size and times of a .m4 or .mp4 row, only while thumbnails are on (quiet
- * mode), read again when the list redraws. The loader runs on the main looper with a fake source that paints each frame
+ * mode) and from Android 11 on, read again when the list redraws. The loader runs on the main looper with a fake source that paints each frame
  * one colour. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -88,6 +88,7 @@ class ListThumbnailTest {
         cacheBytes = 4 * MIB.toInt(),
     )
     private var quiet = false
+    private var loaderAsks = 0
 
     @After
     fun cancelScope() = scope.cancel()
@@ -105,7 +106,7 @@ class ListThumbnailTest {
                 { it },
                 FolderTotals(files, lists, FreeSpace { 0L }),
                 onExit = {},
-                thumbnails = ListThumbnails({ quiet }, { loader }),
+                thumbnails = ListThumbnails({ quiet }, { loader.also { loaderAsks++ } }),
             )
         }
         compose.runOnIdle { model.resume(BOOT_TIME) }
@@ -182,6 +183,31 @@ class ListThumbnailTest {
         redraw()
         assertEquals(listOf(Triple(video, 0L, 96)), made)
         assertEquals(1f, framed(video))
+    }
+
+    @Test
+    @Covers(406)
+    @Config(sdk = [29])
+    fun belowAndroid11QuietModeShowsNoThumbnailsAndNeverMakesTheLoader() {
+        quiet = true
+        show(
+            FileItem(video, duration = 600_000L),
+            FileItem(m4, position = 200_000L, duration = 400_000L),
+        )
+        redraw()
+        assertEquals("rows as with thumbnails off", 0, thumbnails().fetchSemanticsNodes().size)
+        assertEquals("the loader is never asked for", 0, loaderAsks)
+        assertEquals("nothing made", emptyList<Triple<String, Long, Int>>(), made)
+    }
+
+    @Test
+    @Covers(406)
+    @Config(sdk = [30])
+    fun fromAndroid11QuietModeShowsTheThumbnails() {
+        quiet = true
+        show(FileItem(video, duration = 600_000L))
+        assertEquals(1, thumbnails().fetchSemanticsNodes().size)
+        assertEquals(listOf(Triple(video, 180_000L, 96)), made)
     }
 
     private companion object {

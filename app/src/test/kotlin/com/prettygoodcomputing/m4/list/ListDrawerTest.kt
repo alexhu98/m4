@@ -1,7 +1,6 @@
 package com.prettygoodcomputing.m4.list
 
 import android.content.Context
-import android.graphics.Color as AndroidColor
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusable
@@ -27,7 +26,6 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -91,7 +89,8 @@ import org.robolectric.annotation.GraphicsMode
  * The list's drawer, Back and sort popup on Robolectric at xhdpi over the real saved data and FileLists, with SAF
  * folders faked: the toolbar's icon and an edge swipe open the drawer, its items act and close it, Back closes it or
  * the screen, the popup ticks the folder's order, a pick re-sorts the folder, its Audio Effects submenu saves the
- * folder's mode, and its #222222 items fill it to its square corners. File names are synthetic.
+ * folder's mode and is left out where the effect can't run, and its #222222 items fill it to its square corners. File
+ * names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -458,39 +457,22 @@ class ListDrawerTest {
     }
 
     @Test
-    @Covers(58)
-    fun withoutTheEffectAudioEffectsIsDisabledAndOpensNoSubmenu() {
+    @Covers(407)
+    fun withoutTheEffectThePopupHasNoAudioEffectsItemAndEndsWithSortByDuration() {
         list(folderT, "clip a.mp4" to GIB)
         show(folderT, effectsSupported = false)
         compose.onNodeWithContentDescription("Sort").performClick()
-        sortItem("Audio Effects").assertIsNotEnabled().performClick()
         compose.onNodeWithTag(SORT_POPUP_TAG).assertIsDisplayed()
-        compose.onNodeWithTag(EFFECTS_POPUP_TAG).assertDoesNotExist()
+        sortItem("Audio Effects").assertDoesNotExist()
+        listOf("Off", "Normalize", "Loud").forEach { sortItem(it).assertDoesNotExist() }
+        val popup = compose.onNodeWithTag(SORT_POPUP_TAG).fetchSemanticsNode().boundsInRoot
+        val last = sortItem("Sort by Duration").fetchSemanticsNode().boundsInRoot
+        assertEquals("Sort by Duration is the last item", popup.bottom, last.bottom, 1f)
+        assertEquals("five items of 48 dp", 5 * 48 * compose.density.density, popup.height, 1f)
+        sortItem("Sort by Date").performClick()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals(SortBy.DATE, settings.options(folderT).sort)
         assertEquals(EffectsMode.OFF, settings.options(folderT).effectsMode)
-    }
-
-    @Test
-    @Covers(58)
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun withoutTheEffectAudioEffectsTextAndArrowAreGreyedToHalfAlpha() {
-        show(effectsSupported = false)
-        compose.onNodeWithContentDescription("Sort").performClick()
-        val popup = compose.onNodeWithTag(SORT_POPUP_TAG)
-        val origin = popup.fetchSemanticsNode().boundsInRoot.topLeft
-        val image = popup.captureToImage().asAndroidBitmap()
-        val markWidth = (48.dp.value * compose.density.density).toInt()
-        val endPadding = (16.dp.value * compose.density.density).toInt()
-        fun brightest(item: String, mark: Boolean): Int {
-            val row = sortItem(item).fetchSemanticsNode().boundsInRoot.translate(-origin)
-            val markStart = row.right.toInt() - markWidth
-            val xs = if (mark) markStart until row.right.toInt() - endPadding else row.left.toInt() until markStart
-            return xs.maxOf { x -> (row.top.toInt() until row.bottom.toInt()).maxOf { y -> AndroidColor.red(image.getPixel(x, y)) } }
-        }
-
-        assertTrue("an enabled item's text is white", brightest("Sort by Name", mark = false) >= 0xF0)
-        assertEquals("text at half alpha on #222222", 0x90.toDouble(), brightest("Audio Effects", mark = false).toDouble(), 8.0)
-        assertTrue("an enabled item's box is #AAAAAA", brightest("Sort by Name", mark = true) >= 0xA0)
-        assertEquals("arrow at half alpha on #222222", 0x66.toDouble(), brightest("Audio Effects", mark = true).toDouble(), 8.0)
     }
 
     @Test

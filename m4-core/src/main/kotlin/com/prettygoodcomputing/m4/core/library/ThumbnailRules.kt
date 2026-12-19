@@ -9,6 +9,9 @@ object ThumbnailRules {
     const val STREAMING_RETRY_DELAY = 60_000L
     const val DECODE_TIMEOUT = 5_000L
     const val MAX_FACES = 4
+
+    // Android 11's MediaMetadataRetriever.BitmapParams, so a frame is full colour (IDEAS.md item 1)
+    const val MIN_SDK = 30
     private const val END_MARGIN = 2_000L
     private const val LANDSCAPE_REGION = 0.75f
     private const val PORTRAIT_RATIO = 9.0f / 16.0f
@@ -16,6 +19,8 @@ object ThumbnailRules {
     // a face crop is this many eye distances wide, but at most MAX_ZOOM times narrower than the normal crop
     private const val FACE_ZOOM = 5.0f
     private const val MAX_ZOOM = 2.0f
+
+    fun isSupportedOn(sdk: Int): Boolean = sdk >= MIN_SDK
 
     fun isSupported(item: FileItem): Boolean {
         val url = sourceUrl(item)

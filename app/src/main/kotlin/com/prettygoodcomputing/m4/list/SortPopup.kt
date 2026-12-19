@@ -67,8 +67,6 @@ private val CHECK_COLOR = Color(0xFFAAAAAA)
 // the popup's own background behind the submenu's header, measured on K4 on the API 36 emulator
 private val HEADER_BACKGROUND = Color(0xFF303030)
 
-private const val DISABLED_ALPHA = 0.5f
-
 private val SORT_ITEMS = listOf(
     SortBy.NAME to R.string.action_sort_by_name,
     SortBy.DATE to R.string.action_sort_by_date,
@@ -86,8 +84,8 @@ private val EFFECTS_ITEMS = listOf(
  * K4's sort popup (MainActivity.openSortMenu, menu_sort.xml) under the toolbar's Sort: Show Portrait Videos First,
  * always checkable and so always showing its box, ticked while the folder shows portrait files first, then Sort by
  * Name, Date, Size and Duration, where only the folder's current order is checkable and so shows its ticked box
- * (checkSortOptionsMenu), then Audio Effects with its submenu arrow, enabled only where the effect runs
- * (AudioEffects.isSupported) and its text and arrow at half alpha elsewhere. A pick dismisses it, as a PopupMenu does,
+ * (checkSortOptionsMenu), then Audio Effects with its submenu arrow, only where the effect runs (AudioEffects.isSupported;
+ * K4 shows it disabled elsewhere, IDEAS.md item 2). A pick dismisses it, as a PopupMenu does,
  * and so do a tap outside and Back. Audio Effects puts the submenu in its place under the same anchor, as AppCompat's
  * StandardMenuPopup on a phone: its "Audio Effects" header, then Off, Normalize and Loud, each with its radio button,
  * the folder's mode selected; a pick dismisses it, and a tap outside and Back dismiss it without going back.
@@ -132,14 +130,13 @@ internal fun SortPopup(
                         onSort(sort)
                     }
                 }
-                PopupItem(
-                    stringResource(R.string.action_audio_effects),
-                    Modifier.clickable(enabled = effectsSupported, interactionSource = null, indication = null) {
-                        effects = true
-                    },
-                    enabled = effectsSupported,
-                ) {
-                    SubmenuArrow(enabled = effectsSupported)
+                if (effectsSupported) {
+                    PopupItem(
+                        stringResource(R.string.action_audio_effects),
+                        Modifier.clickable(interactionSource = null, indication = null) { effects = true },
+                    ) {
+                        SubmenuArrow()
+                    }
                 }
             }
         }
@@ -212,7 +209,7 @@ private fun EffectsHeader(text: String) {
 // button of a checkable item, its frame in colorControlNormal (K4's textColorSecondary) when unticked, or the submenu
 // arrow; no press feedback, as K4's opaque item background covers the list's selector
 @Composable
-private fun PopupItem(text: String, action: Modifier, enabled: Boolean = true, mark: @Composable () -> Unit) {
+private fun PopupItem(text: String, action: Modifier, mark: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -224,7 +221,7 @@ private fun PopupItem(text: String, action: Modifier, enabled: Boolean = true, m
         Text(
             text,
             modifier = Modifier.weight(1f),
-            style = TextStyle(color = enabledColor(TEXT_COLOR, enabled), fontSize = 16.sp, platformStyle = TEXT_VIEW_PADDING),
+            style = TextStyle(color = TEXT_COLOR, fontSize = 16.sp, platformStyle = TEXT_VIEW_PADDING),
             maxLines = 1,
             softWrap = false,
         )
@@ -265,7 +262,7 @@ private fun RadioMark(selected: Boolean) {
 
 // abc_ic_arrow_drop_right_black_24dp at 8 dp after the title, tinted colorControlNormal, mirrored right to left
 @Composable
-private fun SubmenuArrow(enabled: Boolean) {
+private fun SubmenuArrow() {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Canvas(Modifier.padding(start = 8.dp).size(24.dp)) {
         val unit = size.width / 24f
@@ -277,13 +274,11 @@ private fun SubmenuArrow(enabled: Boolean) {
                     lineTo(10 * unit, 17 * unit)
                     close()
                 },
-                enabledColor(CHECK_COLOR, enabled),
+                CHECK_COLOR,
             )
         }
     }
 }
-
-private fun enabledColor(color: Color, enabled: Boolean) = if (enabled) color else color.copy(alpha = DISABLED_ALPHA)
 
 // a PopupWindow's drop-down: under the anchor from its start edge, moved to stay on screen, or above the anchor when
 // there's more room there than below

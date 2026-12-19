@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.list
 
 import android.media.AudioManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -720,8 +721,15 @@ private fun FileRow(
 /**
  * K4's ThumbnailLoader switch and loader for the rows: a .m4, .mp4 or .mkv row shows its thumbnail while enabled, which
  * is read each time the row is drawn, as K4's bind read TimeProfile.thumbnailsEnabled; loader is asked only then.
+ * Below Android 11 it is never enabled, so the rows look as with thumbnails off and the loader is never made.
  */
-class ListThumbnails(val enabled: () -> Boolean, val loader: () -> ThumbnailLoader)
+class ListThumbnails(
+    private val quietMode: () -> Boolean,
+    val loader: () -> ThumbnailLoader,
+    private val sdk: Int = Build.VERSION.SDK_INT,
+) {
+    fun enabled(): Boolean = ThumbnailRules.isSupportedOn(sdk) && quietMode()
+}
 
 // ThumbnailLoader.bind's visible view: the box stays empty until the file's duration is read and while it has an
 // error, else it asks the loader once per frame (ThumbnailRules.cacheKey, K4's tag), clearing the image for a new one,

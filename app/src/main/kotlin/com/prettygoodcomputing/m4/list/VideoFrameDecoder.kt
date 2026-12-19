@@ -123,8 +123,10 @@ class VideoFrameDecoder(
             Thread(runnable, TAG).apply { isDaemon = true }
         }.apply { allowCoreThreadTimeOut(true) }
 
-        // K4's retrieveFrame; the retriever is released on the thread that used it, also after a time-out
+        // K4's retrieveFrame; the retriever is released on the thread that used it, also after a time-out; the list
+        // shows no thumbnails below Android 11 (ListThumbnails), so none is asked for there
         fun retrieveFrame(context: Context, log: M4Log, url: String, timeMs: Long, size: Int): Bitmap? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
             val retriever = MediaMetadataRetriever()
             try {
                 when (MediaFiles.isStreamingLink(url)) {
@@ -133,11 +135,7 @@ class VideoFrameDecoder(
                 }
                 val timeUs = timeMs * 1000
                 val option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    retriever.getScaledFrameAtTime(timeUs, option, size, size, fullColor())
-                } else {
-                    retriever.getScaledFrameAtTime(timeUs, option, size, size)
-                }
+                return retriever.getScaledFrameAtTime(timeUs, option, size, size, fullColor())
             } catch (ex: Exception) {
                 log.logException(TAG, ex)
             } finally {

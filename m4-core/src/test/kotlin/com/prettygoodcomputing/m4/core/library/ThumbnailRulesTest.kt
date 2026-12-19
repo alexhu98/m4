@@ -10,6 +10,14 @@ import org.junit.Test
 class ThumbnailRulesTest {
 
     @Test
+    fun thumbnailsFromAndroid11() {
+        assertFalse(ThumbnailRules.isSupportedOn(27))
+        assertFalse(ThumbnailRules.isSupportedOn(29))
+        assertTrue(ThumbnailRules.isSupportedOn(30))
+        assertTrue(ThumbnailRules.isSupportedOn(36))
+    }
+
+    @Test
     @Covers(14)
     fun thumbnailTime_usesPositionAfterThreeMinutes() {
         assertEquals(240_000L, ThumbnailRules.thumbnailTimeMs(240_000L, 600_000L))
