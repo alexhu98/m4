@@ -1,6 +1,9 @@
 package com.prettygoodcomputing.m4.player
 
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.compose.foundation.background
@@ -29,10 +32,12 @@ import androidx.media3.common.VideoSize
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
+import com.prettygoodcomputing.m4.core.playback.BluetoothPlayGuard
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,11 +65,14 @@ class PlayerOverlayTest {
     private var now = 1_000_000L
     private var clockTime = "9:41"
     private var clockReads = 0
-    private val state = PlayerScreenState({ clockReads++; "85% $clockTime" }) { now }
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val battery = BluetoothBattery()
+    private val infoClock = InfoClock(context, battery::level)
+    private val state = PlayerScreenState({ clockReads++; infoClock.text(85, clockTime) }) { now }
     private var screen = IntSize.Zero
 
     private fun show() {
-        compose.setContent { PlayerScreen(controls, onFinish = {}, state = state) }
+        compose.setContent { PlayerScreen(controls, onFinish = {}, state = state, headsetChanges = { battery.changes }) }
         compose.waitForIdle()
         screen = compose.onNode(isRoot()).fetchSemanticsNode().size
     }
@@ -127,7 +135,7 @@ class PlayerOverlayTest {
     @Test
     @Covers(410)
     fun theFoldersAudioEffectsShowTopRightOnTheirOwnLineUnderTheDuration() {
-        val settings = FolderSettings(SharedPreferencesStores(ApplicationProvider.getApplicationContext<Context>()))
+        val settings = FolderSettings(SharedPreferencesStores(context))
         settings.setAudioEffectsMode(PLAYING_FOLDER, EffectsMode.LOUD)
         controls.savedFileSize = 984L * 1024 * 1024
         compose.setContent { PlayerScreen(controls, onFinish = {}, state = state, effects = PlayerEffects(settings, supported = true)) }
@@ -366,6 +374,87 @@ class PlayerOverlayTest {
         tap()
         node(CLOCK_TAG).assertTextEquals("85% 9:43")
         assertEquals(3, clockReads)
+    }
+
+    private val headset = context.getSystemService(BluetoothManager::class.java).adapter.getRemoteDevice("00:11:22:33:AA:BB")
+    private val bluetoothWatch = BluetoothWatch(BluetoothPlayGuard { 0L }, battery) { -1 }
+
+    @After
+    fun releaseBluetooth() {
+        runCatching { bluetoothWatch.unregister(context) }
+    }
+
+    private fun headsetBroadcast(action: String, level: Int? = null) {
+        val intent = Intent(action).putExtra(BluetoothDevice.EXTRA_DEVICE, headset)
+        level?.let { intent.putExtra(BluetoothWatch.EXTRA_BATTERY_LEVEL, it) }
+        context.sendBroadcast(intent)
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.waitForIdle()
+    }
+
+    private fun headsetLevel(level: Int) = headsetBroadcast(BluetoothWatch.ACTION_BATTERY_LEVEL_CHANGED, level)
+
+    @Test
+    @Covers(412)
+    fun aHeadsetsLevelReportRedrawsTheShownClockAtOnce() {
+        bluetoothWatch.register(context)
+        show()
+        tap()
+        node(CLOCK_TAG).assertTextEquals("85% 9:41")
+
+        headsetLevel(60)
+        node(CLOCK_TAG).assertTextEquals("(60%)  85% 9:41")
+
+        headsetLevel(55)
+        node(CLOCK_TAG).assertTextEquals("(55%)  85% 9:41")
+    }
+
+    @Test
+    @Covers(412)
+    fun aHeadsetsDisconnectRedrawsTheShownClockAtOnce() {
+        bluetoothWatch.register(context)
+        headsetLevel(60)
+        show()
+        tap()
+        node(CLOCK_TAG).assertTextEquals("(60%)  85% 9:41")
+
+        headsetBroadcast(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        node(CLOCK_TAG).assertTextEquals("85% 9:41")
+    }
+
+    @Test
+    @Covers(412)
+    fun aHeadsetsReconnectRedrawsTheShownClockAtOnce() {
+        bluetoothWatch.register(context)
+        headsetLevel(60)
+        headsetBroadcast(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        show()
+        tap()
+        node(CLOCK_TAG).assertTextEquals("85% 9:41")
+
+        headsetBroadcast(BluetoothDevice.ACTION_ACL_CONNECTED)
+        headsetLevel(70)
+        node(CLOCK_TAG).assertTextEquals("(70%)  85% 9:41")
+    }
+
+    @Test
+    @Covers(412)
+    fun aHeadsetChangeReadsNoClockWhileTheOverlayIsHidden() {
+        bluetoothWatch.register(context)
+        show()
+        tap()
+        tap()
+        node(CLOCK_TAG).assertDoesNotExist()
+        val reads = clockReads
+
+        headsetLevel(60)
+        headsetBroadcast(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+        headsetLevel(40)
+        assertEquals(reads, clockReads)
+        node(CLOCK_TAG).assertDoesNotExist()
+
+        tap()
+        node(CLOCK_TAG).assertTextEquals("(40%)  85% 9:41")
     }
 
     @Test

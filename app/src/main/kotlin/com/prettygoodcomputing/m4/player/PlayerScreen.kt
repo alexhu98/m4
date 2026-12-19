@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -71,6 +72,7 @@ import com.prettygoodcomputing.m4.core.player.VolumeKeys
 import com.prettygoodcomputing.m4.core.player.ZoomChange
 import com.prettygoodcomputing.m4.core.player.ZoomInput
 import com.prettygoodcomputing.m4.core.player.ZoomRules
+import kotlinx.coroutines.flow.drop
 
 /** What the player screen's gestures do to the playing file. */
 interface PlayerControls {
@@ -154,7 +156,8 @@ interface PlayerControls {
  * The player screen's own state: whether the overlay, its seek bar and the volume bar show, what the clock says and
  * whether the screen stays on, redrawn by K4's 1 s tick (PlayerFragment.updateProgress), which also reads the saved
  * record and the folder's unfinished counts (idea 8) again. Every show checks the volume bar's 5 s and starts the tick over, as K4's showControls runs
- * updateProgress; a hide doesn't. The clock is read when it comes into view and every 60 s while it stays (updateClock).
+ * updateProgress; a hide doesn't. The clock is read when it comes into view and every 60 s while it stays (updateClock),
+ * and at once on a Bluetooth headset's level change while it shows (P7-D57).
  */
 @Stable
 class PlayerScreenState(
@@ -259,6 +262,12 @@ class PlayerScreenState(
                 clockReadAt = now()
             }
         }
+    }
+
+    fun headsetChanged(controls: PlayerControls) {
+        if (controls.url.isEmpty() || !isVisible(isHeld(controls))) return
+        clockText = clock()
+        changes++
     }
 
     val volumeBarShown: Boolean
@@ -385,6 +394,7 @@ fun PlayerScreen(
     quietMode: () -> Boolean = { M4Application.timeProfile.quietMode() },
     effects: PlayerEffects = remember { PlayerEffects(M4Application.folderSettings) },
     folderItems: (url: String) -> List<FileItem> = { url -> M4Application.fileLists.cachedFolderOf(url).map { M4Application.fileItems[it] } },
+    headsetChanges: () -> Int = { M4Application.bluetoothBattery.changes },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
@@ -443,6 +453,9 @@ fun PlayerScreen(
     PlayerWindow(state.keepScreenOn, PlayerOrientation.of(controls.isRotated), controls.url, pictureInPicture.isInPictureInPicture)
     val insets = wideScreen.adjust(display)
     val currentInsets = rememberUpdatedState(insets)
+    LaunchedEffect(state) {
+        snapshotFlow { headsetChanges() }.drop(1).collect { state.headsetChanged(currentControls.value) }
+    }
     LaunchedEffect(display) {
         M4Application.log.v(TAG, "adjustForWideScreen() display = $display, insets = $insets")
         if (insets.fitsVideo) zoom.fit()
