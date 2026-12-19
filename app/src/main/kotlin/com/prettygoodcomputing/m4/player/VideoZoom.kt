@@ -6,6 +6,7 @@ import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -155,9 +157,9 @@ internal fun VideoZoomAnimation(zoom: VideoZoomState) {
 
 /**
  * K4's XorPlayerView on a TextureView: the content frame, sized to the video by the resize mode, Fill (RESIZE_MODE_ZOOM)
- * cutting off its edges and Fit showing it whole, holds the video and the subtitles (exo_content_frame), and the whole
- * view is clipped to the screen, then scaled, turned and shifted about its centre. The overlay sits outside it, so it
- * stays upright and full size.
+ * cutting off its edges and Fit showing it whole, holds the video, PlayerView's black shutter and the subtitles
+ * (exo_content_frame), and the whole view is clipped to the screen, then scaled, turned and shifted about its centre.
+ * The overlay sits outside it, so it stays upright and full size.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
@@ -184,6 +186,7 @@ internal fun PlayerVideo(player: Player, zoom: VideoZoomState, textShader: TextS
     ) {
         Box(Modifier.resizeWithContentScale(contentScale, presentation.videoSizeDp).onSizeChanged { frameHeight = it.height }) {
             VideoTexture(player, textShader, Modifier.fillMaxSize().testTag(VIDEO_TAG))
+            if (presentation.coverSurface) Box(Modifier.fillMaxSize().background(Color.Black).testTag(VIDEO_SHUTTER_TAG))
             Subtitles(player, ZoomRules.subtitleRatio(layer.resizeMode, frameHeight, viewHeight), Modifier.fillMaxSize())
         }
     }
@@ -264,3 +267,5 @@ private fun Subtitles(player: Player, ratio: Float?, modifier: Modifier) {
 }
 
 const val VIDEO_LAYER_TAG = "videoLayer"
+
+const val VIDEO_SHUTTER_TAG = "videoShutter"

@@ -1,0 +1,88 @@
+package com.prettygoodcomputing.m4.player
+
+import android.os.Looper
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+
+/**
+ * A playlist of videos as ExoPlayer reports it: a move to another file has no tracks until that file is prepared
+ * (ExoPlayerImpl.maskTimelineAndPosition), and each first frame shows when the test renders it.
+ */
+@androidx.annotation.OptIn(UnstableApi::class)
+class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.getMainLooper()) {
+    private var index = 0
+    private var prepared = true
+    private var firstFrame = false
+
+    fun moveTo(index: Int) {
+        this.index = index
+        prepared = false
+        invalidateState()
+    }
+
+    fun loadTracks() {
+        prepared = true
+        invalidateState()
+    }
+
+    fun renderFirstFrame() {
+        firstFrame = true
+        invalidateState()
+    }
+
+    override fun getState(): State {
+        val playlist = urls.mapIndexed { i, url ->
+            MediaItemData.Builder(url)
+                .setMediaItem(MediaItem.Builder().setMediaId(url).build())
+                .setTracks(if (i == index && prepared) VIDEO_TRACKS else Tracks.EMPTY)
+                .build()
+        }
+        val state = State.Builder()
+            .setAvailableCommands(
+                Player.Commands.Builder()
+                    .addAll(
+                        Player.COMMAND_SET_VIDEO_SURFACE,
+                        Player.COMMAND_GET_TRACKS,
+                        Player.COMMAND_GET_TIMELINE,
+                        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                    )
+                    .build(),
+            )
+            .setPlaylist(playlist)
+            .setCurrentMediaItemIndex(index)
+            .setPlaybackState(Player.STATE_READY)
+            .setVideoSize(VideoSize(1920, 1080))
+            .setNewlyRenderedFirstFrame(firstFrame)
+            .build()
+        firstFrame = false
+        return state
+    }
+
+    override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+    override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+    private companion object {
+        val VIDEO_TRACKS = Tracks(
+            ImmutableList.of(
+                Tracks.Group(
+                    TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()),
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(true),
+                ),
+            ),
+        )
+    }
+}

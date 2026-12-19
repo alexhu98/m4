@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.player
 
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,6 +9,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
 import com.prettygoodcomputing.m4.core.player.ResizeMode
@@ -19,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -89,6 +92,15 @@ class VideoZoomTest {
     private fun advance(millis: Long) = compose.mainClock.advanceTimeBy(millis)
 
     private fun layer() = compose.onNodeWithTag(VIDEO_LAYER_TAG).fetchSemanticsNode().config[VideoLayerKey]
+
+    // the player's change, its onEvents posted to the front of the main looper, before the next frame
+    private fun player(change: () -> Unit) {
+        compose.runOnUiThread(change)
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.runOnUiThread { Snapshot.sendApplyNotifications() }
+    }
+
+    private fun covered() = compose.onAllNodesWithTag(VIDEO_SHUTTER_TAG).fetchSemanticsNodes().isNotEmpty()
 
     private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
@@ -184,6 +196,42 @@ class VideoZoomTest {
         compose.onNodeWithTag(TIME_PANEL_TAG).assertExists()
         advance(250)
         assertEquals("the pinch's end never shows", turned, layer())
+    }
+
+    @Test
+    @Covers(413)
+    fun theVideoIsCoveredFromAMoveToTheNextFileUntilItsFirstFrame() {
+        val player = PlaylistPlayer(listOf(TURNED_FILE, T_FOLDER_FILE))
+        controls.player = player
+        controls.url = TURNED_FILE
+        controls.isRotated = true
+        show(clockRuns = false)
+        val turned = VideoLayer(1.8f, -90.0f, 0.0f, ResizeMode.FIT)
+        assertEquals(turned, layer())
+        assertTrue("covered until the first file's first frame", covered())
+        player(player::renderFirstFrame)
+        frames()
+        assertFalse("the first file's frame shows", covered())
+        player {
+            player.moveTo(1)
+            controls.url = T_FOLDER_FILE
+            controls.isRotated = false
+            state.updateControls(controls)
+        }
+        val opened = VideoLayer(1.1f, 0.0f, 0.0f, ResizeMode.FIT)
+        val shown = List(3) {
+            compose.mainClock.advanceTimeByFrame()
+            layer() to covered()
+        }
+        assertEquals(opened, shown.last().first)
+        assertEquals("the last file's frame in the next one's zoom", emptyList<VideoLayer>(), shown.filter { !it.second && it.first != turned }.map { it.first })
+        player(player::loadTracks)
+        frames()
+        assertTrue("covered until the next file's first frame", covered())
+        player(player::renderFirstFrame)
+        frames()
+        assertFalse("the next file's frame shows", covered())
+        assertEquals(opened, layer())
     }
 
     @Test
