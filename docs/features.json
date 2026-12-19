@@ -402,5 +402,14 @@
 {"n":401,"pick":"port","phase":0,"test":"U"},
 {"n":402,"pick":"port","phase":0,"test":"U"},
 {"n":403,"pick":"port","phase":0,"test":"U"},
-{"n":404,"pick":"later","phase":null,"test":null}
+{"n":404,"pick":"later","phase":null,"test":null},
+{"n":405,"pick":"port","phase":7,"test":"R"},
+{"n":406,"pick":"port","phase":7,"test":"R"},
+{"n":407,"pick":"port","phase":7,"test":"C"},
+{"n":408,"pick":"port","phase":7,"test":"C"},
+{"n":409,"pick":"port","phase":7,"test":"E"},
+{"n":410,"pick":"port","phase":7,"test":"C"},
+{"n":411,"pick":"port","phase":7,"test":"U"},
+{"n":412,"pick":"port","phase":7,"test":"R"},
+{"n":413,"pick":"port","phase":7,"test":"C"}
 ]
