@@ -31,6 +31,7 @@ import com.prettygoodcomputing.m4.list.FrameThumbnails
 import com.prettygoodcomputing.m4.list.ThumbnailLoader
 import com.prettygoodcomputing.m4.store.SafFolders
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
+import com.prettygoodcomputing.m4.player.BluetoothBattery
 import com.prettygoodcomputing.m4.player.systemScreenBrightness
 import com.prettygoodcomputing.m4.streaming.NetworkWatch
 import com.prettygoodcomputing.m4.streaming.StreamingSetting
@@ -59,6 +60,7 @@ open class M4Application : Application() {
         mediaScan = MediaScan(fileItems, fileLists) { RetrieverMediaInfo(this, log) }
         volumeNames = VolumeNames(stores) { DeviceStorage.volumeName(this, it) }
         bluetoothPlayGuard = BluetoothPlayGuard(SystemClock::elapsedRealtime)
+        bluetoothBattery = BluetoothBattery()
         thumbnails = lazy { ThumbnailLoader(FrameThumbnails(this, log, streamingServer::resolve)) }
     }
 
@@ -92,6 +94,9 @@ open class M4Application : Application() {
             private set
 
         lateinit var bluetoothPlayGuard: BluetoothPlayGuard
+            private set
+
+        lateinit var bluetoothBattery: BluetoothBattery
             private set
 
         // K4's default preferences file, root_preferences.xml's settings

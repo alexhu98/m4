@@ -83,7 +83,7 @@ class BluetoothPlayGuardTest {
     )
     private var now = 10_000_000L
     private val guard = BluetoothPlayGuard { now }
-    private val watch = BluetoothWatch(guard)
+    private val watch = BluetoothWatch(guard, BluetoothBattery())
     private val callback = PlaybackSessionCallback(engine, guard, log, PlayingNotification.platformButtons(context))
     private val session = MediaSession.Builder(context, SessionPlayer(engine, files, { false }, {}))
         .setId("BluetoothPlayGuardTest")

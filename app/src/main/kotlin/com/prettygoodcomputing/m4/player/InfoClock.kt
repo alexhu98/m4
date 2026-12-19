@@ -4,18 +4,31 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** PlayerFragment.updateClock's text: the battery's percent and the time, "85% 9:41". */
-class InfoClock(context: Context) : () -> String {
+/**
+ * PlayerFragment.updateClock's text: the battery's percent and the time, "85% 9:41", after a Bluetooth device's level
+ * in brackets while one reports, "(60%)  85% 9:41" (row 412, P7-D04).
+ */
+class InfoClock(
+    context: Context,
+    private val bluetoothLevel: () -> Int? = { M4Application.bluetoothBattery.level() },
+) : () -> String {
     private val context = context.applicationContext
 
     override fun invoke(): String {
         val time = SimpleDateFormat("h:mm", Locale.ROOT).format(Date())
-        return context.getString(R.string.info_clock_text, context.batteryPercent(), time)
+        return text(context.batteryPercent(), time)
+    }
+
+    internal fun text(batteryPercent: Int, time: String): String {
+        val clock = context.getString(R.string.info_clock_text, batteryPercent, time)
+        val bluetooth = bluetoothLevel() ?: return clock
+        return context.getString(R.string.info_clock_bluetooth_text, bluetooth, clock)
     }
 }
 
