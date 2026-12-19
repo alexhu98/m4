@@ -43,13 +43,20 @@ class FileLists(
         }
     }
 
-    // the cached list of the folder that holds url: a streaming folder's list is kept under its link and name, where
-    // the file's URL gives only the link
+    // the cached list of the folder that holds url, the just-removed files left out: a streaming folder's list is kept
+    // under its link and name, where the file's URL gives only the link. Unlike cached(), the read changes nothing: no
+    // window ends, so no file is looked up on the main thread, and the list isn't written back, as the player reads it
+    // every second
     fun cachedFolderOf(url: String): List<String> {
         val folder = FolderUrls.parseSelectedFolder(url)
-        if (!FolderUrls.isStreamingLink(url)) return cached(folder)
-        val streamingFolder = synchronized(this) { cache.keys.firstOrNull { FolderUrls.parseStreamingFolderUrl(it) == folder } }
-        return streamingFolder?.let { cached(it) }.orEmpty()
+        val list = synchronized(this) {
+            val key = when (FolderUrls.isStreamingLink(url)) {
+                true -> cache.keys.firstOrNull { FolderUrls.parseStreamingFolderUrl(it) == folder }
+                false -> folder
+            }
+            key?.let { cache[it] }
+        }
+        return list?.let { justRemoved.filter(it) }.orEmpty()
     }
 
     // PlayerService.addFolderToMediaItems: the cached list sorted by name, portrait videos first, as K4's

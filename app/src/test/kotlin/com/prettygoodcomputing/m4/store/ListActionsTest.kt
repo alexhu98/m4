@@ -146,6 +146,20 @@ class ListActionsTest {
     }
 
     @Test
+    @Covers(411)
+    fun readingAFilesFolderEndsNoWindowAndKeepsNoRemovedFileOffTheCachedList() = runTest {
+        write("a.mp4")
+        write("b.mp4")
+        lists.refresh(folderT)
+        lists.hide(listOf(urlT("a.mp4")))
+        assertEquals(listOf(urlT("b.mp4")), lists.cachedFolderOf(urlT("b.mp4")))
+
+        now += JustRemoved.JUST_REMOVED_TIME + 1
+        assertEquals(listOf(urlT("b.mp4")), lists.cachedFolderOf(urlT("b.mp4")))
+        assertEquals(listOf(urlT("a.mp4"), urlT("b.mp4")), lists.cached(folderT))
+    }
+
+    @Test
     @Covers(64)
     fun moveTakesTheFilesOffTheListAndLeavesAMovedMarkerOnceForEachLocalFile() = runTest {
         write("a.mp4")
