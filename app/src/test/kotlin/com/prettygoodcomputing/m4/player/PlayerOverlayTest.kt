@@ -403,10 +403,10 @@ class PlayerOverlayTest {
         node(CLOCK_TAG).assertTextEquals("85% 9:41")
 
         headsetLevel(60)
-        node(CLOCK_TAG).assertTextEquals("(60%)  85% 9:41")
+        node(CLOCK_TAG).assertTextEquals("[60%] 85% 9:41")
 
         headsetLevel(55)
-        node(CLOCK_TAG).assertTextEquals("(55%)  85% 9:41")
+        node(CLOCK_TAG).assertTextEquals("[55%] 85% 9:41")
     }
 
     @Test
@@ -416,7 +416,7 @@ class PlayerOverlayTest {
         headsetLevel(60)
         show()
         tap()
-        node(CLOCK_TAG).assertTextEquals("(60%)  85% 9:41")
+        node(CLOCK_TAG).assertTextEquals("[60%] 85% 9:41")
 
         headsetBroadcast(BluetoothDevice.ACTION_ACL_DISCONNECTED)
         node(CLOCK_TAG).assertTextEquals("85% 9:41")
@@ -434,7 +434,7 @@ class PlayerOverlayTest {
 
         headsetBroadcast(BluetoothDevice.ACTION_ACL_CONNECTED)
         headsetLevel(70)
-        node(CLOCK_TAG).assertTextEquals("(70%)  85% 9:41")
+        node(CLOCK_TAG).assertTextEquals("[70%] 85% 9:41")
     }
 
     @Test
@@ -454,7 +454,7 @@ class PlayerOverlayTest {
         node(CLOCK_TAG).assertDoesNotExist()
 
         tap()
-        node(CLOCK_TAG).assertTextEquals("(40%)  85% 9:41")
+        node(CLOCK_TAG).assertTextEquals("[40%] 85% 9:41")
     }
 
     @Test
@@ -464,7 +464,7 @@ class PlayerOverlayTest {
         state.showOverlay()
         headsetLevel(60)
         show()
-        node(CLOCK_TAG).assertTextEquals("(60%)  85% 9:41")
+        node(CLOCK_TAG).assertTextEquals("[60%] 85% 9:41")
     }
 
     @Test

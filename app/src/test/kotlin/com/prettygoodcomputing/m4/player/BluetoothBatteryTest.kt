@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Row 412: the info clock shows the Bluetooth device's battery level before the phone's, "(60%)  85% 9:41", from
+ * Row 412: the info clock shows the Bluetooth device's battery level before the phone's, "[60%] 85% 9:41", from
  * Android's battery level broadcasts to the service's Bluetooth watch and the paired devices' levels when it starts.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -66,10 +66,10 @@ class BluetoothBatteryTest {
         assertEquals("85% 9:41", clockText())
 
         level(buds, 60)
-        assertEquals("(60%)  85% 9:41", clockText())
+        assertEquals("[60%] 85% 9:41", clockText())
 
         level(buds, 55)
-        assertEquals("(55%)  85% 9:41", clockText())
+        assertEquals("[55%] 85% 9:41", clockText())
     }
 
     @Test
@@ -78,10 +78,10 @@ class BluetoothBatteryTest {
         bluetoothWatch.register(context)
         level(buds, 60)
         level(watch, 90)
-        assertEquals("(90%)  85% 9:41", clockText())
+        assertEquals("[90%] 85% 9:41", clockText())
 
         disconnect(watch)
-        assertEquals("(60%)  85% 9:41", clockText())
+        assertEquals("[60%] 85% 9:41", clockText())
 
         disconnect(buds)
         assertEquals("85% 9:41", clockText())
@@ -96,10 +96,10 @@ class BluetoothBatteryTest {
         seeded = mapOf(buds to 60, watch to -1)
 
         disconnect(buds)
-        assertEquals("(90%)  85% 9:41", clockText())
+        assertEquals("[90%] 85% 9:41", clockText())
 
         disconnect(watch)
-        assertEquals("(60%)  85% 9:41", clockText())
+        assertEquals("[60%] 85% 9:41", clockText())
     }
 
     @Test
@@ -108,7 +108,7 @@ class BluetoothBatteryTest {
         bluetoothWatch.register(context)
         level(buds, 60)
         disconnect(null)
-        assertEquals("(60%)  85% 9:41", clockText())
+        assertEquals("[60%] 85% 9:41", clockText())
 
         level(buds, -1)
         assertEquals("85% 9:41", clockText())
@@ -126,7 +126,7 @@ class BluetoothBatteryTest {
         battery.report("00:11:22:33:EE:FF", 20)
 
         bluetoothWatch.register(context)
-        assertEquals("(70%)  85% 9:41", clockText())
+        assertEquals("[70%] 85% 9:41", clockText())
 
         bluetoothWatch.unregister(context)
         assertEquals("85% 9:41", clockText())
@@ -144,7 +144,7 @@ class BluetoothBatteryTest {
         try {
             assertEquals("85% 9:41", clockText())
             level(buds, 60)
-            assertEquals("(60%)  85% 9:41", clockText())
+            assertEquals("[60%] 85% 9:41", clockText())
         } finally {
             blocked.unregister(context)
         }

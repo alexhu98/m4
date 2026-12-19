@@ -12,7 +12,7 @@ import java.util.Locale
 
 /**
  * PlayerFragment.updateClock's text: the battery's percent and the time, "85% 9:41", after a Bluetooth device's level
- * in brackets while one reports, "(60%)  85% 9:41" (row 412, P7-D04).
+ * in square brackets while one reports, "[60%] 85% 9:41" (row 412, P7-D04).
  */
 class InfoClock(
     context: Context,
