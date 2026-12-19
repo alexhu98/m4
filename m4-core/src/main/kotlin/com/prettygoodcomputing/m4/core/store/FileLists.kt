@@ -43,6 +43,15 @@ class FileLists(
         }
     }
 
+    // the cached list of the folder that holds url: a streaming folder's list is kept under its link and name, where
+    // the file's URL gives only the link
+    fun cachedFolderOf(url: String): List<String> {
+        val folder = FolderUrls.parseSelectedFolder(url)
+        if (!FolderUrls.isStreamingLink(url)) return cached(folder)
+        val streamingFolder = synchronized(this) { cache.keys.firstOrNull { FolderUrls.parseStreamingFolderUrl(it) == folder } }
+        return streamingFolder?.let { cached(it) }.orEmpty()
+    }
+
     // PlayerService.addFolderToMediaItems: the cached list sorted by name, portrait videos first, as K4's
     // sortFileList(fileList, OPTIONS_SORT_BY_NAME) whatever the folder's own options
     fun cachedByName(folder: String): List<String> = sorter.sort(cached(folder).map { files[it] }, SortBy.NAME).map { it.url }

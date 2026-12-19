@@ -1,5 +1,7 @@
 package com.prettygoodcomputing.m4.core.player
 
+import com.prettygoodcomputing.m4.core.library.UnfinishedCounts
+import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -113,6 +115,17 @@ class PlayerOverlayTest {
         assertEquals("no size while either side is unknown", listOf("Paused", "984M"), OverlayText.infoLines(false, "Paused", 1920, 0, 984 * mb))
         assertEquals("no file size while unknown", listOf("\u21B1 "), OverlayText.infoLines(true, null, 0, 0, 0))
         assertEquals(emptyList<String>(), OverlayText.infoLines(false, null, 0, 0, 0))
+    }
+
+    @Test
+    @Covers(411)
+    fun infoBarPutsTheFoldersUnfinishedJavAndOtherCountsUnderTheFileSize() {
+        val mb = 1024L * 1024L
+        assertEquals(listOf("1920  x 960", "984M", "10:4"), OverlayText.infoLines(false, null, 1920, 960, 984 * mb, UnfinishedCounts(10, 4)))
+        assertEquals(listOf("\u21B1 Paused", "1920  x 960", "984M", "10:0"), OverlayText.infoLines(true, "Paused", 1920, 960, 984 * mb, UnfinishedCounts(10, 0)))
+        assertEquals("under the video's size while the file size is unknown", listOf("1920  x 960", "0:3"),
+            OverlayText.infoLines(false, null, 1920, 960, 0, UnfinishedCounts(0, 3)))
+        assertEquals("none without both types", listOf("1920  x 960", "984M"), OverlayText.infoLines(false, null, 1920, 960, 984 * mb, null))
     }
 
     @Test

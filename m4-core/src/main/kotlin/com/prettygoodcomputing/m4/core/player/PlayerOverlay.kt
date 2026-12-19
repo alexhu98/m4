@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.core.player
 
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.UnfinishedCounts
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 
 /**
@@ -100,13 +101,21 @@ object OverlayText {
     }
 
     // the info bar: "↱ " leading a turned video's first line, paused while not playing, the video's size (the player's,
-    // else the record's) and the file size
-    fun infoLines(rotated: Boolean, paused: String?, width: Int, height: Int, fileSize: Long): List<String> {
+    // else the record's), the file size and, under it, the folder's unfinished JAV and other files (idea 8)
+    fun infoLines(
+        rotated: Boolean,
+        paused: String?,
+        width: Int,
+        height: Int,
+        fileSize: Long,
+        unfinished: UnfinishedCounts? = null,
+    ): List<String> {
         val text = buildString {
             if (rotated) append(ROTATED_MARK)
             paused?.let { append(it).append('\n') }
             if (width != 0 && height != 0) append("$width  x $height\n")
             append(LibraryText.formatFileSize(fileSize))
+            unfinished?.let { append('\n').append(it) }
         }
         return lines(*text.split('\n').toTypedArray())
     }

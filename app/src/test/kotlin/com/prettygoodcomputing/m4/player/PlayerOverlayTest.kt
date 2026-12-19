@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.VideoSize
 import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -148,6 +149,33 @@ class PlayerOverlayTest {
         settings.setAudioEffectsMode(PLAYING_FOLDER, EffectsMode.OFF)
         idle(1_000)
         node(TIME_PANEL_TAG).assertTextEquals("5:00\n10:00")
+    }
+
+    @Test
+    @Covers(411)
+    fun theFoldersUnfinishedJavAndOtherCountsShowUnderTheFileSizeReadAgainOnEachTick() {
+        fun item(name: String) = FileItem("$PLAYING_FOLDER/document/primary%3AVideos%2F${name.replace(" ", "%20")}")
+        var folder = listOf(item("AB CDE-1.mp4"), item("AB CDE-2.mp4"), item("Sample Clip 01.mp4"), item("Sample Clip 02.mp4"))
+        val asked = mutableListOf<String>()
+        controls.savedFileSize = 984L * 1024 * 1024
+        compose.setContent {
+            PlayerScreen(controls, onFinish = {}, state = state, folderItems = { url -> asked += url; folder })
+        }
+        compose.waitForIdle()
+        tap()
+        node(INFO_BAR_TAG).assertTextEquals("1920  x 1080\n984M\n2:2")
+        assertEquals(controls.url, asked.last())
+        assertEquals(2f * PX_PER_DP, bounds(INFO_BAR_TAG).top)
+
+        folder = folder.map { if (it.name == "Sample Clip 02.mp4") it.copy(finished = true) else it }
+        idle(1_000)
+        node(INFO_BAR_TAG).assertTextEquals("1920  x 1080\n984M\n2:1")
+        folder = folder.map { it.copy(finished = it.name.startsWith("Sample")) }
+        idle(1_000)
+        node(INFO_BAR_TAG).assertTextEquals("1920  x 1080\n984M\n2:0")
+        folder = folder.filter { it.name.startsWith("AB") }
+        idle(1_000)
+        node(INFO_BAR_TAG).assertTextEquals("1920  x 1080\n984M")
     }
 
     @Test

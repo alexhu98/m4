@@ -20,8 +20,24 @@ object Jav {
 
     // both types among the files neither deleted nor failed, and unless includeFinished, not finished
     fun hasBothFileTypes(items: List<FileItem>, includeFinished: Boolean = false): Boolean {
-        val listed = items.filter { !it.deleted && !it.error && (includeFinished || !it.finished) }
+        val listed = listed(items, includeFinished)
         val javCount = listed.count { isJav(it.name) }
         return javCount > 0 && listed.size != javCount
     }
+
+    // idea 8: while the files hold both types, finished ones included, the unfinished files of each, JAV first
+    fun unfinishedCounts(items: List<FileItem>): UnfinishedCounts? {
+        if (!hasBothFileTypes(items, includeFinished = true)) return null
+        val unfinished = listed(items, includeFinished = false)
+        val javCount = unfinished.count { isJav(it.name) }
+        return UnfinishedCounts(jav = javCount, other = unfinished.size - javCount)
+    }
+
+    private fun listed(items: List<FileItem>, includeFinished: Boolean): List<FileItem> =
+        items.filter { !it.deleted && !it.error && (includeFinished || !it.finished) }
+}
+
+/** A folder's unfinished JAV and other files, as the player's info bar shows them: "10:4". */
+data class UnfinishedCounts(val jav: Int, val other: Int) {
+    override fun toString(): String = "$jav:$other"
 }

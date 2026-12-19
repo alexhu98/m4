@@ -128,6 +128,23 @@ class ListActionsTest {
         job.join()
     }
 
+    // the player's counts line reads the playing file's folder's cached list: a streaming folder's is kept under its link
+    // and name, which the file's URL doesn't give
+    @Test
+    @Covers(411)
+    fun theCachedListOfAFilesFolderIsFoundForLocalAndStreamingFiles() = runTest {
+        assertEquals(emptyList<String>(), lists.cachedFolderOf(urlT("a.mp4")))
+        assertEquals(emptyList<String>(), lists.cachedFolderOf(urlS("a.mp4")))
+        write("a.mp4")
+        write("b.mp4")
+        lists.refresh(folderT)
+        streamingFiles("c.mp4", "d.mp4")
+        lists.refresh(folderS)
+        assertEquals(listOf(urlT("a.mp4"), urlT("b.mp4")), lists.cachedFolderOf(urlT("b.mp4")))
+        assertEquals(listOf(urlS("c.mp4"), urlS("d.mp4")), lists.cachedFolderOf(urlS("d.mp4")))
+        assertEquals(emptyList<String>(), lists.cachedFolderOf("${serverPath}media/x/c.mp4"))
+    }
+
     @Test
     @Covers(64)
     fun moveTakesTheFilesOffTheListAndLeavesAMovedMarkerOnceForEachLocalFile() = runTest {

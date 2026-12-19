@@ -49,6 +49,8 @@ import androidx.media3.common.VideoSize
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.core.library.FileItem
+import com.prettygoodcomputing.m4.core.library.Jav
+import com.prettygoodcomputing.m4.core.library.UnfinishedCounts
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.core.player.GestureAction
@@ -151,7 +153,7 @@ interface PlayerControls {
 /**
  * The player screen's own state: whether the overlay, its seek bar and the volume bar show, what the clock says and
  * whether the screen stays on, redrawn by K4's 1 s tick (PlayerFragment.updateProgress), which also reads the saved
- * record again. Every show checks the volume bar's 5 s and starts the tick over, as K4's showControls runs
+ * record and the folder's unfinished counts (idea 8) again. Every show checks the volume bar's 5 s and starts the tick over, as K4's showControls runs
  * updateProgress; a hide doesn't. The clock is read when it comes into view and every 60 s while it stays (updateClock).
  */
 @Stable
@@ -172,6 +174,10 @@ class PlayerScreenState(
 
     // when the clock was last read, null while it is out of view
     private var clockReadAt: Long? = null
+
+    // the playing file's folder's unfinished counts and the file they were read for, read again on each tick
+    private var unfinishedUrl: String? = null
+    private var unfinished: UnfinishedCounts? = null
 
     internal var tickRestarter: () -> Unit = {}
 
@@ -282,6 +288,7 @@ class PlayerScreenState(
         val held = isHeld(controls)
         overlay.tick(held)
         volumeBar.tick()
+        unfinishedUrl = null
         screenKeptOn = screenOn.keepOn(controls.isPlaying)
         updateClock(controls.url.isNotEmpty() && isVisible(held))
         changes++
@@ -298,7 +305,12 @@ class PlayerScreenState(
         changes++
     }
 
-    fun content(controls: PlayerControls, paused: String, effectsLabel: String = ""): OverlayContent {
+    fun content(
+        controls: PlayerControls,
+        paused: String,
+        effectsLabel: String = "",
+        folderItems: (url: String) -> List<FileItem> = { emptyList() },
+    ): OverlayContent {
         changes
         val url = controls.url
         val content = if (url.isEmpty()) {
@@ -323,12 +335,21 @@ class PlayerScreenState(
                     if (videoSize.width == 0) controls.savedWidth else videoSize.width,
                     if (videoSize.height == 0) controls.savedHeight else videoSize.height,
                     controls.savedFileSize,
+                    unfinishedCounts(url, folderItems),
                 ),
                 clock = clockText,
                 audioOnly = !hasVideo,
             )
         }
         return content.copy(volumeBarShown = volumeBar.isShown, volumeBarMax = volumeBar.max, volumeBarProgress = volumeBar.progress)
+    }
+
+    private fun unfinishedCounts(url: String, folderItems: (url: String) -> List<FileItem>): UnfinishedCounts? {
+        if (url != unfinishedUrl) {
+            unfinished = Jav.unfinishedCounts(folderItems(url))
+            unfinishedUrl = url
+        }
+        return unfinished
     }
 }
 
@@ -363,6 +384,7 @@ fun PlayerScreen(
     pictureInPicture: PictureInPictureWindow = PictureInPictureWindow.NONE,
     quietMode: () -> Boolean = { M4Application.timeProfile.quietMode() },
     effects: PlayerEffects = remember { PlayerEffects(M4Application.folderSettings) },
+    folderItems: (url: String) -> List<FileItem> = { url -> M4Application.fileLists.cachedFolderOf(url).map { M4Application.fileItems[it] } },
 ) {
     val context = LocalContext.current
     val finish = rememberUpdatedState(onFinish)
@@ -487,7 +509,7 @@ fun PlayerScreen(
         EffectsMode.LOUD -> stringResource(R.string.info_audio_effects_loud)
         EffectsMode.OFF, null -> ""
     }
-    val content = state.content(controls, stringResource(R.string.media_paused), effectsLabel)
+    val content = state.content(controls, stringResource(R.string.media_paused), effectsLabel, folderItems)
     val drawn = rememberUpdatedState(content)
     val player = controls.player
     var layerSize by remember { mutableStateOf(IntSize.Zero) }

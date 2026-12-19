@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.core.library
 import com.prettygoodcomputing.m4.testing.Covers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -62,5 +63,31 @@ class JavTest {
         assertTrue(Jav.hasBothFileTypes(listOf(finishedJav, other), includeFinished = true))
         assertFalse(Jav.hasBothFileTypes(listOf(item("AB CDE-1.mp4", deleted = true), other), includeFinished = true))
         assertFalse(Jav.hasBothFileTypes(listOf(jav, item("clip a.mp4", error = true)), includeFinished = true))
+    }
+
+    @Test
+    @Covers(411)
+    fun unfinishedCountsAreJavFirstWhileBothTypesAreThereFinishedOnesIncluded() {
+        val javs = (1..3).map { item("AB CDE-$it.mp4") }
+        val others = (1..2).map { item("clip $it.mp4") }
+        assertEquals(UnfinishedCounts(jav = 3, other = 2), Jav.unfinishedCounts(javs + others))
+        assertEquals("10:4", UnfinishedCounts(jav = 10, other = 4).toString())
+
+        val finishedJav = item("AB CDE-9.mp4", finished = true)
+        val finishedOther = item("clip 9.mp4", finished = true)
+        assertEquals("a finished file isn't counted", UnfinishedCounts(3, 2), Jav.unfinishedCounts(javs + others + finishedJav + finishedOther))
+        assertEquals("the others all finished still count as there", UnfinishedCounts(3, 0), Jav.unfinishedCounts(javs + finishedOther))
+        assertEquals(UnfinishedCounts(0, 2), Jav.unfinishedCounts(others + finishedJav))
+
+        assertNull("one type only", Jav.unfinishedCounts(javs + finishedJav))
+        assertNull(Jav.unfinishedCounts(others))
+        assertNull(Jav.unfinishedCounts(emptyList()))
+        assertNull("a deleted file isn't there", Jav.unfinishedCounts(javs + item("clip 9.mp4", deleted = true)))
+        assertNull("nor one that failed", Jav.unfinishedCounts(javs + item("clip 9.mp4", error = true)))
+        assertEquals(
+            "and neither is counted",
+            UnfinishedCounts(3, 2),
+            Jav.unfinishedCounts(javs + others + item("AB CDE-8.mp4", deleted = true) + item("clip 8.mp4", error = true)),
+        )
     }
 }
