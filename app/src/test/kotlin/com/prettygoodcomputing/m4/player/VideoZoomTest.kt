@@ -308,6 +308,43 @@ class VideoZoomTest {
     }
 
     @Test
+    @Covers(413)
+    fun aFileWithSubtitlesButNoVideoFlowingIntoTheNextStaysCoveredUntilItsFirstFrame() {
+        val lastUrl = controls.url
+        val player = PlaylistPlayer(listOf(TURNED_FILE, T_FOLDER_FILE, lastUrl))
+        controls.player = player
+        controls.url = TURNED_FILE
+        controls.isRotated = true
+        show(clockRuns = false)
+        player(player::renderFirstFrame)
+        frames()
+        assertFalse("the first file's frame shows", covered())
+        player {
+            player.moveTo(1)
+            controls.url = T_FOLDER_FILE
+            controls.isRotated = false
+            state.updateControls(controls)
+        }
+        frames()
+        player { player.loadTracks(video = false) }
+        frames()
+        assertTrue("covered with no video track", covered())
+        player {
+            player.flowTo(2)
+            controls.url = lastUrl
+            state.updateControls(controls)
+        }
+        val shown = List(3) {
+            compose.mainClock.advanceTimeByFrame()
+            covered()
+        }
+        assertEquals("the first file's frame in the next one's zoom", listOf(true, true, true), shown)
+        player(player::renderFirstFrame)
+        frames()
+        assertFalse("the next file's frame shows", covered())
+    }
+
+    @Test
     @Covers(193)
     fun theTextAndBarsStayUprightAndFullSizeOverATurnedZoomedVideo() {
         show()

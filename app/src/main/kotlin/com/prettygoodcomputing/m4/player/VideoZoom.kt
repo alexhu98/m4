@@ -167,7 +167,7 @@ internal fun VideoZoomAnimation(zoom: VideoZoomState) {
 @Composable
 internal fun PlayerVideo(player: Player, zoom: VideoZoomState, textShader: TextShaderState) {
     val presentation = rememberPresentationState(player)
-    val noVideoSelected = rememberNoVideoSelected(player)
+    val shutForNoVideo = rememberShutForNoVideo(player)
     val layer = VideoLayer(zoom.scale.value, zoom.rotation.value, zoom.translationX.value, zoom.shownResizeMode)
     var viewHeight by remember { mutableIntStateOf(0) }
     var frameHeight by remember { mutableIntStateOf(0) }
@@ -189,26 +189,30 @@ internal fun PlayerVideo(player: Player, zoom: VideoZoomState, textShader: TextS
     ) {
         Box(Modifier.resizeWithContentScale(contentScale, presentation.videoSizeDp).onSizeChanged { frameHeight = it.height }) {
             VideoTexture(player, textShader, Modifier.fillMaxSize().testTag(VIDEO_TAG))
-            if (presentation.coverSurface || noVideoSelected) Box(Modifier.fillMaxSize().background(Color.Black).testTag(VIDEO_SHUTTER_TAG))
+            if (presentation.coverSurface || shutForNoVideo) Box(Modifier.fillMaxSize().background(Color.Black).testTag(VIDEO_SHUTTER_TAG))
             Subtitles(player, ZoomRules.subtitleRatio(layer.resizeMode, frameHeight, viewHeight), Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun rememberNoVideoSelected(player: Player): Boolean {
-    var noVideo by remember(player) { mutableStateOf(noVideoSelected(player)) }
+private fun rememberShutForNoVideo(player: Player): Boolean {
+    var shut by remember(player) { mutableStateOf(noVideoSelected(player)) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
-                noVideo = noVideoSelected(player)
+                if (noVideoSelected(player)) shut = true
+            }
+
+            override fun onRenderedFirstFrame() {
+                shut = false
             }
         }
-        noVideo = noVideoSelected(player)
+        if (noVideoSelected(player)) shut = true
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-    return noVideo
+    return shut
 }
 
 private fun noVideoSelected(player: Player): Boolean {

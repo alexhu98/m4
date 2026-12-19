@@ -16,8 +16,8 @@ import com.google.common.util.concurrent.ListenableFuture
 
 /**
  * A playlist of videos as ExoPlayer reports it: a move to another file has no tracks until that file is prepared
- * (ExoPlayerImpl.maskTimelineAndPosition), with its video track or with only subtitles, and each first frame shows when
- * the test renders it.
+ * (ExoPlayerImpl.maskTimelineAndPosition), with its video track or with only subtitles, a flow into the next file,
+ * prepared while the last one played, has its video track at once, and each first frame shows when the test renders it.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.getMainLooper()) {
@@ -29,6 +29,13 @@ class PlaylistPlayer(private val urls: List<String>) : SimpleBasePlayer(Looper.g
     fun moveTo(index: Int) {
         this.index = index
         prepared = false
+        invalidateState()
+    }
+
+    fun flowTo(index: Int) {
+        this.index = index
+        tracks = VIDEO_TRACKS
+        prepared = true
         invalidateState()
     }
 
