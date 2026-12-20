@@ -411,5 +411,7 @@
 {"n":410,"pick":"port","phase":7,"test":"C"},
 {"n":411,"pick":"port","phase":7,"test":"U"},
 {"n":412,"pick":"port","phase":7,"test":"R"},
-{"n":413,"pick":"port","phase":7,"test":"C"}
+{"n":413,"pick":"port","phase":7,"test":"C"},
+{"n":414,"pick":"port","phase":8,"test":"U"},
+{"n":415,"pick":"port","phase":8,"test":"C"}
 ]
