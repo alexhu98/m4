@@ -174,8 +174,9 @@ class FolderListModel(
     // its list (P8-D15)
     fun refresh() {
         val folder = currentFolder
-        if (folder.isNotEmpty()) {
-            listsBeforeRefresh.getOrPut(folder) { fileList(folder) }
+        val before = shown[folder]
+        if (folder.isNotEmpty() && before != null) {
+            listsBeforeRefresh.getOrPut(folder) { before }
         }
         rescanWithSpinner()
     }
@@ -400,6 +401,7 @@ class FolderListModel(
         if (folder.isNotEmpty()) {
             val removed = urls.toHashSet()
             showList(folder, fileList(folder).filter { it !in removed })
+            listsBeforeRefresh[folder]?.let { before -> listsBeforeRefresh[folder] = before.filter { it !in removed } }
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             action(urls)

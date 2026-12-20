@@ -697,7 +697,7 @@ class ListScreenTest {
 
     @Test
     @Covers(19)
-    fun pullingDownRescansTheFolderAndClearsTheSelectionButASwipeBetweenFoldersDoesnt() {
+    fun pullingDownRescansTheFolderButASwipeBetweenFoldersDoesnt() {
         list(folderT, "clip a.mp4", "clip b.mp4")
         list(folderU, "clip c.mp4")
         val selected = url(folderT, "clip b.mp4")
@@ -800,7 +800,6 @@ class ListScreenTest {
         show(folderT)
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
 
-        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4", size = 2 * MIB)
         pressRefresh()
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
         assertSelectedOnScreen(selected)
@@ -935,6 +934,48 @@ class ListScreenTest {
         assertSelectedOnScreen(first)
         assertNotSelected(url(folderT, "clip 1.mp4"))
         assertEquals(first, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aRefreshPressedWhileTheFoldersFirstListingRunsKeepsTheSavedSelection() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        val selected = url(folderT, "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        val firstListing = holdNextListing()
+        show(folderT)
+        compose.onNodeWithTag(selected).assertDoesNotExist()
+
+        pressRefresh()
+        release(firstListing)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertSelectedOnScreen(selected)
+        assertNotSelected(url(folderT, "clip a.mp4"))
+        assertEquals(selected, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aRefreshWhoseRescanFindsOnlyTheFilesFlaggedMeanwhileKeepsTheSelection() {
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4")
+        val (a, b, c) = listOf("clip a.mp4", "clip b.mp4", "clip c.mp4").map { url(folderT, it) }
+        settings.setLastSelectedItems(mapOf(folderT to c))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        files.update(b) { it.copy(finished = true) }
+
+        val hold = holdNextListing()
+        pressRefresh()
+        compose.runOnIdle { model.flagAllFinished() }
+        idle(0)
+        assertEquals(listOf(a, c), model.fileList(folderT))
+
+        list(folderT, "clip a.mp4", "clip c.mp4")
+        release(hold)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertSelectedOnScreen(c)
+        assertNotSelected(a)
+        assertEquals(c, settings.lastSelectedItems()[folderT])
     }
 
     // the spinner turns while it shows, and a turning spinner moves the test's clocks on by itself, so frames are
