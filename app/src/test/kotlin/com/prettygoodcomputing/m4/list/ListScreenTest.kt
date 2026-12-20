@@ -36,12 +36,14 @@ import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
 import com.prettygoodcomputing.m4.core.library.ListRules
+import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.store.FileItemStore
 import com.prettygoodcomputing.m4.core.store.FileLists
 import com.prettygoodcomputing.m4.core.store.FolderSettings
 import com.prettygoodcomputing.m4.core.store.FolderTotals
 import com.prettygoodcomputing.m4.core.store.FreeSpace
 import com.prettygoodcomputing.m4.core.store.LocalFile
+import com.prettygoodcomputing.m4.core.store.LocalFolderSource
 import com.prettygoodcomputing.m4.core.store.VolumeNames
 import com.prettygoodcomputing.m4.player.ClockTimers
 import com.prettygoodcomputing.m4.store.SharedPreferencesStores
@@ -52,6 +54,7 @@ import java.time.Duration
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -90,8 +93,17 @@ class ListScreenTest {
     private val files = FileItemStore(stores) { NOW }
     private val settings = FolderSettings(stores)
     private val local = FakeLocalFolders()
+
+    // each listing waits for the first hold still queued, so a test can keep a rescan running
+    private val holds = ArrayDeque<CompletableDeferred<Unit>>()
+    private val heldLocal = object : LocalFolderSource by local {
+        override suspend fun list(folder: String): List<LocalFile>? {
+            holds.removeFirstOrNull()?.await()
+            return local.list(folder)
+        }
+    }
     private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> }, { 0L })
-    private val lists = FileLists(files, settings, FileSorter(), local, FakeStreamingFolders(), log, FreeSpace { 0L })
+    private val lists = FileLists(files, settings, FileSorter(), heldLocal, FakeStreamingFolders(), log, FreeSpace { 0L })
     private val volumeNames = VolumeNames(stores) { uuid -> if (uuid == SD_UUID) "SD card" else null }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val played = mutableListOf<Pair<String, List<String>>>()
@@ -708,11 +720,221 @@ class ListScreenTest {
         title().assertTextEquals("t")
         compose.onNodeWithTag(url(folderT, "clip d.mp4")).assertDoesNotExist()
 
-        compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.9f) }
+        pullDown()
         idle(0)
         compose.onNodeWithTag(url(folderT, "clip d.mp4")).assertIsDisplayed()
-        assertEquals("no selection left", 0, count(capture(selected), TEXT_SELECTION))
+    }
+
+    private fun pullDown() = compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.9f) }
+
+    private fun holdNextListing(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { holds += it }
+
+    private fun release(hold: CompletableDeferred<Unit>) {
+        compose.runOnIdle { hold.complete(Unit) }
+        idle(0)
+    }
+
+    private fun pressRefresh() {
+        compose.onNodeWithTag(REFRESH_BUTTON_TAG).performClick()
+        idle(0)
+    }
+
+    private fun assertSelectedOnScreen(url: String) {
+        compose.onNodeWithTag(url).assertIsDisplayed()
+        assertTrue("$url selected", count(capture(url), TEXT_SELECTION) > 0)
+    }
+
+    private fun assertNotSelected(url: String) = assertEquals("$url not selected", 0, count(capture(url), TEXT_SELECTION))
+
+    @Test
+    @Covers(415)
+    fun aPullClearsTheSelectionAtOnceAndSelectsTheFirstFileOnceItsRescanEnds() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        val selected = url(folderT, "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertSelectedOnScreen(selected)
+
+        list(folderT, "clip 0.mp4", "clip a.mp4", "clip b.mp4")
+        val hold = holdNextListing()
+        pullDown()
+        idle(0)
         assertEquals("", settings.lastSelectedItems()[folderT])
+        compose.onNodeWithTag(url(folderT, "clip 0.mp4")).assertDoesNotExist()
+
+        release(hold)
+        val first = url(folderT, "clip 0.mp4")
+        assertSelectedOnScreen(first)
+        assertNotSelected(selected)
+        assertEquals(first, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aPullWhoseListIsScrolledDownWhileItRescansEndsWithTheFirstRowOnScreenAndSelected() {
+        val names = (10..49).map { "clip $it.mp4" }
+        list(folderT, *names.toTypedArray())
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        val first = url(folderT, "clip 10.mp4")
+
+        val hold = holdNextListing()
+        pullDown()
+        idle(0)
+        compose.onNodeWithTag(FOLDER_PAGE_TAG).performScrollToIndex(39)
+        idle(0)
+        compose.onNodeWithTag(first).assertDoesNotExist()
+
+        release(hold)
+        assertSelectedOnScreen(first)
+        assertEquals(first, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aRefreshThatLeavesTheListUnchangedKeepsTheSelection() {
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4")
+        val selected = url(folderT, "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4", size = 2 * MIB)
+        pressRefresh()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertSelectedOnScreen(selected)
+        assertNotSelected(url(folderT, "clip a.mp4"))
+        assertEquals(selected, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aRefreshPressedScrolledDownThatAddsAFileKeepsTheSelectionWhileItRescansThenSelectsTheFirstFile() {
+        val names = (10..49).map { "clip $it.mp4" }
+        list(folderT, *names.toTypedArray())
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        val selected = url(folderT, "clip 45.mp4")
+        compose.runOnIdle { model.playerClosed(selected) }
+        idle(0)
+        assertSelectedOnScreen(selected)
+
+        list(folderT, "clip 0.mp4", *names.toTypedArray())
+        val first = url(folderT, "clip 0.mp4")
+        val hold = holdNextListing()
+        pressRefresh()
+        assertSelectedOnScreen(selected)
+        assertEquals(selected, settings.lastSelectedItems()[folderT])
+        compose.onNodeWithTag(url(folderT, "clip 10.mp4")).assertDoesNotExist()
+
+        release(hold)
+        assertSelectedOnScreen(first)
+        assertEquals(first, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aRefreshThatRemovesAFileSelectsTheFirstFile() {
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4")
+        val selected = url(folderT, "clip c.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        list(folderT, "clip a.mp4", "clip c.mp4")
+        pressRefresh()
+        val first = url(folderT, "clip a.mp4")
+        assertSelectedOnScreen(first)
+        assertNotSelected(selected)
+        assertEquals(first, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aSortThatReordersTheListKeepsTheSelection() {
+        local.listings[folderT] = listOf(LocalFile(url(folderT, "clip a.mp4"), 2 * MIB, NOW), LocalFile(url(folderT, "clip b.mp4"), MIB, NOW))
+        val selected = url(folderT, "clip a.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to selected))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        compose.runOnIdle { model.sortBy(SortBy.SIZE) }
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals(listOf("clip b.mp4", "clip a.mp4").map { url(folderT, it) }, model.fileList(folderT))
+        assertSelectedOnScreen(selected)
+        assertEquals(selected, settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aPullThenASwipeToTheOtherFolderBeforeTheRescanEndsSelectsThePulledFoldersFirstFile() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        list(folderU, "clip c.mp4", "clip d.mp4")
+        val selectedU = url(folderU, "clip d.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to url(folderT, "clip b.mp4"), folderU to selectedU))
+        show(folderT, folderU)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        val hold = holdNextListing()
+        pullDown()
+        idle(0)
+        swipePages(left = true)
+        title().assertTextEquals("u")
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        release(hold)
+        val first = url(folderT, "clip a.mp4")
+        assertEquals(first, settings.lastSelectedItems()[folderT])
+        assertEquals(selectedU, settings.lastSelectedItems()[folderU])
+        assertEquals(folderU, settings.lastSelectedFolder())
+        assertSelectedOnScreen(selectedU)
+
+        swipePages(left = false)
+        title().assertTextEquals("t")
+        assertSelectedOnScreen(first)
+    }
+
+    @Test
+    @Covers(415)
+    fun aPullWhoseRescanFindsNoFilesSelectsNothing() {
+        list(folderT, "clip a.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to url(folderT, "clip a.mp4")))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        list(folderT)
+        pullDown()
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        assertEquals(emptyList<String>(), model.fileList(folderT))
+        assertEquals("", settings.lastSelectedItems()[folderT])
+    }
+
+    @Test
+    @Covers(415)
+    fun aPullAndARefreshOverlappingSelectOnceAfterTheLastRescan() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        settings.setLastSelectedItems(mapOf(folderT to url(folderT, "clip b.mp4")))
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+
+        val pulled = holdNextListing()
+        val refreshed = holdNextListing()
+        pullDown()
+        idle(0)
+        pressRefresh()
+        list(folderT, "clip 1.mp4", "clip a.mp4", "clip b.mp4")
+        release(pulled)
+        assertEquals(url(folderT, "clip 1.mp4"), model.fileList(folderT).first())
+        assertEquals("not before the last rescan", "", settings.lastSelectedItems()[folderT])
+        assertNotSelected(url(folderT, "clip 1.mp4"))
+
+        list(folderT, "clip 0.mp4", "clip 1.mp4", "clip a.mp4", "clip b.mp4")
+        release(refreshed)
+        val first = url(folderT, "clip 0.mp4")
+        assertSelectedOnScreen(first)
+        assertNotSelected(url(folderT, "clip 1.mp4"))
+        assertEquals(first, settings.lastSelectedItems()[folderT])
     }
 
     // the spinner turns while it shows, and a turning spinner moves the test's clocks on by itself, so frames are

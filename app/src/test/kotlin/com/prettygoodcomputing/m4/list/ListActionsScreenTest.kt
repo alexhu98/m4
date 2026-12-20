@@ -19,6 +19,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.library.SortBy
 import com.prettygoodcomputing.m4.core.player.OverlayText
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -382,7 +383,7 @@ class ListActionsScreenTest {
 
     @Test
     @Covers(17)
-    fun aRefreshThatAddsARowAboveKeepsADeletedSelectionOnTheRowShownInItsPlace() {
+    fun aRescanThatAddsARowAboveKeepsADeletedSelectionOnTheRowShownInItsPlace() {
         val (b2, d, e) = listOf("clip b2.mp4", "clip d.mp4", "clip e.mp4").map { url(folderT, it) }
         list(folderT, "clip a.mp4", "clip b.mp3", "clip c.mp4", "clip d.mp4", "clip e.mp4")
         show()
@@ -393,7 +394,10 @@ class ListActionsScreenTest {
         assertEquals(d, model.highlight(folderT))
 
         local.listings[folderT] = local.listings[folderT].orEmpty() + LocalFile(b2, GIB, NOW)
-        compose.runOnIdle { model.refresh() }
+        compose.runOnIdle {
+            model.pause(BOOT_TIME)
+            model.resume(BOOT_TIME + ListRules.AUTO_REFRESH_TIME + 1)
+        }
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
         assertEquals(listOf(a, b, b2, d, e), model.fileList(folderT))
         assertEquals(d, model.highlight(folderT))

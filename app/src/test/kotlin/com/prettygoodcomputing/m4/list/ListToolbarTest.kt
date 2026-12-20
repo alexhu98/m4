@@ -34,6 +34,7 @@ import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
 import com.prettygoodcomputing.m4.core.library.FileSorter
 import com.prettygoodcomputing.m4.core.library.LibraryText
+import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.player.ListMediaButtons
 import com.prettygoodcomputing.m4.core.player.ListVolumeDown
 import com.prettygoodcomputing.m4.core.store.FileItemStore
@@ -89,7 +90,8 @@ class ListToolbarTest {
     private val streaming = FakeStreamingFolders()
     private var reports = 0
     private val log = M4Log({ _, _, _, _ -> }, false, ErrorReporter { _, _ -> reports++ }, { 0L })
-    private val freeSpace = FreeSpace { FREE }
+    private var free = FREE
+    private val freeSpace = FreeSpace { free }
     private val lists = FileLists(files, settings, FileSorter(), local, streaming, log, freeSpace)
     private val totals = FolderTotals(files, lists, freeSpace)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -299,15 +301,14 @@ class ListToolbarTest {
         show(folderT)
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
         refreshing(false)
-        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4")
+        free = 2 * FREE
 
         compose.onNodeWithContentDescription("Refresh").performClick()
         compose.waitForIdle()
         refreshing(true)
         idle(FolderListModel.DISMISS_REFRESH_DELAY)
         refreshing(false)
-        compose.onNodeWithTag(url(folderT, "clip c.mp4")).assertIsDisplayed()
-        subtitle().assertTextEquals("3, 3.0G, 10.7G Free")
+        subtitle().assertTextEquals("2, 2.0G, 21.4G Free")
         assertEquals(selected, settings.lastSelectedItems()[folderT])
         assertEquals(0, exits)
     }
@@ -324,11 +325,15 @@ class ListToolbarTest {
         assertEquals(listOf(all[1] to all), played)
 
         // a saved selection no longer listed: the page highlights the closest file once the list redraws on the next
-        // refresh, the button plays the first
+        // rescan, the button plays the first; the rescans are the hour-away ones, as the toolbar's Refresh would select
+        // the first file of the changed list (row 415)
         played.clear()
         list(folderT, "clip a.mp4", "clip c.mp4", "clip d.mp4")
         repeat(2) {
-            compose.onNodeWithContentDescription("Refresh").performClick()
+            compose.runOnIdle {
+                model.pause(BOOT_TIME)
+                model.resume(BOOT_TIME + ListRules.AUTO_REFRESH_TIME + 1)
+            }
             idle(FolderListModel.DISMISS_REFRESH_DELAY)
         }
         assertEquals(all[2], model.highlight(folderT))

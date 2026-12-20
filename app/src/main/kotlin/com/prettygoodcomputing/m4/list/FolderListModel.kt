@@ -96,7 +96,11 @@ class FolderListModel(
     // per page, the place of a selected file that left its list: the index of the row shown in its place (P5-D63, P5-D101)
     private val leftPlaces = mutableMapOf<String, MutableMap<String, Int>>()
 
-    private val loading = mutableSetOf<String>()
+    // per folder, its loads still running; when the last one ends, a pull's folder or one whose Refresh changed its list
+    // selects its first file (row 415)
+    private val loading = mutableMapOf<String, Int>()
+    private val pulledFolders = mutableSetOf<String>()
+    private val listsBeforeRefresh = mutableMapOf<String, List<String>>()
     private val refreshes = mutableMapOf<String, Mutex>()
     private val refreshedFolders = mutableSetOf<String>()
     private var dismissRefresh: Cancelable? = null
@@ -143,7 +147,7 @@ class FolderListModel(
     fun resume(now: Long) {
         when (ListRules.onResume(folders.size, lastPauseTime, now)) {
             ResumeAction.NONE -> Unit
-            ResumeAction.REFRESH -> refresh()
+            ResumeAction.REFRESH -> rescanWithSpinner()
             ResumeAction.SHOW_SAVED_LIST -> refreshCurrentFolder()
         }
     }
@@ -166,9 +170,19 @@ class FolderListModel(
         saveLastSelected()
     }
 
-    // MainActivity.refresh(true), the toolbar's Refresh: the spinner on and the folder rescanned, the selection kept;
-    // nothing with no folder, as K4 has no page to refresh
+    // the toolbar's Refresh: MainActivity.refresh(true), then the folder's first file selected when the rescan changes
+    // its list (P8-D15)
     fun refresh() {
+        val folder = currentFolder
+        if (folder.isNotEmpty()) {
+            listsBeforeRefresh.getOrPut(folder) { fileList(folder) }
+        }
+        rescanWithSpinner()
+    }
+
+    // MainActivity.refresh(true): the spinner on and the folder rescanned, the selection kept; nothing with no folder, as
+    // K4 has no page to refresh
+    private fun rescanWithSpinner() {
         onAction()
         val folder = currentFolder
         if (folder.isEmpty()) {
@@ -191,7 +205,7 @@ class FolderListModel(
             return
         }
         lists.setOptions(folder, settings.options(folder).copy(sortBy = sort.prefValue))
-        refresh()
+        rescanWithSpinner()
     }
 
     // MainActivity.checkSortOptionsMenu: whether the folder on screen shows portrait files first
@@ -207,7 +221,7 @@ class FolderListModel(
         }
         val options = settings.options(folder)
         lists.setOptions(folder, options.copy(showPortraitVideosFirst = !options.showPortraitVideosFirst))
-        refresh()
+        rescanWithSpinner()
     }
 
     // MainActivity.checkSortOptionsMenu: the folder on screen's Audio Effects mode
@@ -269,7 +283,8 @@ class FolderListModel(
         if (url in list) onPlay(url, list)
     }
 
-    // MainActivity.onRefresh, the pull down: the selection cleared, selection mode's too, and the folder rescanned
+    // MainActivity.onRefresh, the pull down: the selection cleared, selection mode's too, and the folder rescanned; its
+    // first file is selected when the rescan ends (row 415)
     fun pullRefresh() {
         onAction()
         cancelPendingRefresh()
@@ -277,7 +292,11 @@ class FolderListModel(
         refreshing = true
         setSelectedItem("")
         notifyDataSetChanged()
-        load(currentFolder, force = true)
+        val folder = currentFolder
+        if (folder.isNotEmpty()) {
+            pulledFolders += folder
+        }
+        load(folder, force = true)
     }
 
     // the adapter's click and MainActivity.onListFragmentClick: the file highlighted, selected and played in the
@@ -459,14 +478,37 @@ class FolderListModel(
             setFileList(folder, cached, touchSelection = true)
             return
         }
-        loading += folder
+        loading[folder] = loading.getOrElse(folder) { 0 } + 1
         scope.launch {
             try {
                 val list = refreshes.getOrPut(folder) { Mutex() }.withLock { withContext(io) { lists.refresh(folder) } }
                 setFileList(folder, list, touchSelection = false)
+                if (loading[folder] == 1) {
+                    selectFirstFileAfterRescan(folder, list)
+                }
             } finally {
-                loading -= folder
+                val left = loading.getValue(folder) - 1
+                if (left > 0) {
+                    loading[folder] = left
+                } else {
+                    loading -= folder
+                    pulledFolders -= folder
+                    listsBeforeRefresh -= folder
+                }
             }
+        }
+    }
+
+    // the last rescan of a pulled folder, or of a Refreshed one whose list changed, selects and saves its first file and
+    // scrolls to it, on screen or not (P8-D05, P8-D15); an empty list selects nothing
+    private fun selectFirstFileAfterRescan(folder: String, list: List<String>) {
+        val before = listsBeforeRefresh[folder]
+        val first = list.firstOrNull() ?: return
+        if (folder in pulledFolders || (before != null && before != list)) {
+            selectedItems[folder] = first
+            saveLastSelected()
+            selectInPage(folder, first)
+            recordChanges++
         }
     }
 
