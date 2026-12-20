@@ -14,8 +14,10 @@ enum class SortBy(val prefValue: String) {
 }
 
 /**
- * K4's list order (DataStore.sortFileItemList and FileItemsFragment.findClosest). One instance serves every folder,
- * as K4's DataStore does: the size and duration scores it keeps per URL stay until a sort meets a file with no score.
+ * K4's list order (DataStore.sortFileItemList and FileItemsFragment.findClosest), but for one difference: in the size
+ * and duration sorts a JAV file scores by its size or duration alone, where K4 nudges every file in a folder of more
+ * than 10 by the other measure (row 414). One instance serves every folder, as K4's DataStore does: the size and
+ * duration scores it keeps per URL stay until a sort meets a file with no score.
  */
 class FileSorter {
     private val scores = mutableMapOf<String, Long>()
@@ -128,7 +130,7 @@ class FileSorter {
             val size = item.fileSize.toDouble() / maxFileSize
             val duration = item.duration.toDouble() / maxDuration
             val score = when {
-                count <= NUDGE_MIN_COUNT -> size
+                count <= NUDGE_MIN_COUNT || Jav.isJav(item.name) -> size
                 duration < 0.005 -> minOf(size, duration)
                 duration > 0.995 -> maxOf(size, duration)
                 else -> size
@@ -141,7 +143,7 @@ class FileSorter {
             val size = item.fileSize.toDouble() / maxFileSize
             val duration = item.duration.toDouble() / maxDuration
             val score = when {
-                count <= NUDGE_MIN_COUNT -> duration
+                count <= NUDGE_MIN_COUNT || Jav.isJav(item.name) -> duration
                 size < 0.01 -> minOf(size, duration)
                 size > 0.99 -> maxOf(size, duration)
                 else -> duration

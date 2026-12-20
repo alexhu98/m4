@@ -302,6 +302,69 @@ class FileSorterTest {
         assertEquals(listOf("AB XYZ-900.mp4", "AB XYZ-100.mp4", "AB XYZ-500.mp4"), sortedNames(onlyJav, SortBy.SIZE))
     }
 
+    private fun sized(name: String, sizeMb: Long, duration: Long) = FileItem(url("jav-alone", name), fileSize = sizeMb * 1024L * 1024L, duration = duration)
+
+    private val bySizeFolder = listOf(
+        sized("AB XYZ-101.mp4", 800, 400_000L),
+        sized("AB XYZ-102.mp4", 500, 1_000L),
+        sized("AB XYZ-103.mp4", 300, 1_000_000L),
+        sized("AB XYZ-104.mp4", 200, 200_000L),
+        sized("clip a.mp4", 1000, 500_000L),
+        sized("clip b.mp4", 600, 4_000L),
+        sized("clip c.mp4", 400, 996_000L),
+        sized("clip d.mp4", 100, 100_000L),
+        sized("clip e.mp4", 700, 350_000L),
+        sized("clip f.mp4", 250, 125_000L),
+        sized("clip g.mp4", 150, 75_000L),
+        sized("clip h.mp4", 900, 450_000L),
+    )
+
+    private val byDurationFolder = listOf(
+        sized("AB XYZ-101.mp4", 1000, 300_000L),
+        sized("AB XYZ-102.mp4", 5, 800_000L),
+        sized("AB XYZ-103.mp4", 400, 500_000L),
+        sized("AB XYZ-104.mp4", 200, 100_000L),
+        sized("clip a.mp4", 500, 1_000_000L),
+        sized("clip b.mp4", 5, 700_000L),
+        sized("clip c.mp4", 995, 200_000L),
+        sized("clip d.mp4", 300, 100_000L),
+        sized("clip e.mp4", 350, 600_000L),
+        sized("clip f.mp4", 250, 400_000L),
+        sized("clip g.mp4", 150, 250_000L),
+        sized("clip h.mp4", 450, 900_000L),
+    )
+
+    private val javBySize = listOf("AB XYZ-101.mp4", "AB XYZ-102.mp4", "AB XYZ-103.mp4", "AB XYZ-104.mp4")
+    private val javByDuration = listOf("AB XYZ-102.mp4", "AB XYZ-103.mp4", "AB XYZ-101.mp4", "AB XYZ-104.mp4")
+
+    @Test
+    @Covers(414)
+    fun bySizeAJavFileAtAnExtremeDurationKeepsItsSizePlaceWhileAnOtherFileTakesTheNudge() {
+        val others = listOf("clip b.mp4", "clip d.mp4", "clip g.mp4", "clip f.mp4", "clip e.mp4", "clip h.mp4", "clip c.mp4", "clip a.mp4")
+        assertEquals(javBySize + others, sortedNames(bySizeFolder, SortBy.SIZE))
+    }
+
+    @Test
+    @Covers(414)
+    fun byDurationAJavFileAtAnExtremeSizeKeepsItsDurationPlaceWhileAnOtherFileTakesTheNudge() {
+        val others = listOf("clip b.mp4", "clip d.mp4", "clip g.mp4", "clip f.mp4", "clip e.mp4", "clip h.mp4", "clip c.mp4", "clip a.mp4")
+        assertEquals(javByDuration + others, sortedNames(byDurationFolder, SortBy.DURATION))
+    }
+
+    @Test
+    @Covers(414)
+    fun withTenFilesNoFileTakesTheNudge() {
+        val ten = setOf("clip f.mp4", "clip g.mp4")
+        assertEquals(
+            javBySize + listOf("clip d.mp4", "clip c.mp4", "clip b.mp4", "clip e.mp4", "clip h.mp4", "clip a.mp4"),
+            sortedNames(bySizeFolder.filter { it.name !in ten }, SortBy.SIZE),
+        )
+        assertEquals(
+            javByDuration + listOf("clip d.mp4", "clip c.mp4", "clip e.mp4", "clip b.mp4", "clip h.mp4", "clip a.mp4"),
+            sortedNames(byDurationFolder.filter { it.name !in ten }, SortBy.DURATION),
+        )
+    }
+
     @Test
     fun sortByPreferenceValuesAreK4s() {
         assertEquals(SortBy.NAME, SortBy.fromPrefValue(K4Library.SORT_BY_NAME))
