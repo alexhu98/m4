@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.createSavedStateHandle
@@ -14,6 +12,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.M4Theme
+import com.prettygoodcomputing.m4.enableM4EdgeToEdge
 
 /**
  * K4's SelectedFoldersActivity: the selected folders to add to, discover, reorder and remove. Its result is K4's:
@@ -47,10 +46,7 @@ class FoldersActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-        )
+        enableM4EdgeToEdge()
         model.onChange = ::setFoldersResult
         if (model.changed) setFoldersResult()
         setContent {
