@@ -171,6 +171,9 @@ private val THUMBNAIL_HEIGHT = 36.dp
 private val SPINNER_BACKGROUND = Color(0xFFFAFAFA)
 private val SPINNER_COLOR = Color(0xFF000000)
 
+private val PULL_REFRESH_THRESHOLD = 32.dp
+private val PULL_REFRESH_INDICATOR_DISTANCE = 64.dp
+
 // K4's floating_action_button_background_color
 private val PLAY_BUTTON_BACKGROUND = Color(0xFF222222)
 
@@ -515,6 +518,7 @@ private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: Lis
                     isRefreshing = isRefreshing,
                     state = pullState,
                     enabled = !pagerState.isScrollInProgress,
+                    threshold = PULL_REFRESH_THRESHOLD,
                     onRefresh = model::pullRefresh,
                 ),
         ) {
@@ -530,6 +534,7 @@ private fun FolderPages(model: FolderListModel, active: Boolean, thumbnails: Lis
                     .semantics { refreshing = isRefreshing },
                 containerColor = SPINNER_BACKGROUND,
                 color = SPINNER_COLOR,
+                maxDistance = PULL_REFRESH_INDICATOR_DISTANCE,
             )
         }
     }

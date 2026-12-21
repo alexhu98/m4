@@ -29,6 +29,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.prettygoodcomputing.m4.core.ErrorReporter
 import com.prettygoodcomputing.m4.core.M4Log
@@ -727,6 +729,30 @@ class ListScreenTest {
 
     private fun pullDown() = compose.onRoot().performTouchInput { swipeDown(startY = height * 0.3f, endY = height * 0.9f) }
 
+    @Test
+    @Covers(19)
+    fun aPullStartsARefreshPastK4s64DpButNotShortOfIt() {
+        list(folderT, "clip a.mp4", "clip b.mp4")
+        show(folderT)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        list(folderT, "clip a.mp4", "clip b.mp4", "clip c.mp4")
+
+        pullPastSlop(K4_PULL_DISTANCE - PULL_MARGIN)
+        idle(FolderListModel.DISMISS_REFRESH_DELAY)
+        compose.onNodeWithTag(url(folderT, "clip c.mp4")).assertDoesNotExist()
+
+        pullPastSlop(K4_PULL_DISTANCE + PULL_MARGIN)
+        idle(0)
+        compose.onNodeWithTag(url(folderT, "clip c.mp4")).assertIsDisplayed()
+    }
+
+    private fun pullPastSlop(distance: Dp) = compose.onRoot().performTouchInput {
+        val step = (viewConfiguration.touchSlop + distance.toPx()) / PULL_STEPS
+        down(center)
+        repeat(PULL_STEPS) { moveBy(Offset(0f, step)) }
+        up()
+    }
+
     private fun holdNextListing(): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { holds += it }
 
     private fun release(hold: CompletableDeferred<Unit>) {
@@ -1070,5 +1096,8 @@ class ListScreenTest {
         const val SELECTION_BACKGROUND_COLOR = 0xFF181818
         const val WHITE = 0xFFFFFFFF
         const val BLACK = 0xFF000000
+        const val PULL_STEPS = 10
+        val K4_PULL_DISTANCE = 64.dp
+        val PULL_MARGIN = 4.dp
     }
 }
