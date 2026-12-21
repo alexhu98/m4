@@ -158,7 +158,7 @@ class PlayerEngine(
     private val timers: Timers = ClockTimers(),
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     maxMemory: Long = Runtime.getRuntime().maxMemory(),
-    builder: ExoPlayer.Builder = ExoPlayer.Builder(context),
+    builder: ExoPlayer.Builder = ExoPlayer.Builder(context, ScanSwitchRenderersFactory(context)),
     private val servers: StreamingServer? = null,
     private val musicVolume: () -> Int = {
         context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
