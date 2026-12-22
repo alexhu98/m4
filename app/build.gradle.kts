@@ -63,6 +63,13 @@ baselineProfile {
     automaticGenerationDuringBuild = false
 }
 
+tasks.named { it == "copyReleaseBaselineProfileIntoSrc" }.configureEach {
+    doLast {
+        val unmarkedMethodRule = Regex("(?m)^(?=[SP])")
+        outputs.files.asFileTree.forEach { it.writeText(it.readText().replace(unmarkedMethodRule, "H")) }
+    }
+}
+
 dependencies {
     implementation(project(":m4-core"))
     implementation(libs.androidx.core.ktx)

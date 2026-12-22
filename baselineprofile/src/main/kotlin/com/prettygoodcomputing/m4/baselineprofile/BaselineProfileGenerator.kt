@@ -19,9 +19,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * M4's baseline profile: the cold start to the list, the list flung down and back, and a swipe to the next folder and
- * back. The two folders hold copies of a generated clip and are added through the system's folder picker before the
- * profile is collected, so neither the picker nor the Folders screen is in it.
+ * M4's baseline profile: the cold start to the list, the list flung down and back, which at its top also pulls it to
+ * refresh, and a swipe to the next folder and back. The two folders hold copies of a generated clip and are added
+ * through the system's folder picker before the profile is collected, so neither the picker nor the Folders screen is
+ * in it.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {

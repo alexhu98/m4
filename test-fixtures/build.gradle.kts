@@ -30,6 +30,7 @@ tasks.test {
     val baselineProfile = rootProject.file("app/src/release/generated/baselineProfiles/baseline-prof.txt")
     inputs.file(baselineProfile).withPathSensitivity(PathSensitivity.NONE).withPropertyName("baselineProfile")
     systemProperty("m4.baselineProfile", baselineProfile.path)
+    mustRunAfter(":app:copyReleaseBaselineProfileIntoSrc")
 }
 
 tasks.register<JavaExec>("coverageReport") {
