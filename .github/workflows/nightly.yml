@@ -44,7 +44,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Build the apps and tests
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
-      - name: Run the tests on an emulator
+      - name: Build the release app
+        if: matrix.api-level == 36
+        run: ./gradlew :app:assembleRelease --console=plain
+      - name: Run the tests on an emulator, then launch the release app on API 36
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
@@ -53,7 +56,13 @@ jobs:
           profile: ${{ matrix.profile }}
           cores: ${{ matrix.api-level == 36 && '4' || '2' }}
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --continue --console=plain
+          script: >-
+            failed=0;
+            ./gradlew connectedDebugAndroidTest --continue --console=plain || failed=1;
+            if [ ${{ matrix.api-level }} -eq 36 ]; then
+            python3 .github/scripts/release_smoke.py app/build/outputs/apk/release/app-release.apk || failed=1;
+            fi;
+            exit $failed
       - name: Label the failed tests (P4-D39)
         if: always()
         continue-on-error: true
