@@ -10,20 +10,28 @@ PACKAGE = "com.prettygoodcomputing.m4"
 ACTIVITY = f"{PACKAGE}/.MainActivity"
 SETTLE_SECONDS = 5
 CRASH_LINE = re.compile(r"^\S+ \S+\s+(?P<pid>\d+)\s+\d+ \w AndroidRuntime: (?P<text>.*)$")
+M4_FATE_LINE = re.compile(r" [A-Z] (?:ActivityManager|DEBUG) *: .*" + re.escape(PACKAGE))
 
 
 class SmokeFailure(Exception):
     pass
 
 
+def headline(output):
+    return next((line for line in reversed(output.splitlines()) if line[:1].strip()), "no output")
+
+
 def adb(*args, timeout=60, check=True):
+    command = f"adb {' '.join(args)}"
     try:
         done = subprocess.run(["adb", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
-        raise SmokeFailure(f"adb {' '.join(args)} took more than {timeout} s")
+        raise SmokeFailure(f"{command} took more than {timeout} s")
+    except OSError as error:
+        raise SmokeFailure(f"{command} couldn't run: {error}")
     if check and done.returncode != 0:
-        raise SmokeFailure(f"adb {' '.join(args)} exited {done.returncode}: {done.stdout.strip()}")
+        raise SmokeFailure(f"{command} exited {done.returncode}: {headline(done.stdout)}\n{done.stdout.strip()}")
     return done.stdout
 
 
@@ -34,36 +42,44 @@ def m4_crash(log):
     return "\n".join(line["text"] for line in lines if line["pid"] in fatal & m4)
 
 
-def problem(started, first_pid, last_pid, log):
+def m4_fate(log):
+    return "".join(f"\n{line}" for line in log.splitlines() if M4_FATE_LINE.search(line))
+
+
+def problem(first_pid, last_pid, log):
     crash = m4_crash(log)
     if crash:
         exception = next((line for line in crash.splitlines() if not line.startswith(("FATAL EXCEPTION", "Process: "))), "")
         return f"M4 crashed: {exception}\n{crash}"
-    if re.search(r"^Error\b", started, re.MULTILINE):
-        return f"M4 did not start:\n{started.strip()}"
     if not first_pid:
-        return "M4's process was gone right after the launch"
+        return f"M4's process was gone right after the launch{m4_fate(log)}"
     if not last_pid:
-        return f"M4's process was gone {SETTLE_SECONDS} s after the launch"
+        return f"M4's process was gone {SETTLE_SECONDS} s after the launch{m4_fate(log)}"
     if first_pid != last_pid:
-        return f"M4's process restarted within {SETTLE_SECONDS} s of the launch (pid {first_pid}, then {last_pid})"
+        return (f"M4's process restarted within {SETTLE_SECONDS} s of the launch (pid {first_pid}, then {last_pid})"
+                f"{m4_fate(log)}")
     return None
 
 
 def pid():
-    return adb("shell", "pidof", PACKAGE, check=False).strip()
+    output = adb("shell", "pidof", PACKAGE, check=False).strip()
+    if output and not output.replace(" ", "").isdigit():
+        raise SmokeFailure(f"adb shell pidof {PACKAGE} answered: {output}")
+    return output
 
 
 def launch(apk):
+    if not os.environ.get("ANDROID_SERIAL", "").startswith("emulator-"):
+        raise SmokeFailure("no emulator: set ANDROID_SERIAL to a running emulator's serial, such as emulator-5554")
     adb("install", "-r", "-g", apk, timeout=180)
     adb("shell", "am", "force-stop", PACKAGE)
-    adb("logcat", "-b", "crash", "-c")
+    adb("logcat", "-b", "system,crash", "-c")
     started = adb("shell", "am", "start", "-W", "-n", ACTIVITY, timeout=120)
     print(started.strip(), flush=True)
     first_pid = pid()
     time.sleep(SETTLE_SECONDS)
     last_pid = pid()
-    return problem(started, first_pid, last_pid, adb("logcat", "-b", "crash", "-d", "-v", "threadtime"))
+    return problem(first_pid, last_pid, adb("logcat", "-b", "system,crash", "-d", "-v", "threadtime"))
 
 
 def report(failure):
@@ -71,10 +87,9 @@ def report(failure):
         summary = f"Release build: launched and still running after {SETTLE_SECONDS} s"
         print(summary)
     else:
-        headline = failure.split("\n", 1)[0]
         summary = f"Release build: FAILED\n\n```\n{failure}\n```"
         print(failure)
-        print(f"::error title=Release build launch::{headline}")
+        print(f"::error title=Release build launch::{failure.splitlines()[0]}")
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a") as f:
