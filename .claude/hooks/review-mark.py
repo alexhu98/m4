@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import datetime
+import json
 import os
 import subprocess
 import sys
@@ -24,13 +25,23 @@ if not os.path.isfile(transcript):
     fail(f"no transcript at {transcript}")
 
 with open(transcript) as f:
-    first = f.readline()
-    rest = f.read()
-if "xhigh effort" not in first:
+    lines = f.read().splitlines()
+
+
+def is_user_entry(line):
+    try:
+        entry = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(entry, dict) and entry.get("type") == "user"
+
+
+prompt = next((line for line in lines if is_user_entry(line)), "")
+if "xhigh effort" not in prompt:
     fail("transcript does not start with an xhigh /code-review prompt")
-if '"attributionSkill":"code-review"' not in rest:
+if '"attributionSkill":"code-review"' not in "\n".join(lines):
     fail("transcript has no code-review turns")
-if REPO not in first and REPO not in rest:
+if not any(REPO in line for line in lines):
     fail(f"transcript never mentions {REPO}, so it reviewed another repo")
 
 if git("status", "--porcelain", "--untracked-files=no"):
