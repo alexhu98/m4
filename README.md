@@ -7,7 +7,7 @@ M4 and M4 Remote: a Jetpack Compose and Media3 rewrite of K4 and K4 Remote, for 
 - `remote-protocol`: the requests and replies M4 Remote and the player exchange, copied from K4's module of the same name; plain Kotlin.
 - `m4-core`: the rules, in plain Kotlin with no Android code, so they can be unit tested.
 - `test-fixtures`: shared test data and fakes, and the `@Covers` annotation that ties each test to feature numbers.
-- `baselineprofile`: generates M4's baseline profile on an emulator, run by hand; CI and the nightly never run it.
+- `baselineprofile`: generates M4's baseline profile on an emulator, run by hand with `ANDROID_SERIAL=<the emulator's serial> ./gradlew :app:generateReleaseBaselineProfile`; it refuses to run on a phone. CI and the nightly never run it.
 - `docs/features.json`: the numbered feature list (number, pick, phase and test type) that the coverage report reads.
 
 Build and test: `./gradlew assembleDebug :app:assembleRelease testDebugUnitTest :m4-core:test :remote-protocol:test :test-fixtures:test :app:assembleDebugAndroidTest :remote:assembleDebugAndroidTest`

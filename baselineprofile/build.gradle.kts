@@ -28,6 +28,15 @@ baselineProfile {
     useConnectedDevices = true
 }
 
+tasks.named { it.startsWith("connected") && it.endsWith("ReleaseAndroidTest") }.configureEach {
+    val serial = providers.environmentVariable("ANDROID_SERIAL")
+    doFirst {
+        if (!serial.getOrElse("").matches(Regex("emulator-\\d+"))) {
+            throw GradleException("no emulator: set ANDROID_SERIAL to a running emulator's serial, such as emulator-5554")
+        }
+    }
+}
+
 dependencies {
     implementation(libs.androidx.benchmark.macro.junit4)
     implementation(libs.androidx.test.ext.junit)
