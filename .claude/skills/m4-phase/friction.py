@@ -32,6 +32,7 @@ def message_text(message):
 def read_transcript(path):
     stats = {"peak": 0, "first": None, "last": None, "events": [], "contexts": []}
     outputs = {}
+    prompted = False
     with open(path, errors="replace") as f:
         for number, line in enumerate(f):
             try:
@@ -43,7 +44,9 @@ def read_transcript(path):
             at = parse_time(entry["timestamp"])
             message = entry.get("message") if isinstance(entry.get("message"), dict) else {}
             from_main = entry.get("type") == "user" and message_text(message).startswith(TEAMMATE_MESSAGE)
-            stats["events"].append((at, from_main))
+            prompted = prompted or entry.get("type") == "user"
+            if prompted:
+                stats["events"].append((at, from_main))
             usage = message.get("usage") if entry.get("type") == "assistant" else None
             if usage:
                 context = (usage.get("input_tokens", 0) + usage.get("cache_read_input_tokens", 0)

@@ -10,7 +10,7 @@ PACKAGE = "com.prettygoodcomputing.m4"
 ACTIVITY = f"{PACKAGE}/.MainActivity"
 SETTLE_SECONDS = 5
 CRASH_LINE = re.compile(r"^\S+ \S+\s+(?P<pid>\d+)\s+\d+ \w AndroidRuntime: (?P<text>.*)$")
-M4_FATE_LINE = re.compile(r" [A-Z] (?:ActivityManager|DEBUG) *: .*" + re.escape(PACKAGE))
+M4_FATE_LINE = re.compile(r" [A-Z] (?:ActivityManager|DEBUG) *: .*" + re.escape(PACKAGE) + r"(?!\w|\.\w)")
 
 
 class SmokeFailure(Exception):

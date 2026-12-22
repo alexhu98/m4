@@ -34,8 +34,8 @@ class ReviewMarkTest(unittest.TestCase):
 
     def run_mark(self, *entries):
         transcript = os.path.join(self.tmp, "agent-a1.jsonl")
-        with open(transcript, "w") as f:
-            f.writelines(json.dumps(e, separators=(",", ":")) + "\n" for e in entries)
+        with open(transcript, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(e, separators=(",", ":"), ensure_ascii=False) + "\n" for e in entries)
         later = time.time() + 60
         os.utime(transcript, (later, later))
         return subprocess.run([sys.executable, self.script, transcript], capture_output=True, text=True)
@@ -56,6 +56,10 @@ class ReviewMarkTest(unittest.TestCase):
     def test_a_review_whose_prompt_follows_background_entries_is_marked(self):
         self.assert_marked(self.run_mark(self.background, self.background, self.prompt, self.turn))
 
+    def test_a_prompt_holding_unicode_line_breaks_is_marked(self):
+        self.prompt["message"]["content"] += " one\u2028two\u2029three\u0085four"
+        self.assert_marked(self.run_mark(self.background, self.prompt, self.turn))
+
     def test_a_transcript_whose_first_user_entry_is_another_prompt_is_refused(self):
         other = {"type": "user", "message": {"content": "You are p9-step2"}}
         self.assert_refused(self.run_mark(self.background, other, self.prompt, self.turn), NOT_A_REVIEW)
@@ -65,6 +69,10 @@ class ReviewMarkTest(unittest.TestCase):
 
     def test_a_prompt_without_review_turns_is_refused(self):
         self.assert_refused(self.run_mark(self.background, self.prompt), "no code-review turns")
+
+    def test_a_review_of_another_repo_is_refused(self):
+        self.prompt["message"]["content"] = "`xhigh effort` review of /another/repo"
+        self.assert_refused(self.run_mark(self.background, self.prompt, self.turn), "never mentions")
 
 
 if __name__ == "__main__":

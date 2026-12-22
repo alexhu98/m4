@@ -25,7 +25,7 @@ if not os.path.isfile(transcript):
     fail(f"no transcript at {transcript}")
 
 with open(transcript) as f:
-    lines = f.read().splitlines()
+    lines = f.readlines()
 
 
 def is_user_entry(line):
@@ -39,7 +39,7 @@ def is_user_entry(line):
 prompt = next((line for line in lines if is_user_entry(line)), "")
 if "xhigh effort" not in prompt:
     fail("transcript does not start with an xhigh /code-review prompt")
-if '"attributionSkill":"code-review"' not in "\n".join(lines):
+if not any('"attributionSkill":"code-review"' in line for line in lines):
     fail("transcript has no code-review turns")
 if not any(REPO in line for line in lines):
     fail(f"transcript never mentions {REPO}, so it reviewed another repo")

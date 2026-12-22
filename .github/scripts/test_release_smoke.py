@@ -55,11 +55,13 @@ class ProblemTest(unittest.TestCase):
     def test_a_missing_process_shows_what_the_log_says_of_m4(self):
         killed = f"12-22 12:00:00.000   764   800 I ActivityManager: Killing 10:{PACKAGE}/u0a239 (adj 0): bg anr"
         other = "12-22 12:00:00.000   764   800 I ActivityManager: Killing 11:com.android.systemui/u0a1 (adj 0): bg anr"
+        remote = f"12-22 12:00:00.000   764   800 I ActivityManager: Killing 12:{PACKAGE}.remote/u0a240 (adj 0): bg anr"
         noise = f"12-22 12:00:00.000   764   800 V WindowManager: Transition requested: {PACKAGE}"
-        found = problem("10", "", f"{other}\n{noise}\n{killed}\n")
+        found = problem("10", "", f"{other}\n{remote}\n{noise}\n{killed}\n")
         self.assertEqual("M4's process was gone 5 s after the launch", found.split("\n")[0])
         self.assertIn(killed, found)
         self.assertNotIn("systemui", found)
+        self.assertNotIn(f"{PACKAGE}.remote", found)
         self.assertNotIn("WindowManager", found)
 
 
