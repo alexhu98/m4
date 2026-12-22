@@ -52,6 +52,8 @@ This applies to a new phase, a user resume after a manual stop, and a resume aft
 
 The main session stays thin: about 10k tokens per step, where Phase 1 cost about 29k. Per step it only runs `usage.py`, launches the step, starts the timer, forwards the review notice, reads the step's report (at most 15 lines), checks the result with `git log --oneline <origin/main at the step's start>..origin/main` and `gh run view <id> --json conclusion,headSha`, writes the friction lines step 3 below lists, and handles a change the user asks for while a step runs (step 3 below). It doesn't read the decisions file during the run, apart from what such a change needs: its highest ID, the lines with a new ID and the entry the change alters. It reads a transcript only when STALLED fires, and then only its last entries' types (see STALLED below). When the user asks for status, answer with `python3 .claude/skills/m4-phase/watchdog.py <name> --check` and the latest step entry in Progress (`grep -n '^- \*\*Step ' docs/PHASE<n>-PLAN.md | tail -n 1`), or, while `usage.py --wait` runs (step 1 below), with its latest `WAIT` line.
 
+Before the first step of a run, check `git status --short --untracked-files=no`: a modified tracked file makes `review-mark.py` refuse every step's review. Commit pending edits to this skill or its scripts (the user's or an earlier session's, wording unchanged) with explicit paths, run `/code-review xhigh --fix`, commit its fixes, then mark and push them. For any other modified file, ask the user before the run starts. An edit made to the skill during the run is committed before the next step starts and goes out with that step's review.
+
 Repeat for each remaining step:
 
 1. Run `python3 .claude/skills/m4-phase/usage.py`.
