@@ -27,6 +27,9 @@ tasks.test {
     val features = rootProject.file("docs/features.json")
     inputs.file(features).withPathSensitivity(PathSensitivity.NONE).withPropertyName("features")
     systemProperty("m4.features", features.path)
+    val baselineProfile = rootProject.file("app/src/release/generated/baselineProfiles/baseline-prof.txt")
+    inputs.file(baselineProfile).withPathSensitivity(PathSensitivity.NONE).withPropertyName("baselineProfile")
+    systemProperty("m4.baselineProfile", baselineProfile.path)
 }
 
 tasks.register<JavaExec>("coverageReport") {

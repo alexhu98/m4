@@ -22,6 +22,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        getByName("main").assets.directories.add("../app/src/androidTest/assets")
+    }
 }
 
 baselineProfile {
