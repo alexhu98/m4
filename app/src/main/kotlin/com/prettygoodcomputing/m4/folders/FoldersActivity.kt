@@ -36,11 +36,11 @@ class FoldersActivity : ComponentActivity() {
         val tree = result.data?.data
         if (result.resultCode == RESULT_OK && tree != null) {
             M4Application.log.v(TAG, "picked $tree")
-            model.add(tree.toString())
             contentResolver.takePersistableUriPermission(
                 tree,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
+            model.add(tree.toString())
         }
     }
 
@@ -58,7 +58,8 @@ class FoldersActivity : ComponentActivity() {
 
     private fun pickFolder() = openDocumentTree.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
 
-    // setActivityResult, on every change as in K4, and again after a turn of the phone
+    // setActivityResult, on every change as in K4, and again after a turn of the phone; the folders are saved too, which
+    // K4 leaves to the result, as M4 closing with the screen off gives none
     private fun setFoldersResult() {
         M4Application.folderSettings.setSelectedFolders(model.folders.toList())
         setResult(RESULT_OK, Intent().putExtra(EXTRA_SELECTED_FOLDERS, model.folders.toTypedArray()))

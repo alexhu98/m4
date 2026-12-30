@@ -30,6 +30,8 @@ class FileLists(
     private val justRemoved = JustRemoved(elapsed)
     private val needUpdate = mutableSetOf<String>()
 
+    var lastPauseTime = 0L
+
     // getFileListFromCache: a folder a delete changed drops its removed records first, and the just-removed files a
     // read leaves out stay out of the cached list until the next refresh
     fun cached(folder: String): List<String> {

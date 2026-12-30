@@ -105,7 +105,7 @@ class FolderListModel(
     private val refreshedFolders = mutableSetOf<String>()
     private var dismissRefresh: Cancelable? = null
     private var pendingRefresh: Cancelable? = null
-    private var lastPauseTime = 0L
+    private var resumed = false
 
     init {
         val lastSelectedFolder = settings.lastSelectedFolder()
@@ -143,11 +143,14 @@ class FolderListModel(
         refreshCurrentFolder()
     }
 
-    // MainActivity.onResume: a rescan after over 1 hour away, else the folder's list as refreshFileItemsFragment shows it
+    // MainActivity.onResume: a rescan after over 1 hour away, one that M4 was closed for included, which leaves the auto
+    // play of its opening on, else the folder's list as refreshFileItemsFragment shows it
     fun resume(now: Long) {
-        when (ListRules.onResume(folders.size, lastPauseTime, now)) {
+        val opening = !resumed
+        resumed = true
+        when (ListRules.onResume(folders.size, lists.lastPauseTime, now)) {
             ResumeAction.NONE -> Unit
-            ResumeAction.REFRESH -> rescanWithSpinner()
+            ResumeAction.REFRESH -> rescanWithSpinner(cancelsAutoPlay = !opening)
             ResumeAction.SHOW_SAVED_LIST -> refreshCurrentFolder()
         }
     }
@@ -156,7 +159,7 @@ class FolderListModel(
     fun pageScrollEnded() = onAction()
 
     fun pause(now: Long) {
-        lastPauseTime = now
+        lists.lastPauseTime = now
     }
 
     // MainActivity's Folders result: the folders saved and their pages rebuilt, on the same folder if it's still
@@ -183,8 +186,8 @@ class FolderListModel(
 
     // MainActivity.refresh(true): the spinner on and the folder rescanned, the selection kept; nothing with no folder, as
     // K4 has no page to refresh
-    private fun rescanWithSpinner() {
-        onAction()
+    private fun rescanWithSpinner(cancelsAutoPlay: Boolean = true) {
+        if (cancelsAutoPlay) onAction()
         val folder = currentFolder
         if (folder.isEmpty()) {
             return

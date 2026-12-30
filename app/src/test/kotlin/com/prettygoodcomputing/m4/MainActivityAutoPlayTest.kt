@@ -1,7 +1,10 @@
 package com.prettygoodcomputing.m4
 
+import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Binder
 import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,7 +25,9 @@ import com.prettygoodcomputing.m4.list.PLAY_BUTTON_TAG
 import com.prettygoodcomputing.m4.list.REFRESH_BUTTON_TAG
 import com.prettygoodcomputing.m4.list.SORT_POPUP_TAG
 import com.prettygoodcomputing.m4.store.FakeDocumentsProvider
+import com.prettygoodcomputing.m4.core.library.ListRules
 import com.prettygoodcomputing.m4.core.player.TimeProfile
+import com.prettygoodcomputing.m4.player.PlaybackService
 import com.prettygoodcomputing.m4.testing.Covers
 import com.prettygoodcomputing.m4.testing.TimePin
 import java.io.File
@@ -49,7 +54,8 @@ import org.robolectric.annotation.Config
  * under it; opened from the launcher there is no bar at the pin's 20:00, but by day (row 275) the bar shows for
  * Snackbar.LENGTH_SHORT and the file plays, unless Enable auto play is off. Any action on the list cancels it the same way (row 277): a
  * row's tap, which plays that row alone, Refresh, the sort popup opening, the drawer once open and a swipe of the
- * pages. Each play the bar or a row asks for is recorded instead of opening the player. File names are synthetic.
+ * pages. Opened again over an hour after it closed, M4 rescans the folder (row 21) and auto plays all the same. Each
+ * play the bar or a row asks for is recorded instead of opening the player. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -90,6 +96,10 @@ class MainActivityAutoPlayTest {
         M4Application.folderSettings.setLastSelectedFolder(tree)
         M4Application.folderSettings.setLastPlayItem(lastPlayed)
         assertEquals(listed.toList(), runBlocking { M4Application.fileLists.refresh(tree) })
+        open(lastPlayed, fromNotification)
+    }
+
+    private fun open(lastPlayed: String, fromNotification: Boolean) {
         val intent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
         if (fromNotification) intent.setAction(Intent.ACTION_VIEW).setData(Uri.parse(lastPlayed))
         scenario = ActivityScenario.launch(intent)
@@ -100,6 +110,28 @@ class MainActivityAutoPlayTest {
     }
 
     private fun bar() = compose.onNodeWithTag(AUTO_PLAY_BAR_TAG)
+
+    @Test
+    @Covers(21)
+    fun openedAgainOverAnHourAfterItClosedM4RescansTheFolderAndStillAutoPlays() {
+        val a = write("a.mp4")
+        launch(a, fromNotification = true, a)
+        scenario.close()
+        val b = write("b.mp4")
+        advance(ListRules.AUTO_REFRESH_TIME + 1)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).setComponentNameAndServiceForBindService(ComponentName(context, PlaybackService::class.java), Binder())
+
+        open(a, fromNotification = true)
+
+        val deadline = System.currentTimeMillis() + 5_000
+        while (M4Application.fileLists.cached(tree) != listOf(a, b) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals(listOf(a, b), M4Application.fileLists.cached(tree))
+        compose.onNodeWithText("Auto Play: a").assertIsDisplayed()
+        advance(600)
+        bar().assertDoesNotExist()
+        assertEquals(listOf(a), plays.map { it.first })
+    }
 
     @Test
     @Covers(276)
