@@ -15,8 +15,9 @@ import kotlin.coroutines.cancellation.CancellationException
  * The selection bar's Move, Flag and Delete without the screen, as MainActivity's moveFiles, flagFiles and deleteFiles
  * run them: the files leave their folder's list at once, and 100 ms later DataStore's moveFiles, flagFiles and
  * deleteFiles act on them. A list's first file decides the way: a streaming list goes to the server in one
- * `POST api/media`, a local one file by file through the folder's documents provider. The caller takes the rows off
- * the screen and rescans an emptied list.
+ * `POST api/media`, a local one file by file through the folder's documents provider. An action runs to its end and
+ * saves the changed records even when its caller is cancelled, as M4 closing does. The caller takes the rows off the
+ * screen and rescans an emptied list.
  */
 class ListActions(
     private val files: FileItemStore,

@@ -31,9 +31,9 @@ import org.robolectric.android.controller.ServiceController
 
 /**
  * The service's start commands on Robolectric: an exit made before the service took M4's start stops it 10 s after it
- * starts, unless a screen opened since (P4-D58), or later once a file action still running has ended; a start M4 didn't send, with any action or none, goes to the foreground
- * and stops at once when nothing needs the service, and keeps the idle notification in the foreground when M4 started
- * it or its screen is started (P4-D115).
+ * starts, unless a screen opened since (P4-D58); a start M4 didn't send, with any action or none, goes to the
+ * foreground and stops at once when nothing needs the service, and keeps the idle notification in the foreground when
+ * M4 started it or its screen is started (P4-D115). An exit's stop waits for a file action still running.
  */
 @RunWith(RobolectricTestRunner::class)
 class PlaybackServiceStartTest {

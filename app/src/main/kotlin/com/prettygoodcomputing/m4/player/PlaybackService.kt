@@ -54,10 +54,11 @@ import java.util.UUID
 
 /**
  * K4's PlayerService on Media3: hosts step 8's engine in a media session for as long as the service lives. M4 starts
- * it when its screen is created and stops it 2 s after an exit (10 s if it never reached the foreground), and it runs
- * in the foreground meanwhile: with K4's idle notification while the session shows no file, else with Media3's
- * playing one (rows 240, 245, 247). M4 binds it while the player is open, and from the list to preload the last played
- * file, which nothing plays until the player opens (P2-D07, P3-D04). Only M4 itself may open or preload a playlist.
+ * it when its screen is created and stops it 2 s after an exit (10 s if it never reached the foreground), or later once
+ * a Move, Flag or Delete still running has ended, and it runs in the foreground meanwhile: with K4's idle notification
+ * while the session shows no file, else with Media3's playing one (rows 240, 245, 247). M4 binds it while the player is
+ * open, and from the list to preload the last played file, which nothing plays until the player opens (P2-D07, P3-D04).
+ * Only M4 itself may open or preload a playlist.
  * M4's player screen pushes its playlist here as it closes, and it plays on in the background with no gap, as its one
  * engine never stops (rows 241, 243, P4-D03); removing M4's task then leaves it playing (P4-D04). M4's screen, as it
  * starts, takes a pushed playlist back or stops it (rows 242, 278). A Stop releases the session and a new one takes its place; a Stop from
