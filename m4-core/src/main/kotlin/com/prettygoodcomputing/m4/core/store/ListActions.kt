@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4.core.store
 
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.library.FileItem
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -26,6 +27,11 @@ class ListActions(
     private val log: M4Log,
     private val io: CoroutineContext = Dispatchers.IO,
 ) {
+    private val running = AtomicInteger()
+
+    val isRunning: Boolean
+        get() = running.get() > 0
+
     suspend fun move(urls: List<String>) = act(urls) { moveFiles(it) }
 
     suspend fun flag(urls: List<String>) = act(urls) { flagFiles(it) }
@@ -34,11 +40,19 @@ class ListActions(
 
     private suspend fun act(urls: List<String>, action: suspend (List<String>) -> Unit) {
         lists.hide(urls)
-        withContext(NonCancellable) {
-            delay(INTERACTIVE_DELAY)
-            if (urls.isNotEmpty()) {
-                withContext(io) { action(urls) }
+        running.incrementAndGet()
+        try {
+            withContext(NonCancellable) {
+                delay(INTERACTIVE_DELAY)
+                if (urls.isNotEmpty()) {
+                    withContext(io) {
+                        action(urls)
+                        files.save()
+                    }
+                }
             }
+        } finally {
+            running.decrementAndGet()
         }
     }
 

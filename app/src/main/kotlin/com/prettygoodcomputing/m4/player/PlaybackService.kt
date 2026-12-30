@@ -84,7 +84,7 @@ class PlaybackService : MediaLibraryService() {
     private var foregroundStarted = false
     private var stoppedFromOutside = false
     private var startedByM4 = false
-    private val pendingStop = Runnable { stopForegroundService() }
+    private val pendingStop = Runnable { if (M4Application.listActions.isRunning) stopLater() else stopForegroundService() }
     private val bluetoothWatch = BluetoothWatch(M4Application.bluetoothPlayGuard, M4Application.bluetoothBattery)
     private val nextPlayIgnore = NextPlayIgnore(SystemClock::elapsedRealtime)
     private lateinit var remoteHost: RemoteHost

@@ -7,9 +7,16 @@ import android.content.Intent
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
+import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.playback.PlaybackRules
 import com.prettygoodcomputing.m4.testing.Covers
 import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,7 +31,7 @@ import org.robolectric.android.controller.ServiceController
 
 /**
  * The service's start commands on Robolectric: an exit made before the service took M4's start stops it 10 s after it
- * starts, unless a screen opened since (P4-D58); a start M4 didn't send, with any action or none, goes to the foreground
+ * starts, unless a screen opened since (P4-D58), or later once a file action still running has ended; a start M4 didn't send, with any action or none, goes to the foreground
  * and stops at once when nothing needs the service, and keeps the idle notification in the foreground when M4 started
  * it or its screen is started (P4-D115).
  */
@@ -85,6 +92,29 @@ class PlaybackServiceStartTest {
         assertFalse(shadow.isStoppedBySelf)
         idle(200)
         assertTrue("the start didn't cancel the exit's stop", shadow.isStoppedBySelf)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    @Covers(245)
+    fun anExitsStopWaitsForARunningFileAction() {
+        val scheduler = TestCoroutineScheduler()
+        CoroutineScope(StandardTestDispatcher(scheduler)).launch(start = CoroutineStart.UNDISPATCHED) {
+            M4Application.listActions.delete(emptyList())
+        }
+        assertTrue(M4Application.listActions.isRunning)
+        val controller = service(m4sStart()).startCommand(0, 1)
+        val shadow = shadowOf(controller.get())
+        PlaybackService.stopLater()
+
+        idle(PlaybackRules.STOP_FOREGROUND_SERVICE_DELAY_LONG * 3)
+        assertFalse("still running", shadow.isStoppedBySelf)
+        assertFalse("still in the foreground", shadow.isForegroundStopped)
+
+        scheduler.advanceUntilIdle()
+        assertFalse(M4Application.listActions.isRunning)
+        idle(PlaybackRules.STOP_FOREGROUND_SERVICE_DELAY_LONG)
+        assertTrue("stopped once the action ended", shadow.isStoppedBySelf)
     }
 
     @Test

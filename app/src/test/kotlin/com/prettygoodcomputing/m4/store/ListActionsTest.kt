@@ -128,6 +128,23 @@ class ListActionsTest {
         job.join()
     }
 
+    @Test
+    fun anActionWhoseScreenClosesRunsToItsEndAndSavesItsRecords() = runTest {
+        write("a.mp4")
+        lists.refresh(folderT)
+        files.save()
+        val job = launch { actions.delete(listOf(urlT("a.mp4"))) }
+        runCurrent()
+        assertTrue(actions.isRunning)
+
+        job.cancel()
+        job.join()
+
+        assertFalse(actions.isRunning)
+        assertEquals(emptyList<String>(), names())
+        assertTrue("saved", FileItemStore(stores) { 1_000L }[urlT("a.mp4")].deleted)
+    }
+
     // the player's counts line reads the playing file's folder's cached list: a streaming folder's is kept under its link
     // and name, which the file's URL doesn't give
     @Test
