@@ -60,6 +60,7 @@ class FoldersActivity : ComponentActivity() {
 
     // setActivityResult, on every change as in K4, and again after a turn of the phone
     private fun setFoldersResult() {
+        M4Application.folderSettings.setSelectedFolders(model.folders.toList())
         setResult(RESULT_OK, Intent().putExtra(EXTRA_SELECTED_FOLDERS, model.folders.toTypedArray()))
     }
 

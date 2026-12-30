@@ -150,6 +150,16 @@ class FoldersActivityTest {
     }
 
     @Test
+    @Covers(296)
+    fun aChangeIsSavedBeforeTheScreenIsLeft() {
+        launch(folderT).use { scenario ->
+            scenario.pick(folderU)
+
+            assertEquals(listOf(folderT, folderU), M4Application.folderSettings.selectedFolders())
+        }
+    }
+
+    @Test
     fun leavingWithNothingChangedGivesNoFolders() {
         launch(folderT, folderU).use { scenario ->
             scenario.pick(folderU)

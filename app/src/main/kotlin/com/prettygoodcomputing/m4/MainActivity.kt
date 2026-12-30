@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Rational
 import android.view.Display
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
     // App.mute: the music stream to 0, with Android's volume panel when showUi
     internal var mute: (showUi: Boolean) -> Unit = { showUi -> muteMusic(this, showUi) }
 
-    // mScreenOffBroadcastReceiver: the screen turned off while the blank screen shows closes M4, keeping deleted records
+    // mScreenOffBroadcastReceiver: the screen turned off closes M4, where K4 closes only while its blank screen shows
     private var screenOffReceiver: BroadcastReceiver? = null
 
     // PlayerController.interactive = true, the player's file counted as touched
@@ -648,15 +649,16 @@ class MainActivity : ComponentActivity() {
         M4Application.fileItems.save()
     }
 
-    // registered from onStart until it fires or the screen is destroyed
+    // registered from onStart until it closes M4 or the screen is destroyed
     private fun registerScreenOffReceiver() {
         if (screenOffReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (!blankScreen.isShown) return
+                if (isFinishing || getSystemService(PowerManager::class.java).isInteractive) return
                 blankScreen.remove()
                 unregisterScreenOffReceiver()
-                exitApp(removeDeleted = false)
+                M4Application.streamingServer.refreshAsync()
+                if (player != null) leavePlayer() else exitApp(removeDeleted = false)
             }
         }
         ContextCompat.registerReceiver(this, receiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_EXPORTED)

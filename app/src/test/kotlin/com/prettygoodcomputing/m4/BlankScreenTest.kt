@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.os.Looper
+import android.os.PowerManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
@@ -33,8 +34,8 @@ import org.robolectric.annotation.Config
 /**
  * K4's blank screen on Robolectric, shown over MainActivity's list as its toolbar and volume keys show it
  * (ListBlankTest): it fades in over 200 ms and mutes the music stream without the volume panel; a double tap or a swipe
- * of more than 48 dp closes M4 keeping deleted records, as K4's exitApp(), and so does the screen turning off while it
- * shows (BlankScreenOffTest on a device); a long press, or coming back to M4, removes it. File names are synthetic.
+ * of more than 48 dp closes M4 keeping deleted records, as K4's exitApp(), and so does the screen turning off
+ * (ScreenOffTest); a long press, or coming back to M4, removes it. File names are synthetic.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w800dp-h400dp-land-xhdpi")
@@ -183,17 +184,15 @@ class BlankScreenTest {
 
     @Test
     @Covers(296)
-    fun theScreenTurningOffClosesM4KeepingDeletedRecordsOnlyWhileTheBlankScreenShows() {
+    fun theScreenTurningOffClosesM4KeepingDeletedRecords() {
         keepDeletedRecord()
-        screenOff()
-        assertFalse("no blank screen, no close", activity.isFinishing)
-
         show()
         screenOff()
         assertClosedKeepingDeletedRecords()
     }
 
     private fun screenOff() {
+        shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(false)
         context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
         idle()
     }
