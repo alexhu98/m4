@@ -17,6 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -34,7 +35,8 @@ class VoiceModeTest {
     private var release: () -> Unit = {}
 
     private class Samples : TeeAudioProcessor.AudioBufferSink {
-        private val samples = ArrayList<Short>()
+        private val samples = ShortArray(SAMPLES)
+        private var kept = 0
 
         @Volatile
         var channels = 0
@@ -43,16 +45,16 @@ class VoiceModeTest {
         @Synchronized
         override fun flush(sampleRateHz: Int, channelCount: Int, encoding: @C.PcmEncoding Int) {
             channels = channelCount
-            samples.clear()
+            kept = 0
         }
 
         @Synchronized
         override fun handleBuffer(buffer: ByteBuffer) {
-            while (buffer.hasRemaining()) samples += buffer.short
+            while (kept < SAMPLES && buffer.hasRemaining()) samples[kept++] = buffer.short
         }
 
         @Synchronized
-        fun first(count: Int): ShortArray = samples.take(count).toShortArray()
+        fun first(): ShortArray = samples.copyOf(kept)
     }
 
     private val log = M4Application.log
@@ -88,9 +90,9 @@ class VoiceModeTest {
     fun normalizePlaysTheCentreInFullAndTheOtherFiveAt15PercentFromTheStart() {
         play(EffectsMode.NORMALIZE)
         assertEquals("voice mode from Android 9", AudioEffects.isSupported(), voice.on)
-        val input = before.first(SAMPLES)
-        val output = after.first(SAMPLES)
-        assertEquals("a second of sound", SAMPLES, output.size)
+        val input = before.first()
+        val output = after.first()
+        assertEquals("samples kept", SAMPLES, output.size)
         assertEquals("in the chain for 6 channels only", before.channels == 6, voice.isActive)
         if (before.channels != 6 || !AudioEffects.isSupported()) {
             assertArrayEquals(input, output)
@@ -107,9 +109,11 @@ class VoiceModeTest {
     @Covers(417)
     fun withAudioEffectsOffEverySampleIsUnchanged() {
         play(EffectsMode.OFF)
-        val output = after.first(SAMPLES)
-        assertEquals("a second of sound", SAMPLES, output.size)
-        assertArrayEquals(before.first(SAMPLES), output)
+        assertFalse("voice mode off", voice.on)
+        assertEquals("in the chain for 6 channels only", before.channels == 6, voice.isActive)
+        val output = after.first()
+        assertEquals("samples kept", SAMPLES, output.size)
+        assertArrayEquals(before.first(), output)
     }
 
     @Test
@@ -119,7 +123,6 @@ class VoiceModeTest {
         val log = M4Log({ _, tag, message, _ -> logged += "$tag $message" }, true, ErrorReporter { _, _ -> }, { 0L })
         val voice = VoiceProcessor(log)
         val folder = FolderUrls.parseSelectedFolder(url)
-        M4Application.folderSettings.setAudioEffectsMode(folder, EffectsMode.LOUD)
         val engine = device.onMain {
             PlayerEngine(
                 device.context,
@@ -135,6 +138,7 @@ class VoiceModeTest {
             device.onMain { engine.release() }
             M4Application.folderSettings.setAudioEffectsMode(folder, EffectsMode.OFF)
         }
+        M4Application.folderSettings.setAudioEffectsMode(folder, EffectsMode.LOUD)
         device.onMain { engine.open(url, listOf(url)) }
         device.waitFor("playing") { engine.player.isPlaying && engine.player.currentPosition > 0 }
         val formats = logged.filter { it.startsWith("VoiceProcessor onConfigure()") }

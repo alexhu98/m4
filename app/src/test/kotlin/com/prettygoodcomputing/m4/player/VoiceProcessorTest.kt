@@ -135,7 +135,7 @@ class VoiceProcessorTest {
         voice.on = true
         val played = play(frames(4_801))
         assertEquals(5_750, played[2_399 * 6].toInt())
-        assertTrue("still fading a frame before the end", played[4_760 * 6] > 1_500)
+        assertTrue("still fading a frame before the end", played[4_798 * 6] > 1_500)
         assertEquals(1_500, played[4_799 * 6].toInt())
         assertEquals(1_500, played[4_800 * 6].toInt())
     }
