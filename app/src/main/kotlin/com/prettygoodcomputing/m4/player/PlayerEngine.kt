@@ -158,7 +158,8 @@ class PlayerEngine(
     private val timers: Timers = ClockTimers(),
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     maxMemory: Long = Runtime.getRuntime().maxMemory(),
-    builder: ExoPlayer.Builder = ExoPlayer.Builder(context, ScanSwitchRenderersFactory(context)),
+    voice: VoiceProcessor = VoiceProcessor(log),
+    builder: ExoPlayer.Builder = ExoPlayer.Builder(context, ScanSwitchRenderersFactory(context, voice)),
     private val servers: StreamingServer? = null,
     private val musicVolume: () -> Int = {
         context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -183,7 +184,7 @@ class PlayerEngine(
         .setSeekParameters(SeekParameters.NEXT_SYNC)
         .build()
 
-    private val effects = AudioEffects(context, player, settings, log, timers, elapsedRealtime, effectsSupported, newDynamics)
+    private val effects = AudioEffects(context, player, voice, settings, log, timers, elapsedRealtime, effectsSupported, newDynamics)
 
     var playlistChangeListener: ((String) -> Unit)? = null
 

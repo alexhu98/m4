@@ -12,19 +12,19 @@ class FeatureListTest {
 
     @Test
     fun everyRowIsNumberedOnce() {
-        assertEquals((1..416).toList(), features.map { it.n })
+        assertEquals((1..417).toList(), features.map { it.n })
     }
 
     @Test
     fun picksMatchThePlan() {
         val picks = features.groupingBy { it.pick }.eachCount()
-        assertEquals(mapOf("port" to 375, "later" to 1, "drop" to 40), picks)
+        assertEquals(mapOf("port" to 376, "later" to 1, "drop" to 40), picks)
     }
 
     @Test
     fun everyPortedRowHasPhaseAndTestType() {
         val ported = features.filter { it.pick == "port" }
-        val wrong = ported.filterNot { it.phase in 0..9 && it.test in setOf("U", "R", "C", "E", "D", "M") }
+        val wrong = ported.filterNot { it.phase in 0..10 && it.test in setOf("U", "R", "C", "E", "D", "M") }
         assertEquals(emptyList<Int>(), wrong.map { it.n })
     }
 

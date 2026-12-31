@@ -31,12 +31,14 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
  * sound starts and rises over 200 ms (row 232). While the effect is wanted but not on for 100 ms, a volume under full
  * is held at silence (row 237), and when the effect turns off under full volume, the player is held silent for 100 ms
  * before it does; 500 ms after an output comes or goes, the effect's channel count is checked, and a change rebuilds
- * it, held silent until the new one settles (row 238). Timers run on the player's clock; call it on the player's looper.
+ * it, held silent until the new one settles (row 238). While the effect is wanted, on yet or not, 5.1 sound plays in
+ * voice mode, unless it couldn't attach (row 417). Timers run on the player's clock; call it on the player's looper.
  */
 @OptIn(UnstableApi::class)
 class AudioEffects(
     context: Context,
     private val player: ExoPlayer,
+    private val voice: VoiceProcessor,
     private val settings: FolderSettings,
     private val log: M4Log,
     private val timers: Timers,
@@ -263,6 +265,7 @@ class AudioEffects(
         val volume = mediaVolume * fadeGain
         val plan = AudioEffectSettings.plan(effectsMode, volume, dynamics != null)
         val wanted = supported && !attachFailed && effectsMode != EffectsMode.OFF
+        voice.on = wanted
         val turningOff = dynamics != null && appliedPlan?.enabled == true && !plan.enabled
         if (!turningOff) {
             cancelEffectOffHold()

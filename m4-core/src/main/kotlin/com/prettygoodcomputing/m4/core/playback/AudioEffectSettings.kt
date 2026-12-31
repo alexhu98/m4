@@ -5,7 +5,8 @@ import kotlin.math.log10
 /**
  * K4's Audio Effects numbers (AudioEffectSettings.kt): the DynamicsProcessing plan for each mode (row 235), with the
  * media volume, quiet or faded, folded into the effect's gain while it is on (row 236), the modes' stored values,
- * the silence held until the effect settles and the fade-in's curve.
+ * the silence held until the effect settles and the fade-in's curve. M4's own voice mode for 5.1 sound (row 417) adds
+ * the level of the channels beside the centre and its fade.
  */
 object AudioEffectSettings {
 
@@ -30,6 +31,8 @@ object AudioEffectSettings {
     const val LOUD_LIMITER_THRESHOLD_DB = -6f
     const val FADE_IN_MS = 200f
     const val FADE_IN_STEP_MS = 20L
+    const val VOICE_OTHERS_GAIN = 0.15f
+    const val VOICE_FADES_PER_SECOND = 10
 
     data class Compressor(
         val thresholdDb: Float,
@@ -94,6 +97,9 @@ object AudioEffectSettings {
         val progress = (elapsedMs / FADE_IN_MS).coerceIn(0f, 1f)
         return progress * progress
     }
+
+    fun voiceOthersGain(fadedFrames: Int, fadeFrames: Int): Float =
+        VOICE_OTHERS_GAIN + (1f - VOICE_OTHERS_GAIN) * (fadeFrames - fadedFrames) / fadeFrames
 
     fun toDb(volume: Float): Float = if (volume <= 0f) MIN_GAIN_DB else (20f * log10(volume)).coerceAtLeast(MIN_GAIN_DB)
 }

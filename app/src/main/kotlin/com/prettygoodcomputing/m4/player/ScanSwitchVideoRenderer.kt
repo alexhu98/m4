@@ -5,11 +5,14 @@ import android.os.Handler
 import androidx.annotation.OptIn
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.container.NalUnitUtil
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
@@ -66,9 +69,25 @@ class ScanSwitchVideoRenderer(builder: MediaCodecVideoRenderer.Builder) : MediaC
     }
 }
 
-/** Media3's default renderers with [ScanSwitchVideoRenderer] in place of its video renderer. */
+/**
+ * Media3's default renderers with [ScanSwitchVideoRenderer] in place of its video renderer and [audioProcessors] in its
+ * audio sink.
+ */
 @OptIn(UnstableApi::class)
-class ScanSwitchRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+class ScanSwitchRenderersFactory(
+    context: Context,
+    private vararg val audioProcessors: AudioProcessor,
+) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+    ): AudioSink = DefaultAudioSink.Builder(context)
+        .setEnableFloatOutput(enableFloatOutput)
+        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+        .setAudioProcessors(audioProcessors)
+        .build()
+
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,

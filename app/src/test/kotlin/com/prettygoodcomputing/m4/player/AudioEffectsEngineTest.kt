@@ -29,6 +29,7 @@ import com.prettygoodcomputing.m4.testing.FakeTimers
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +74,10 @@ class AudioEffectsEngineTest {
 
     // the effect's plans and the player's volumes in the order they came
     private val events = mutableListOf<String>()
+
+    // voice mode as each effect was made and released
+    private val voiceAtRebuild = mutableListOf<Boolean>()
+    private val voice = VoiceProcessor(log)
     private val soundStarts = mutableListOf<Long>()
     private lateinit var engine: PlayerEngine
     private val player get() = engine.player
@@ -92,6 +97,7 @@ class AudioEffectsEngineTest {
 
         override fun release() {
             released = true
+            voiceAtRebuild += voice.on
         }
 
         val enabledAt: Long? get() = plans.firstOrNull { it.second.enabled }?.first
@@ -109,10 +115,12 @@ class AudioEffectsEngineTest {
             endCloser = PlaylistEndCloser(FakeTimers()) {},
             timers = ClockTimers(clock, Looper.getMainLooper()),
             elapsedRealtime = clock::elapsedRealtime,
+            voice = voice,
             builder = ExoPlayer.Builder(context, renderers).setClock(clock),
             mediaVolume = { mediaVolume },
             effectsSupported = supported,
             newDynamics = {
+                voiceAtRebuild += voice.on
                 if (attachFails > 0) {
                     attachFails--
                     throw RuntimeException("AudioEffect: attach failed")
@@ -447,6 +455,80 @@ class AudioEffectsEngineTest {
         playing(a)
         assertFadesInFrom(soundStarts.last(), 0.05f)
         assertTrue("no effect", effects.isEmpty())
+    }
+
+    @Test
+    @Covers(417)
+    fun voiceModeIsOnForNormalizeAndLoudFromBeforeTheFirstSound() {
+        for (mode in EffectsMode.entries) {
+            newEngine()
+            val a = long("a.mp4")
+            setMode(a, mode)
+            engine.open(a, listOf(a))
+            assertEquals("$mode, before the sound starts", mode != EffectsMode.OFF, voice.on)
+            run(player).untilState(Player.STATE_READY)
+            soundStarts()
+            assertEquals("$mode, once it plays", mode != EffectsMode.OFF, voice.on)
+            engine.release()
+        }
+    }
+
+    @Test
+    @Covers(417)
+    fun voiceModeFollowsTheFoldersModeWhilePlayingAndTheNextFiles() {
+        newEngine()
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        playing(a, b)
+        assertFalse(voice.on)
+        setMode(a, EffectsMode.LOUD)
+        runMainLooperUntil { voice.on }
+        setMode(a, EffectsMode.OFF)
+        runMainLooperUntil { !voice.on }
+        setMode(a, EffectsMode.NORMALIZE)
+        runMainLooperUntil { voice.on }
+
+        engine.playNext()
+        assertEquals(b, engine.url)
+        assertFalse("the next file's folder is Off", voice.on)
+        engine.playPrevious()
+        assertEquals(a, engine.url)
+        assertTrue("back in the Normalize folder", voice.on)
+    }
+
+    @Test
+    @Covers(417)
+    fun voiceModeStaysOffWithoutTheEffect() {
+        newEngine(supported = false)
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a)
+        assertFalse("before Android 9", voice.on)
+        engine.release()
+
+        attachFails = 1
+        newEngine()
+        engine.open(a, listOf(a))
+        assertTrue("wanted until the effect fails", voice.on)
+        run(player).untilState(Player.STATE_READY)
+        soundStarts()
+        assertTrue(effects.isEmpty())
+        assertFalse("the effect couldn't attach", voice.on)
+    }
+
+    @Test
+    @Covers(417)
+    fun voiceModeStaysOnWhileAChannelChangeRebuildsTheEffect() {
+        newEngine()
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a)
+        outputChannels = 6
+        val headphones = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES).build()
+        audio.addOutputDevice(headphones, true)
+        runMainLooperUntil { effects.size == 2 }
+        assertEquals("made, released, made again", listOf(true, true, true), voiceAtRebuild)
+        assertTrue(voice.on)
     }
 
     @Test

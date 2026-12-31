@@ -2,6 +2,7 @@ package com.prettygoodcomputing.m4.player
 
 import android.os.SystemClock
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import com.prettygoodcomputing.m4.M4Application
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
@@ -10,11 +11,17 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * An engine of its own on the main looper, playing the clip in the folder mode given, with the device's own
+ * An engine of its own on the main looper, on the voice processor and player builder given, playing the clip in the
+ * folder mode given, with the device's own
  * DynamicsProcessing behind a wrapper that records, on the phone's clock, when each effect was made, when it was first
  * told to switch on and every channel count read from it; the player's volumes are recorded likewise.
  */
-class EffectsPlayer(private val device: DeviceSupport, mediaVolume: Float) {
+class EffectsPlayer(
+    private val device: DeviceSupport,
+    mediaVolume: Float,
+    voice: VoiceProcessor = VoiceProcessor(M4Application.log),
+    builder: ExoPlayer.Builder = ExoPlayer.Builder(device.context, ScanSwitchRenderersFactory(device.context, voice)),
+) {
     class RecordingDynamics(private val inner: AudioEffects.Dynamics) : AudioEffects.Dynamics {
         val createdAt = SystemClock.elapsedRealtime()
         val channelReads = CopyOnWriteArrayList<Pair<Long, Int>>()
@@ -53,6 +60,8 @@ class EffectsPlayer(private val device: DeviceSupport, mediaVolume: Float) {
             resolve = { it },
             log = M4Application.log,
             endCloser = PlaylistEndCloser(ClockTimers()) {},
+            voice = voice,
+            builder = builder,
             mediaVolume = { mediaVolume },
             newDynamics = {
                 attachTries++
