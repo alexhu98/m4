@@ -11,10 +11,10 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * An engine of its own on the main looper, on the voice processor and player builder given, playing the clip in the
- * folder mode given, with the device's own DynamicsProcessing behind a wrapper that records, on the phone's clock, when
- * each effect was made, when it was first told to switch on and every channel count read from it, and every plan it was
- * sent; the player's volumes are recorded likewise.
+ * An engine of its own on the main looper, on the voice processor and player builder given, playing a clip, or a
+ * playlist of clips, in the folder mode given, with the device's own DynamicsProcessing behind a wrapper that records,
+ * on the phone's clock, when each effect was made, when it was first told to switch on and every channel count read
+ * from it, and, in order, every plan it was sent; the player's volumes are recorded on the phone's clock too.
  */
 class EffectsPlayer(
     private val device: DeviceSupport,
