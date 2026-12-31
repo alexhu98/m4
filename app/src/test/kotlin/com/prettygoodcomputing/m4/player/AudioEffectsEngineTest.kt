@@ -2,13 +2,16 @@ package com.prettygoodcomputing.m4.player
 
 import android.content.Context
 import android.media.AudioDeviceInfo
+import android.media.AudioFormat
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.test.utils.FakeAudioRenderer
 import androidx.media3.test.utils.FakeClock
 import androidx.media3.test.utils.FakeVideoRenderer
@@ -42,7 +45,8 @@ import org.robolectric.shadows.AudioDeviceInfoBuilder
 /**
  * The engine's Audio Effects on Robolectric: Media3's fake renderers and a fake clock drive the player, the fade's steps
  * and the effect's timers, and a fake effect stands in for DynamicsProcessing, so its channel count can change. The
- * 16 min clip has no sound track, so the sound starting is sent to the player's analytics as its audio sink would.
+ * 16 min clip has no sound track, so the audio output made and the sound starting are sent to the player's analytics as
+ * its audio sink would.
  * Every volume the player takes is recorded with the fake clock's time.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -171,9 +175,21 @@ class AudioEffectsEngineTest {
         return soundStarts.last()
     }
 
-    private fun playing(vararg urls: String): String {
+    // the audio sink's output for a file's sound, made before the sound starts
+    private fun outputMade(channelConfig: Int, encoding: Int = C.ENCODING_PCM_16BIT) {
+        player.analyticsCollector.onAudioTrackInitialized(AudioSink.AudioTrackConfig(encoding, 48_000, channelConfig, false, false, 96_000))
+    }
+
+    private fun assertCompresses(ratio: Float, postGainDb: Float, plan: AudioEffectSettings.Plan?) {
+        assertEquals("ratio", ratio, plan!!.compressor.ratio)
+        assertEquals("gain", postGainDb, plan.postGainDb)
+        assertTrue("on", plan.enabled)
+    }
+
+    private fun playing(vararg urls: String, channelConfig: Int? = null): String {
         engine.open(urls[0], urls.toList())
         run(player).untilState(Player.STATE_READY)
+        channelConfig?.let { outputMade(it) }
         soundStarts()
         return urls[0]
     }
@@ -529,6 +545,127 @@ class AudioEffectsEngineTest {
         runMainLooperUntil { effects.size == 2 }
         assertEquals("made, released, made again", listOf(true, true, true), voiceAtRebuild)
         assertTrue(voice.on)
+    }
+
+    @Test
+    @Covers(417)
+    fun a51FileCompressesGentlyFromItsFirstPlanInBothModes() {
+        newEngine()
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a, channelConfig = AudioFormat.CHANNEL_OUT_5POINT1)
+        val effect = effects.single()
+        runMainLooperUntil { player.volume == 1f && effect.lastPlan?.postGainDb == 26.7f }
+        assertCompresses(3f, 26.7f, effect.lastPlan)
+
+        setMode(a, EffectsMode.LOUD)
+        runMainLooperUntil { effect.lastPlan?.postGainDb == 43.7f }
+        assertEquals("never the other sounds' compressor", setOf(3f), effect.plans.map { it.second.compressor.ratio }.toSet())
+
+        setMode(a, EffectsMode.OFF)
+        runMainLooperUntil { effect.lastPlan?.enabled == false }
+        assertEquals(AudioEffectSettings.plan(EffectsMode.OFF, 1f, true), effect.lastPlan)
+    }
+
+    @Test
+    @Covers(417)
+    fun movesBetweenA51AndAStereoFileChangeTheCompressorWhileSilentAndKeepTheEffectOn() {
+        newEngine()
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        setMode(a, EffectsMode.LOUD)
+        setMode(b, EffectsMode.LOUD)
+        playing(a, b, channelConfig = AudioFormat.CHANNEL_OUT_5POINT1)
+        val effect = effects.single()
+        runMainLooperUntil { effect.lastPlan?.postGainDb == 43.7f }
+        runFor(300L)
+
+        fun move(to: () -> Unit, channelConfig: Int, ratio: Float, postGainDb: Float) {
+            effect.plans.clear()
+            to()
+            outputMade(channelConfig)
+            soundStarts()
+            runMainLooperUntil { effect.lastPlan?.postGainDb == postGainDb }
+            runFor(300L)
+            assertCompresses(ratio, postGainDb, effect.lastPlan)
+            assertTrue("the effect stays on", effect.plans.all { it.second.enabled })
+            val audible = effect.plans.filter { it.second.postGainDb > 0f }
+            assertEquals("the file's own compressor once it sounds", setOf(ratio), audible.map { it.second.compressor.ratio }.toSet())
+        }
+        move(engine::playNext, AudioFormat.CHANNEL_OUT_STEREO, 5.5f, 48f)
+        move(engine::playPrevious, AudioFormat.CHANNEL_OUT_5POINT1, 3f, 43.7f)
+        assertEquals(1, effects.size)
+        assertFalse(effect.released)
+    }
+
+    @Test
+    @Covers(417)
+    fun anOutputChangeWhilePlayingChangesOnlyTheCompressorAndItsGain() {
+        newEngine()
+        mediaVolume = 0.05f
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        playing(a, channelConfig = AudioFormat.CHANNEL_OUT_STEREO)
+        val effect = effects.single()
+        val quietDb = AudioEffectSettings.toDb(0.05f)
+        runMainLooperUntil { player.volume == 1f && effect.lastPlan?.postGainDb == 31f + quietDb }
+        runFor(300L)
+
+        for ((channelConfig, ratio, gainDb) in listOf(
+            Triple(AudioFormat.CHANNEL_OUT_5POINT1, 3f, 26.7f),
+            Triple(AudioFormat.CHANNEL_OUT_STEREO, 5.5f, 31f),
+        )) {
+            events.clear()
+            outputMade(channelConfig)
+            runMainLooperUntil { effect.lastPlan?.compressor?.ratio == ratio }
+            runFor(300L)
+            assertCompresses(ratio, gainDb + quietDb, effect.lastPlan)
+            assertEquals("one plan and no silence", listOf("effect on"), events)
+        }
+        assertEquals(1, effects.size)
+    }
+
+    @Test
+    @Covers(417)
+    fun theNext51FileOnTheSameOutputAndARebuiltEffectKeepTheGentleCompressor() {
+        newEngine()
+        val a = long("a.mp4")
+        val b = long("b.mp4")
+        setMode(a, EffectsMode.NORMALIZE)
+        setMode(b, EffectsMode.LOUD)
+        playing(a, b, channelConfig = AudioFormat.CHANNEL_OUT_5POINT1)
+        engine.playNext()
+        soundStarts()
+        runMainLooperUntil { effects.single().lastPlan?.postGainDb == 43.7f }
+
+        outputChannels = 6
+        val headphones = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES).build()
+        audio.addOutputDevice(headphones, true)
+        runMainLooperUntil { effects.size == 2 && effects[1].lastPlan != null }
+        assertCompresses(3f, 43.7f, effects[1].lastPlan)
+    }
+
+    @Test
+    @Covers(417)
+    fun onlySixChannelsOfPcmCompressGently() {
+        newEngine()
+        val a = long("a.mp4")
+        setMode(a, EffectsMode.LOUD)
+        playing(a, channelConfig = AudioFormat.CHANNEL_OUT_5POINT1)
+        val effect = effects.single()
+        val others = listOf(
+            AudioFormat.CHANNEL_OUT_MONO to C.ENCODING_PCM_16BIT,
+            AudioFormat.CHANNEL_OUT_STEREO to C.ENCODING_PCM_16BIT,
+            AudioFormat.CHANNEL_OUT_7POINT1_SURROUND to C.ENCODING_PCM_16BIT,
+            AudioFormat.CHANNEL_OUT_5POINT1 to C.ENCODING_AC3,
+        )
+        for ((channelConfig, encoding) in others) {
+            outputMade(AudioFormat.CHANNEL_OUT_5POINT1)
+            runMainLooperUntil { effect.lastPlan?.postGainDb == 43.7f }
+            outputMade(channelConfig, encoding)
+            runMainLooperUntil { effect.lastPlan?.postGainDb == 48f }
+            assertCompresses(5.5f, 48f, effect.lastPlan)
+        }
     }
 
     @Test

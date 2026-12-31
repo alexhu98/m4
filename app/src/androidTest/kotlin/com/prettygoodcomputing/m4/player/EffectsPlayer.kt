@@ -13,8 +13,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * An engine of its own on the main looper, on the voice processor and player builder given, playing the clip in the
  * folder mode given, with the device's own DynamicsProcessing behind a wrapper that records, on the phone's clock, when
- * each effect was made, when it was first told to switch on and every channel count read from it; the player's volumes
- * are recorded likewise.
+ * each effect was made, when it was first told to switch on and every channel count read from it, and every plan it was
+ * sent; the player's volumes are recorded likewise.
  */
 class EffectsPlayer(
     private val device: DeviceSupport,
@@ -29,8 +29,9 @@ class EffectsPlayer(
         @Volatile
         var enabledAt: Long? = null
 
-        @Volatile
-        var lastPlan: AudioEffectSettings.Plan? = null
+        val plans = CopyOnWriteArrayList<AudioEffectSettings.Plan>()
+
+        val lastPlan: AudioEffectSettings.Plan? get() = plans.lastOrNull()
 
         override val channelCount: Int
             get() = inner.channelCount.also { channelReads += SystemClock.elapsedRealtime() to it }
@@ -39,7 +40,7 @@ class EffectsPlayer(
         override fun apply(plan: AudioEffectSettings.Plan) {
             if (plan.enabled && enabledAt == null) enabledAt = SystemClock.elapsedRealtime()
             inner.apply(plan)
-            lastPlan = plan
+            plans += plan
         }
 
         override fun release() = inner.release()
@@ -78,9 +79,9 @@ class EffectsPlayer(
 
     val player get() = engine.player
 
-    fun play(url: String, mode: EffectsMode) {
-        M4Application.folderSettings.setAudioEffectsMode(FolderUrls.parseSelectedFolder(url), mode)
-        device.onMain { engine.open(url, listOf(url)) }
+    fun play(url: String, mode: EffectsMode, files: List<String> = listOf(url)) {
+        files.forEach { M4Application.folderSettings.setAudioEffectsMode(FolderUrls.parseSelectedFolder(it), mode) }
+        device.onMain { engine.open(url, files) }
         device.waitFor("playing", ::state) { player.isPlaying && player.currentPosition > PLAYED_MS }
     }
 
@@ -88,9 +89,9 @@ class EffectsPlayer(
         "state ${player.playbackState}, playWhenReady ${player.playWhenReady}, error ${player.playerError}, " +
             "position ${player.currentPosition}, volume ${player.volume}, effects ${effects.size}, tries $attachTries"
 
-    fun release(url: String) {
+    fun release(vararg urls: String) {
         device.onMain { engine.release() }
-        M4Application.folderSettings.setAudioEffectsMode(FolderUrls.parseSelectedFolder(url), EffectsMode.OFF)
+        urls.forEach { M4Application.folderSettings.setAudioEffectsMode(FolderUrls.parseSelectedFolder(it), EffectsMode.OFF) }
     }
 
     private companion object {

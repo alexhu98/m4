@@ -23,7 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** K4's AudioEffectSettingsTest, its 13 cases copied, with M4's row 235 and 236 checks and the folder's mode. */
+/** K4's AudioEffectSettingsTest, its 13 cases copied, with M4's row 235, 236 and 417 checks and the folder's mode. */
 class AudioEffectSettingsTest {
 
     @Test
@@ -100,6 +100,29 @@ class AudioEffectSettingsTest {
         assertEquals(LOUD_POST_GAIN_DB, LOUD_PLAN.postGainDb, 0f)
         assertEquals(LOUD_PLAN.copy(postGainDb = NORMALIZE_POST_GAIN_DB), plan(EffectsMode.NORMALIZE, 1f, true))
         assertEquals(1f, LOUD_PLAN.playerVolume, 0f)
+    }
+
+    @Test
+    @Covers(417)
+    fun for51SoundNormalizeAndLoudCompressLessWithLessGainAndKeepTheRest() {
+        val gentler = LOUD_PLAN.copy(compressor = LOUD_PLAN.compressor.copy(ratio = 3f))
+        assertEquals(gentler.copy(postGainDb = 26.7f), plan(EffectsMode.NORMALIZE, 1f, true, is51 = true))
+        assertEquals(gentler.copy(postGainDb = 43.7f), plan(EffectsMode.LOUD, 1f, true, is51 = true))
+        for (volume in listOf(0f, 0.05f, 0.5f)) {
+            assertEquals(gentler.copy(postGainDb = 26.7f + toDb(volume)), plan(EffectsMode.NORMALIZE, volume, true, is51 = true))
+            assertEquals(gentler.copy(postGainDb = 43.7f + toDb(volume)), plan(EffectsMode.LOUD, volume, true, is51 = true))
+        }
+    }
+
+    @Test
+    @Covers(417)
+    fun for51SoundOffAndNoEffectPlayAsAnyOtherSound() {
+        for (volume in listOf(0.05f, 1f)) {
+            assertEquals(plan(EffectsMode.OFF, volume, true), plan(EffectsMode.OFF, volume, true, is51 = true))
+            EffectsMode.entries.forEach { mode ->
+                assertEquals(plan(mode, volume, false), plan(mode, volume, false, is51 = true))
+            }
+        }
     }
 
     @Test

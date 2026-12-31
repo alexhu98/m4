@@ -6,7 +6,8 @@ import kotlin.math.log10
  * K4's Audio Effects numbers (AudioEffectSettings.kt): the DynamicsProcessing plan for each mode (row 235), with the
  * media volume, quiet or faded, folded into the effect's gain while it is on (row 236), the modes' stored values,
  * the silence held until the effect settles and the fade-in's curve. M4's own voice mode for 5.1 sound (row 417) adds
- * the level of the channels beside the centre and its fade.
+ * the level of the channels beside the centre and its fade, and plays 5.1 sound through a gentler compressor with less
+ * gain after it, which keeps the voice about as loud.
  */
 object AudioEffectSettings {
 
@@ -31,7 +32,10 @@ object AudioEffectSettings {
     const val LOUD_LIMITER_THRESHOLD_DB = -6f
     const val FADE_IN_MS = 200f
     const val FADE_IN_STEP_MS = 20L
-    const val VOICE_OTHERS_GAIN = 0.15f
+    const val VOICE_RATIO = 3f
+    const val VOICE_NORMALIZE_POST_GAIN_DB = 26.7f
+    const val VOICE_LOUD_POST_GAIN_DB = 43.7f
+    const val VOICE_OTHERS_GAIN = 0.05f
     const val VOICE_FADES_PER_SECOND = 10
 
     data class Compressor(
@@ -70,19 +74,26 @@ object AudioEffectSettings {
 
     /**
      * Off, or no effect on this phone: the player plays at [mediaVolume]. Normalize and Loud: the player stays at full
-     * volume and [mediaVolume] comes off the effect's gain after the compressor.
+     * volume and [mediaVolume] comes off the effect's gain after the compressor, which is gentler for 5.1 sound.
      */
-    fun plan(mode: EffectsMode, mediaVolume: Float, effectAvailable: Boolean): Plan {
+    fun plan(mode: EffectsMode, mediaVolume: Float, effectAvailable: Boolean, is51: Boolean = false): Plan {
         if (mode == EffectsMode.OFF || !effectAvailable) {
             return EFFECT_OFF_PLAN.copy(playerVolume = mediaVolume)
         }
-        return LOUD_PLAN.copy(postGainDb = mode.postGainDb + toDb(mediaVolume))
+        val volumeDb = toDb(mediaVolume)
+        if (is51) {
+            return LOUD_PLAN.copy(
+                compressor = LOUD_PLAN.compressor.copy(ratio = VOICE_RATIO),
+                postGainDb = mode.voicePostGainDb + volumeDb,
+            )
+        }
+        return LOUD_PLAN.copy(postGainDb = mode.postGainDb + volumeDb)
     }
 
-    enum class EffectsMode(val prefValue: String, val postGainDb: Float) {
-        OFF("0", 0f),
-        NORMALIZE("5", NORMALIZE_POST_GAIN_DB),
-        LOUD("4", LOUD_POST_GAIN_DB),
+    enum class EffectsMode(val prefValue: String, val postGainDb: Float, val voicePostGainDb: Float) {
+        OFF("0", 0f, 0f),
+        NORMALIZE("5", NORMALIZE_POST_GAIN_DB, VOICE_NORMALIZE_POST_GAIN_DB),
+        LOUD("4", LOUD_POST_GAIN_DB, VOICE_LOUD_POST_GAIN_DB),
         ;
 
         fun next(): EffectsMode = entries[(ordinal + 1) % entries.size]

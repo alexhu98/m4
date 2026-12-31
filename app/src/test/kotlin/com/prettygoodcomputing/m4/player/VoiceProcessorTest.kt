@@ -56,10 +56,10 @@ class VoiceProcessorTest {
 
     @Test
     @Covers(417)
-    fun onFromTheFirstBufferPlaysTheCentreInFullAndTheOtherFiveAt15Percent() {
+    fun onFromTheFirstBufferPlaysTheCentreInFullAndTheOtherFiveAt5Percent() {
         voice.on = true
         start()
-        for ((full, lowered) in listOf(10_000 to 1_500, -10_000 to -1_500, 32_767 to 4_915, -32_768 to -4_915, 0 to 0)) {
+        for ((full, lowered) in listOf(10_000 to 500, -10_000 to -500, 32_767 to 1_638, -32_768 to -1_638, 0 to 0)) {
             assertArrayEquals("$full", frame(full, lowered), play(frames(1, full)))
         }
     }
@@ -71,11 +71,11 @@ class VoiceProcessorTest {
         play(frames(10))
         voice.on = true
         val played = play(frames(30)) + play(frames(1)) + play(frames(119))
-        assertArrayEquals(fade((1..150).map { 10_000 - 85 * minOf(it, 100) }), played)
-        assertEquals("halfway", 5_750, played[49 * 6].toInt())
+        assertArrayEquals(fade((1..150).map { 10_000 - 95 * minOf(it, 100) }), played)
+        assertEquals("halfway", 5_250, played[49 * 6].toInt())
 
         voice.on = false
-        assertArrayEquals(fade((1..120).map { 1_500 + 85 * minOf(it, 100) }), play(frames(120)))
+        assertArrayEquals(fade((1..120).map { 500 + 95 * minOf(it, 100) }), play(frames(120)))
     }
 
     @Test
@@ -84,9 +84,9 @@ class VoiceProcessorTest {
         start()
         play(frames(1))
         voice.on = true
-        assertArrayEquals(fade((1..40).map { 10_000 - 85 * it }), play(frames(40)))
+        assertArrayEquals(fade((1..40).map { 10_000 - 95 * it }), play(frames(40)))
         voice.on = false
-        assertArrayEquals(fade((1..50).map { 6_600 + 85 * minOf(it, 40) }), play(frames(50)))
+        assertArrayEquals(fade((1..50).map { 6_200 + 95 * minOf(it, 40) }), play(frames(50)))
     }
 
     @Test
@@ -97,7 +97,7 @@ class VoiceProcessorTest {
         pipeline.flush(StreamMetadata.DEFAULT)
         assertFalse("nothing to play yet", pipeline.output.hasRemaining())
         voice.on = true
-        assertArrayEquals(frame(10_000, 1_500), play(frames(1)))
+        assertArrayEquals(frame(10_000, 500), play(frames(1)))
 
         pipeline.flush(StreamMetadata.DEFAULT)
         voice.on = false
@@ -111,7 +111,7 @@ class VoiceProcessorTest {
         pipeline.reset()
         assertTrue(voice.on)
         start()
-        assertArrayEquals(frame(10_000, 1_500), play(frames(1)))
+        assertArrayEquals(frame(10_000, 500), play(frames(1)))
     }
 
     @Test
@@ -121,9 +121,9 @@ class VoiceProcessorTest {
         voice.on = true
         play(frames(20))
         pipeline.configure(AudioFormat(4_000, 6, C.ENCODING_PCM_16BIT))
-        assertArrayEquals(fade((21..60).map { 10_000 - 85 * it }), play(frames(40)))
+        assertArrayEquals(fade((21..60).map { 10_000 - 95 * it }), play(frames(40)))
         pipeline.configure(AudioFormat(1_000, 2, C.ENCODING_PCM_16BIT))
-        assertArrayEquals(fade((61..90).map { 10_000 - 85 * it }), play(frames(30)))
+        assertArrayEquals(fade((61..90).map { 10_000 - 95 * it }), play(frames(30)))
         pipeline.flush(StreamMetadata.DEFAULT)
         assertFalse(pipeline.isOperational)
     }
@@ -134,10 +134,10 @@ class VoiceProcessorTest {
         play(frames(1))
         voice.on = true
         val played = play(frames(4_801))
-        assertEquals(5_750, played[2_399 * 6].toInt())
-        assertTrue("still fading a frame before the end", played[4_798 * 6] > 1_500)
-        assertEquals(1_500, played[4_799 * 6].toInt())
-        assertEquals(1_500, played[4_800 * 6].toInt())
+        assertEquals(5_250, played[2_399 * 6].toInt())
+        assertTrue("still fading a frame before the end", played[4_798 * 6] > 500)
+        assertEquals(500, played[4_799 * 6].toInt())
+        assertEquals(500, played[4_800 * 6].toInt())
     }
 
     @Test

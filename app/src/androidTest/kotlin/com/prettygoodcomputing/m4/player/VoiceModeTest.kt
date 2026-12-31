@@ -25,8 +25,9 @@ import org.junit.runner.RunWith
 
 /**
  * Voice mode through the device's own AAC decoder and Media3's own audio sink: a 5.1 clip with its centre loudest, the
- * samples kept before and after the voice processor from the first one on. A decoder that hands over fewer than 6
- * channels must leave the processor out; the channel count is logged.
+ * samples kept before and after the voice processor from the first one on, and the plans the device's effect was sent
+ * at moves to a mono clip and back. A decoder that hands over fewer than 6 channels must leave the processor out and the
+ * effect as for any other sound; the channel count is logged.
  */
 @RunWith(AndroidJUnit4::class)
 class VoiceModeTest {
@@ -87,7 +88,7 @@ class VoiceModeTest {
 
     @Test
     @Covers(417)
-    fun normalizePlaysTheCentreInFullAndTheOtherFiveAt15PercentFromTheStart() {
+    fun normalizePlaysTheCentreInFullAndTheOtherFiveAt5PercentFromTheStart() {
         play(EffectsMode.NORMALIZE)
         assertEquals("voice mode from Android 9", AudioEffects.isSupported(), voice.on)
         val input = before.first()
@@ -101,7 +102,7 @@ class VoiceModeTest {
         val levels = (0 until 6).map { channel -> input.filterIndexed { i, _ -> i % 6 == channel }.sumOf { it.toLong() * it } }
         assertEquals("the centre is the loudest: $levels", 2, levels.indexOf(levels.max()))
         assertTrue("every channel sounds: $levels", levels.all { it > 0 })
-        val expected = ShortArray(SAMPLES) { if (it % 6 == 2) input[it] else Math.round(input[it] * 0.15f).toShort() }
+        val expected = ShortArray(SAMPLES) { if (it % 6 == 2) input[it] else Math.round(input[it] * 0.05f).toShort() }
         assertArrayEquals(expected, output)
     }
 
@@ -114,6 +115,35 @@ class VoiceModeTest {
         val output = after.first()
         assertEquals("samples kept", SAMPLES, output.size)
         assertArrayEquals(before.first(), output)
+    }
+
+    @Test
+    @Covers(417)
+    fun the51ClipCompressesGentlyAndTheMonoOneAsBeforeAtEveryMoveBetweenThem() {
+        val mono = device.clip("silence-1min.mp4", "mono.mp4")
+        val renderers = ScanSwitchRenderersFactory(device.context, TeeAudioProcessor(before), voice)
+        val effects = EffectsPlayer(device, mediaVolume = 1f, voice, ExoPlayer.Builder(device.context, renderers))
+        release = { effects.release(url, mono) }
+        effects.play(url, EffectsMode.NORMALIZE, listOf(url, mono))
+        if (!AudioEffects.isSupported()) {
+            assertEquals("no effect tried", 0, effects.attachTries)
+            return
+        }
+        val (ratio51, gain51) = if (before.channels == 6) 3f to 26.7f else 5.5f to 31f
+        fun waitForPlan(what: String, file: String, ratio: Float, gainDb: Float) = device.waitFor(what, { "${effects.state()}, ${effects.effects.lastOrNull()?.lastPlan}" }) {
+            val plan = effects.effects.lastOrNull()?.lastPlan
+            effects.engine.url == file && effects.player.isPlaying && plan?.compressor?.ratio == ratio && plan.postGainDb == gainDb
+        }
+        waitForPlan("the 5.1 clip", url, ratio51, gain51)
+        device.onMain { effects.engine.playNext() }
+        waitForPlan("a move to the mono clip", mono, 5.5f, 31f)
+        device.onMain { effects.engine.playPrevious() }
+        waitForPlan("a move back to the 5.1 clip", url, ratio51, gain51)
+        device.onMain { effects.player.seekTo(NEAR_END_MS) }
+        waitForPlan("the 5.1 clip flowing into the mono one", mono, 5.5f, 31f)
+
+        val plans = effects.effects.single().plans
+        assertTrue("never off once on: $plans", plans.dropWhile { !it.enabled }.all { it.enabled })
     }
 
     @Test
@@ -152,5 +182,6 @@ class VoiceModeTest {
 
         // under a second of either 6 or 2 channels at 48 kHz
         const val SAMPLES = 48_000
+        const val NEAR_END_MS = 18_000L
     }
 }

@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.audio.AudioSink
 import com.prettygoodcomputing.m4.core.M4Log
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings
 import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings.EffectsMode
@@ -32,7 +33,9 @@ import com.prettygoodcomputing.m4.core.store.FolderUrls
  * is held at silence (row 237), and when the effect turns off under full volume, the player is held silent for 100 ms
  * before it does; 500 ms after an output comes or goes, the effect's channel count is checked, and a change rebuilds
  * it, held silent until the new one settles (row 238). While the effect is wanted, on yet or not, 5.1 sound plays in
- * voice mode, unless it couldn't attach (row 417). Timers run on the player's clock; call it on the player's looper.
+ * voice mode, unless it couldn't attach, and through a gentler compressor than any other sound (row 417): the audio
+ * output made for the file tells whether its sound is 5.1. Timers run on the player's clock; call it on the player's
+ * looper.
  */
 @OptIn(UnstableApi::class)
 class AudioEffects(
@@ -66,6 +69,7 @@ class AudioEffects(
     private var mediaVolume = 1f
     private var folder: String? = null
     private var effectsMode = EffectsMode.OFF
+    private var is51 = false
     private var fadeGain = 1f
     private var fadeArmed = false
     private var fadeStartTime = 0L
@@ -95,6 +99,15 @@ class AudioEffects(
         }
     }
     private val analyticsListener = object : AnalyticsListener {
+        override fun onAudioTrackInitialized(eventTime: AnalyticsListener.EventTime, audioTrackConfig: AudioSink.AudioTrackConfig) {
+            val is51 = audioTrackConfig.encoding == C.ENCODING_PCM_16BIT &&
+                Integer.bitCount(audioTrackConfig.channelConfig) == VoiceProcessor.CHANNELS
+            if (is51 != this@AudioEffects.is51) {
+                this@AudioEffects.is51 = is51
+                apply()
+            }
+        }
+
         override fun onAudioPositionAdvancing(eventTime: AnalyticsListener.EventTime, playoutStartSystemTimeMs: Long) {
             ensureAttached()
             if (fadeArmed) {
@@ -263,7 +276,7 @@ class AudioEffects(
         val dynamics = dynamics
         val effectsMode = effectsMode
         val volume = mediaVolume * fadeGain
-        val plan = AudioEffectSettings.plan(effectsMode, volume, dynamics != null)
+        val plan = AudioEffectSettings.plan(effectsMode, volume, dynamics != null, is51)
         val wanted = supported && !attachFailed && effectsMode != EffectsMode.OFF
         voice.on = wanted
         val turningOff = dynamics != null && appliedPlan?.enabled == true && !plan.enabled
@@ -305,7 +318,7 @@ class AudioEffects(
             player.volume = playerVolume
         }
         if (log.verbose) {
-            log.v(TAG, "apply() pushed = ${appliedPlan === plan}, holding = $holding, fadeGain = $fadeGain, settled = $settled, mediaVolume = $mediaVolume, folder = $folder, effectsMode = $effectsMode, $plan")
+            log.v(TAG, "apply() pushed = ${appliedPlan === plan}, holding = $holding, fadeGain = $fadeGain, settled = $settled, mediaVolume = $mediaVolume, folder = $folder, effectsMode = $effectsMode, is51 = $is51, $plan")
         }
     }
 

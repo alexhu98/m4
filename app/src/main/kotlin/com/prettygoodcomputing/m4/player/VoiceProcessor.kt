@@ -11,7 +11,7 @@ import com.prettygoodcomputing.m4.core.playback.AudioEffectSettings
 import java.nio.ByteBuffer
 
 /**
- * Voice mode for 5.1 sound (row 417): while [on], the centre channel plays in full and the other five at 15%, 6 channels
+ * Voice mode for 5.1 sound (row 417): while [on], the centre channel plays in full and the other five at 5%, 6 channels
  * in and out. A switch while playing fades over 100 ms, and a file, a seek or a speed change starts in the balance [on]
  * asks for at its first buffer. Off, the samples pass through unchanged; any other format never enters it. [on] is set
  * on the player's looper, the rest runs on the playback thread.
@@ -63,9 +63,9 @@ class VoiceProcessor(private val log: M4Log) : BaseAudioProcessor() {
         output.flip()
     }
 
-    private companion object {
-        const val TAG = "VoiceProcessor"
+    companion object {
+        private const val TAG = "VoiceProcessor"
         const val CHANNELS = 6
-        const val CENTRE = 2
+        private const val CENTRE = 2
     }
 }
