@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.remote
 
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** Shell commands on the device under test, run as the shell user, and waiting for what they show. */
@@ -22,10 +23,10 @@ object DeviceShell {
 
     private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
 
-    fun waitFor(what: String, timeoutMillis: Long = 10000L, condition: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMillis
+    fun waitFor(what: String, timeoutMillis: Long = 10000L, state: () -> String = { "" }, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + timeoutMillis
         while (!condition()) {
-            check(System.currentTimeMillis() < end) { "timed out waiting for $what" }
+            check(SystemClock.elapsedRealtime() < end) { "timed out waiting for $what ${state()}".trim() }
             Thread.sleep(200)
         }
     }

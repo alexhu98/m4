@@ -70,9 +70,9 @@ class RemoteDialogA50Test {
             pairingCode = ""
         }
         val scenario = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
+        scenario.waitForLandscape()
         var configuration = Configuration()
         scenario.onActivity { configuration = Configuration(it.resources.configuration) }
-        assertEquals(Configuration.ORIENTATION_LANDSCAPE, configuration.orientation)
         assertEquals(A50Screen.DENSITY, configuration.densityDpi)
         assertEquals(fontScale, configuration.fontScale, 0f)
 

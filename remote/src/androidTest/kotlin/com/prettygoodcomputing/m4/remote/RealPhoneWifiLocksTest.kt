@@ -35,6 +35,7 @@ class RealPhoneWifiLocksTest {
         // a stub player on the phone, so turning face down blanks no real player and the Remote never searches for K4
         phone.settings.address = k4.address
         val scenario = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
+        scenario.waitForLandscape()
         fun covered(): Boolean {
             var covered = false
             scenario.onActivity { covered = it.model.control.covered }

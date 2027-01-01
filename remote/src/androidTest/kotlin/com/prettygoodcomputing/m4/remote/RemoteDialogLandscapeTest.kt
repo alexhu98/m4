@@ -1,6 +1,5 @@
 package com.prettygoodcomputing.m4.remote
 
-import android.content.res.Configuration
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -51,9 +50,7 @@ class RemoteDialogLandscapeTest {
             pairingCode = ""
         }
         val scenario = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
-        var orientation = 0
-        scenario.onActivity { orientation = it.resources.configuration.orientation }
-        assertEquals(Configuration.ORIENTATION_LANDSCAPE, orientation)
+        scenario.waitForLandscape()
 
         compose.onNodeWithText(context.getString(R.string.connection_message)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.pairing_code)).performTextInput("12a3456789")

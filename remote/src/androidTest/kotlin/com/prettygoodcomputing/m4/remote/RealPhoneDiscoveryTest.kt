@@ -32,7 +32,10 @@ class RealPhoneDiscoveryTest {
         scenario?.close()
     }
 
-    private fun launch() = ActivityScenario.launch(RemoteActivity::class.java).also { scenario = it }
+    private fun launch() = ActivityScenario.launch(RemoteActivity::class.java).also {
+        scenario = it
+        it.waitForLandscape()
+    }
 
     private fun <T> read(block: (RemoteActivity) -> T): T {
         var value: T? = null
