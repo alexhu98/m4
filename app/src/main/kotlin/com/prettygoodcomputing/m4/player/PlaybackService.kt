@@ -116,6 +116,7 @@ class PlaybackService : MediaLibraryService() {
         engine.player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = updateTapIntent()
         })
+        engine.player.addListener(SettledSeekListener(engine.player, handler, ::triggerNotificationUpdate))
         engine.seekRepeatListener = { session?.setSessionExtras(it.toBundle()) }
         engine.focusStopListener = {
             player.refresh()
