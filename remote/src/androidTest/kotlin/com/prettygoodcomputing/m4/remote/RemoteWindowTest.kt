@@ -1,6 +1,7 @@
 package com.prettygoodcomputing.m4.remote
 
 import android.app.KeyguardManager
+import android.content.res.Configuration
 import android.view.WindowManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -65,6 +66,9 @@ class RemoteWindowTest {
     private fun keepsScreenOn(activity: RemoteActivity) =
         activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
 
+    private fun isLandscape(activity: RemoteActivity) =
+        activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     // the window manager holds the screen awake for every visible window that asks to keep it on
     private fun screenHeldOn() = DeviceShell.section(DeviceShell.run("dumpsys power"), "Wake Locks:").any {
         it.contains("SCREEN_BRIGHT_WAKE_LOCK") && it.contains("'WindowManager")
@@ -119,13 +123,19 @@ class RemoteWindowTest {
     @Covers(396)
     fun screenStaysOnUntilIdle() {
         val scenario = launch()
+        DeviceShell.waitFor("Remote in landscape") { scenario.read(::isLandscape) }
         assertFalse(scenario.read { it.model.control.idle })
         assertTrue(scenario.read(::keepsScreenOn))
         DeviceShell.waitFor("screen held on") { screenHeldOn() }
 
-        scenario.onActivity { it.model.onIdleChanged(true) }
-        assertFalse(scenario.read(::keepsScreenOn))
-        DeviceShell.waitFor("screen let go") { !screenHeldOn() }
+        DeviceShell.waitFor("screen let go") {
+            val keptOnWhenIdle = scenario.read {
+                it.model.onIdleChanged(true)
+                keepsScreenOn(it)
+            }
+            assertFalse(keptOnWhenIdle)
+            !screenHeldOn()
+        }
 
         scenario.onActivity { it.model.onIdleChanged(false) }
         assertTrue(scenario.read(::keepsScreenOn))
