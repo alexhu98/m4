@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import androidx.compose.ui.platform.ViewRootForTest
@@ -42,7 +43,7 @@ import org.junit.runner.RunWith
  * The brightness swipes on a device, writing the system's screen brightness: on the list's toolbar sideways, and on the
  * player's right strip up or down, only from 08:00 to 21:59 (the hour set by the test). "Modify system settings" is
  * granted here through app ops, so no swipe opens the page asking for it, except in the one test that takes it away
- * (P3-D06, P3-D141); the brightness, its mode and the access are put back after.
+ * (P3-D06, P3-D141); the brightness, its mode, the access and the long press's time, 10 s here, are put back after.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenBrightnessTest {
@@ -51,6 +52,7 @@ class ScreenBrightnessTest {
     private var brightness = ""
     private var mode = ""
     private var access = ""
+    private var longPressTimeout = ""
 
     @Before
     fun grantWriteSettings() {
@@ -59,8 +61,13 @@ class ScreenBrightnessTest {
         brightness = device.shell("settings get system screen_brightness").trim()
         mode = device.shell("settings get system screen_brightness_mode").trim()
         access = writeSettingsAccess()
+        longPressTimeout = device.shell("settings get secure long_press_timeout").trim()
         device.shell("settings put system screen_brightness_mode 0")
         device.shell("appops set $packageName WRITE_SETTINGS allow")
+        device.shell("settings put secure long_press_timeout $LONG_PRESS_MILLIS")
+        device.waitFor("the long press timeout", { "${ViewConfiguration.getLongPressTimeout()}" }) {
+            ViewConfiguration.getLongPressTimeout() == LONG_PRESS_MILLIS
+        }
     }
 
     @After
@@ -70,6 +77,11 @@ class ScreenBrightnessTest {
         } finally {
             if (access.isNotEmpty()) device.shell("appops set $packageName WRITE_SETTINGS $access")
             if (brightness.toIntOrNull() != null) device.shell("settings put system screen_brightness $brightness")
+            if (longPressTimeout.toIntOrNull() != null) {
+                device.shell("settings put secure long_press_timeout $longPressTimeout")
+            } else if (longPressTimeout.isNotEmpty()) {
+                device.shell("settings delete secure long_press_timeout")
+            }
             if (mode.toIntOrNull() != null) device.shell("settings put system screen_brightness_mode $mode")
         }
     }
@@ -349,6 +361,7 @@ class ScreenBrightnessTest {
 
     private companion object {
         const val TAG = "ScreenBrightnessTest"
+        const val LONG_PRESS_MILLIS = 10_000
         const val SWIPE_STEPS = 10
         const val STEP_MILLIS = 10L
         const val SETTLE_MILLIS = 1_000L
