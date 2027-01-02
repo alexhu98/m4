@@ -27,6 +27,7 @@ DEADLINE_GRACE = 10 * 60
 MIN_CALL_TIMEOUT = 60
 BOOT_TIMEOUT = 600
 KILL_TIMEOUT = 60
+CAPPED = Path(__file__).resolve().parents[2] / "scripts" / "capped"
 ANIMATION_SCALES = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 FULL_SCREEN_HINT = "immersive_mode_confirmations"
 KEPT_LINES = re.compile(r"TestRunner: (?:started|finished|failed): |Async rotation timeout|rotation changed to|"
@@ -194,10 +195,10 @@ def kept_lines(log):
 
 
 def wiped_launch(arguments, launcher, disposable):
-    if "-wipe-data" not in arguments and "-read-only" not in arguments and not disposable:
-        raise HarnessError("a first run wipes the emulator's data: outside GitHub Actions, start the emulator with -read-only, "
-                           "which keeps the AVD as it is")
-    return [launcher, *arguments[1:], *([] if "-wipe-data" in arguments else ["-wipe-data"])]
+    if "-wipe-data" not in arguments and not disposable:
+        raise HarnessError("a first run wipes the AVD's data, with -read-only too: outside GitHub Actions, start the emulator "
+                           "with -wipe-data, on an AVD whose data can go")
+    return [launcher, *([] if "-wipe-data" in arguments else ["-wipe-data"]), *arguments[1:]]
 
 
 class Emulator:
@@ -209,7 +210,6 @@ class Emulator:
         self.package = package
         self.port = found.group(1)
         self.log_path = log_path
-        self.boot_id = None
         self.process = None
 
     def running(self):
@@ -226,23 +226,43 @@ class Emulator:
     def gone(self, pid):
         if self.process is not None:
             self.process.poll()
-        return not Path(f"/proc/{pid}").exists()
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text(errors="replace")
+        except OSError:
+            return True
+        return stat.rpartition(")")[2].split()[0] == "Z"
 
-    def stop(self, pid):
-        self.device.shell("sync")
-        self.device.adb("emu", "kill")
+    def wait_gone(self, pid):
         end = time.time() + KILL_TIMEOUT
         while not self.gone(pid):
             if time.time() > end:
-                os.kill(pid, signal.SIGKILL)
-                end = time.time() + KILL_TIMEOUT
+                return False
             time.sleep(0.5)
+        return True
+
+    def stop(self, pid):
+        self.device.shell("sync")
+        try:
+            self.device.adb("emu", "kill")
+        except subprocess.TimeoutExpired:
+            pass
+        if self.wait_gone(pid):
+            return
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            return
+        if not self.wait_gone(pid):
+            raise HarnessError(f"the emulator's process {pid} was still there {KILL_TIMEOUT} s after SIGKILL")
 
     def boot_wiped(self):
         before = self.device.shell("cat /proc/sys/kernel/random/boot_id").strip()
         pid, arguments = self.running()
-        sdk = Path(self.device.adb_path).resolve().parent.parent
-        command = wiped_launch(arguments, str(sdk / "emulator" / "emulator"), os.environ.get("GITHUB_ACTIONS") == "true")
+        launcher = Path(self.device.adb_path).resolve().parent.parent / "emulator" / "emulator"
+        if not launcher.is_file():
+            raise HarnessError(f"no emulator to start again at {launcher}, looked up from {self.device.adb_path}")
+        on_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+        command = [*([] if on_actions else [str(CAPPED)]), *wiped_launch(arguments, str(launcher), on_actions)]
         self.stop(pid)
         with self.log_path.open("ab") as log:
             self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
@@ -255,7 +275,7 @@ class Emulator:
             time.sleep(2)
         self.device.shell("input keyevent 82")
         for scale in ANIMATION_SCALES:
-            self.device.shell(f"settings put global {scale} 0.0")
+            self.device.adb("shell", f"settings put global {scale} 0.0", check=True)
         check_first_run(before, self.state(), self.device.shell(f"pm path {self.package}").strip())
 
     def state(self):
@@ -523,7 +543,7 @@ class Hunt:
             self.install()
         except (HarnessError, subprocess.TimeoutExpired) as error:
             self.results["stopped"] = f"no first run for iteration {number}: {error}"
-            self.write_results()
+            self.finish()
             raise
         print(f"[flake_hunt] shard {self.args.shard} iteration {number}: wiped, booted and installed in "
               f"{time.time() - started:.0f} s", flush=True)
@@ -542,6 +562,9 @@ class Hunt:
                 break
             if self.emulator:
                 self.prepare_first_run(number)
+                if self.past_deadline():
+                    self.results["stopped"] = f"deadline reached before iteration {number}, while its first run was prepared"
+                    break
             if self.results["first_iteration_at"] is None:
                 self.results["first_iteration_at"] = time.time()
             failed, record = self.iterate(number)
@@ -550,6 +573,11 @@ class Hunt:
                   + ", ".join(f"{n.rsplit('.', 1)[-1]}={k}" for c in record["calls"] for n, k in c["results"].items()),
                   flush=True)
             self.write_results()
+        self.finish()
+        for package in (self.test_package, self.package):
+            self.device.adb("uninstall", package)
+
+    def finish(self):
         self.results["finished_at"] = time.time()
         self.write_results()
         summary = summarize([self.results], expected_shards=1)
@@ -558,8 +586,6 @@ class Hunt:
         if os.environ.get("GITHUB_STEP_SUMMARY"):
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as step_summary:
                 step_summary.write(summary)
-        for package in (self.test_package, self.package):
-            self.device.adb("uninstall", package)
 
 
 def summarize(shards, expected_shards):
@@ -589,9 +615,11 @@ def summarize(shards, expected_shards):
                      f"max {ordered[-1]:.1f} s.")
     first_runs = [i["first_run"] for i in iterations if i.get("first_run")]
     if first_runs:
-        uptimes = sorted(float(f["uptime"]) for f in first_runs)
+        uptimes = sorted(float(f["uptime"]) for f in first_runs if re.fullmatch(r"\d+(?:\.\d+)?", f["uptime"]))
+        started = f"each iteration started {uptimes[0]:.0f} to {uptimes[-1]:.0f} s after its boot" if uptimes else "no uptime read"
+        unread = f", {len(first_runs) - len(uptimes)} uptimes unread" if 0 < len(uptimes) < len(first_runs) else ""
         lines.append(f"First runs: {len({f['boot_id'] for f in first_runs})} boots with wiped data in {len(iterations)} iterations, "
-                     f"each iteration started {uptimes[0]:.0f} to {uptimes[-1]:.0f} s after its boot.")
+                     f"{started}{unread}.")
     for shard in shards:
         setup = ""
         if shard.get("job_started_at") and shard.get("first_iteration_at"):

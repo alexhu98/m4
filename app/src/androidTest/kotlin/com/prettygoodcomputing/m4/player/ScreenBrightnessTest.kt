@@ -29,6 +29,7 @@ import com.prettygoodcomputing.m4.R
 import com.prettygoodcomputing.m4.testing.Covers
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,7 +189,7 @@ class ScreenBrightnessTest {
     }
 
     private class HandedTouches(window: Window) {
-        private val handed = mutableListOf<String>()
+        private val handed = CopyOnWriteArrayList<String>()
 
         init {
             val activity = window.callback

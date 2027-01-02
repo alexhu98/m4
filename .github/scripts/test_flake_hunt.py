@@ -1,7 +1,10 @@
+import signal
+import subprocess
 import unittest
+from unittest import mock
 
-from flake_hunt import (HarnessError, LogWatch, check_first_run, kept_lines, outcomes, parse_instrumentation, parse_tests,
-                        summarize, wiped_launch)
+from flake_hunt import (Emulator, HarnessError, LogWatch, check_first_run, kept_lines, outcomes, parse_instrumentation,
+                        parse_tests, summarize, wiped_launch)
 
 A = "com.prettygoodcomputing.m4.ListLandscapeTest#theListIsLockedToLandscapeEitherSide"
 B = "com.prettygoodcomputing.m4.player.ScreenBrightnessTest#aSwipe"
@@ -112,6 +115,14 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("First runs: 2 boots with wiped data in 2 iterations, each iteration started 72 to 103 s after its boot.",
                       summarize([shard], 1))
 
+    def test_an_unread_uptime_keeps_the_summary(self):
+        shard = self.shard(1, {"pass": 3})
+        shard["iterations"] = [{"seconds": 40.0, "first_run": {"boot_id": boot, "uptime": uptime, "full_screen_hint": "null"}}
+                               for boot, uptime in (("a", "71.52"), ("b", ""), ("c", "adb"))]
+        self.assertIn("each iteration started 72 to 72 s after its boot, 2 uptimes unread.", summarize([shard], 1))
+        shard["iterations"] = shard["iterations"][1:]
+        self.assertIn("2 boots with wiped data in 2 iterations, no uptime read.", summarize([shard], 1))
+
 
 class FirstRunTest(unittest.TestCase):
     RUNNING = ["/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless", "-port", "5554", "-avd", "test", "-no-window"]
@@ -119,14 +130,27 @@ class FirstRunTest(unittest.TestCase):
 
     def test_the_emulator_starts_again_with_its_own_options_and_wiped_data(self):
         self.assertEqual(wiped_launch(self.RUNNING, "/sdk/emulator/emulator", True),
-                         ["/sdk/emulator/emulator", "-port", "5554", "-avd", "test", "-no-window", "-wipe-data"])
+                         ["/sdk/emulator/emulator", "-wipe-data", "-port", "5554", "-avd", "test", "-no-window"])
         again = ["/sdk/emulator/emulator", *self.RUNNING[1:], "-wipe-data"]
         self.assertEqual(wiped_launch(again, "/sdk/emulator/emulator", True), again)
+        self.assertEqual(wiped_launch([*self.RUNNING, "-qemu", "-m", "4096"], "/sdk/emulator/emulator", True)[-4:],
+                         ["-no-window", "-qemu", "-m", "4096"])
 
     def test_a_kept_emulators_data_is_never_wiped(self):
-        with self.assertRaises(HarnessError):
-            wiped_launch(self.RUNNING, "/sdk/emulator/emulator", False)
-        self.assertEqual(wiped_launch([*self.RUNNING, "-read-only"], "/sdk/emulator/emulator", False)[-2:], ["-read-only", "-wipe-data"])
+        for kept in (self.RUNNING, [*self.RUNNING, "-read-only"]):
+            with self.assertRaises(HarnessError):
+                wiped_launch(kept, "/sdk/emulator/emulator", False)
+        wiped = ["/sdk/emulator/emulator", *self.RUNNING[1:], "-wipe-data"]
+        self.assertEqual(wiped_launch(wiped, "/sdk/emulator/emulator", False), wiped)
+
+    def test_an_emulator_that_ignores_emu_kill_is_killed(self):
+        device = mock.Mock(serial="emulator-5554")
+        device.adb.side_effect = subprocess.TimeoutExpired("adb", 1)
+        emulator = Emulator(device, "com.prettygoodcomputing.m4", None)
+        with subprocess.Popen(["sleep", "60"]) as process, mock.patch("flake_hunt.KILL_TIMEOUT", 0.1):
+            emulator.stop(process.pid)
+            self.assertTrue(emulator.gone(process.pid))
+        self.assertEqual(process.returncode, -signal.SIGKILL)
 
     def test_a_first_run_needs_a_new_boot_and_wiped_data(self):
         for hint in ("null", ""):
