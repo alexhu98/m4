@@ -1,5 +1,6 @@
 package com.prettygoodcomputing.m4.remote
 
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,12 +17,43 @@ object DeviceShell {
     }
 
     fun markFullScreenHintSeen() {
+        if (run("settings get secure $FULL_SCREEN_HINT").trim() == "confirmed") return
         run("settings put secure $FULL_SCREEN_HINT confirmed")
         val seen = run("settings get secure $FULL_SCREEN_HINT").trim()
         check(seen == "confirmed") { "Android's full-screen hint not marked seen: $seen" }
+        waitForSystemUiToLoadSettings()
     }
 
+    private fun waitForSystemUiToLoadSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        val found = run("settings get secure $PRIVATE_NOTIFICATIONS").trim()
+        val allowed = found !in listOf("null", "", "0")
+        try {
+            run("settings put secure $PRIVATE_NOTIFICATIONS ${if (allowed) "0" else "1"}")
+            waitForSystemUiToAllowPrivateNotifications(!allowed)
+        } finally {
+            run(if (found in listOf("null", "")) "settings delete secure $PRIVATE_NOTIFICATIONS" else "settings put secure $PRIVATE_NOTIFICATIONS $found")
+        }
+        waitForSystemUiToAllowPrivateNotifications(allowed)
+    }
+
+    private fun waitForSystemUiToAllowPrivateNotifications(allowed: Boolean) {
+        waitFor("System UI to load its settings, private notifications $allowed", SYSTEM_UI_TIMEOUT_MILLIS, ::privateNotificationsInSystemUi) {
+            "{0=$allowed" in privateNotificationsInSystemUi()
+        }
+    }
+
+    private fun privateNotificationsInSystemUi(): String =
+        run("dumpsys activity service $SYSTEM_UI_SERVICE $PRIVATE_NOTIFICATIONS_DUMP").let { dump ->
+            dump.lines().firstOrNull { it.trim().startsWith(PRIVATE_NOTIFICATIONS_DUMP_LINE) }?.trim() ?: "not in the dump: ${dump.take(300)}"
+        }
+
     private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
+    private const val PRIVATE_NOTIFICATIONS = "lock_screen_allow_private_notifications"
+    private const val SYSTEM_UI_SERVICE = "com.android.systemui/.SystemUIService"
+    private const val PRIVATE_NOTIFICATIONS_DUMP = "NotificationLockscreenUserManagerImpl"
+    private const val PRIVATE_NOTIFICATIONS_DUMP_LINE = "mUsersUsersAllowingPrivateNotifications="
+    private const val SYSTEM_UI_TIMEOUT_MILLIS = 20000L
 
     fun waitFor(what: String, timeoutMillis: Long = 10000L, state: () -> String = { "" }, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + timeoutMillis

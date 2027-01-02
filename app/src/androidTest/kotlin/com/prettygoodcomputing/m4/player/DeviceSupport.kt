@@ -41,10 +41,36 @@ class DeviceSupport {
     }
 
     fun markFullScreenHintSeen() {
+        if (shell("settings get secure $FULL_SCREEN_HINT").trim() == "confirmed") return
         shell("settings put secure $FULL_SCREEN_HINT confirmed")
         val seen = shell("settings get secure $FULL_SCREEN_HINT").trim()
         assertEquals("Android's full-screen hint marked seen", "confirmed", seen)
+        waitForSystemUiToLoadSettings()
     }
+
+    private fun waitForSystemUiToLoadSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        val found = shell("settings get secure $PRIVATE_NOTIFICATIONS").trim()
+        val allowed = found !in listOf("null", "", "0")
+        try {
+            shell("settings put secure $PRIVATE_NOTIFICATIONS ${if (allowed) "0" else "1"}")
+            waitForSystemUiToAllowPrivateNotifications(!allowed)
+        } finally {
+            shell(if (found in listOf("null", "")) "settings delete secure $PRIVATE_NOTIFICATIONS" else "settings put secure $PRIVATE_NOTIFICATIONS $found")
+        }
+        waitForSystemUiToAllowPrivateNotifications(allowed)
+    }
+
+    private fun waitForSystemUiToAllowPrivateNotifications(allowed: Boolean) {
+        waitFor("System UI to load its settings, private notifications $allowed", ::privateNotificationsInSystemUi) {
+            "{0=$allowed" in privateNotificationsInSystemUi()
+        }
+    }
+
+    private fun privateNotificationsInSystemUi(): String =
+        shell("dumpsys activity service $SYSTEM_UI_SERVICE $PRIVATE_NOTIFICATIONS_DUMP").let { dump ->
+            dump.lines().firstOrNull { it.trim().startsWith(PRIVATE_NOTIFICATIONS_DUMP_LINE) }?.trim() ?: "not in the dump: ${dump.take(300)}"
+        }
 
     private var notificationRateLimit: String? = null
 
@@ -259,6 +285,10 @@ class DeviceSupport {
         const val TIMEOUT_MS = 20_000L
         private const val ROTATION_SETTLED_MS = 1_000L
         private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
+        private const val PRIVATE_NOTIFICATIONS = "lock_screen_allow_private_notifications"
+        private const val SYSTEM_UI_SERVICE = "com.android.systemui/.SystemUIService"
+        private const val PRIVATE_NOTIFICATIONS_DUMP = "NotificationLockscreenUserManagerImpl"
+        private const val PRIVATE_NOTIFICATIONS_DUMP_LINE = "mUsersUsersAllowingPrivateNotifications="
         private const val NOTIFICATION_RATE_LIMIT = "max_notification_enqueue_rate"
         private const val LIFTED_NOTIFICATION_RATE = "1000"
         private const val DEFAULT_NOTIFICATION_RATE = "5"
