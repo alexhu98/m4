@@ -65,6 +65,8 @@ jobs:
           SHARDS: ${{ inputs.shards }}
           ITERATIONS: ${{ inputs.iterations }}
           WATCH: ${{ inputs.watch }}
+          TRACE: ${{ inputs.trace }}
+          API_LEVEL: ${{ inputs.api-level }}
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"
           import json, os, re, sys
@@ -75,6 +77,8 @@ jobs:
               re.compile(os.environ["WATCH"])
           except re.error as error:
               sys.exit(f"watch isn't a regex: {error}")
+          if os.environ["TRACE"] == "true" and os.environ["API_LEVEL"] != "36":
+              sys.exit(f"trace needs API 36, got API {os.environ['API_LEVEL']}")
           print("list=" + json.dumps(list(range(1, shards + 1))))
           EOF
 

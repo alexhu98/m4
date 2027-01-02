@@ -123,7 +123,21 @@ class KeptLinesTest(unittest.TestCase):
         timeout = "01-01 19:31:52.094   684   712 I AsyncRotation: Async rotation timeout: unfinished windows {}"
         create = "01-01 19:31:59.042  9976  9976 I wm_on_create_called: [72991940,com.prettygoodcomputing.m4.MainActivity,performCreate,12]"
         other = "01-01 19:31:59.042  3848  3848 I wm_on_create_called: [1,androidx.test.core.app.EmptyActivity,performCreate,1]"
-        self.assertEqual(kept_lines("\r\n".join([timeout, other, create])), [timeout, create])
+        remote = "01-01 19:31:59.042  9976  9976 I wm_on_create_called: [72991940,com.prettygoodcomputing.m4.remote.RemoteActivity,performCreate,12]"
+        rotation = ("01-01 16:21:11.944   693  1012 I WindowManager: Display id=0 rotation changed to 1 from 0, lastOrientation=6 "
+                    "userRotationMode=0 userRotation=0 lastSensorRotation=0")
+        pip = "12-11 09:31:56.117   617   768 I wm_enter_pip: [0,68459976,com.prettygoodcomputing.m4/.MainActivity,false]"
+        started = "01-01 16:21:11.096 15314 15662 I TestRunner: started: aSwipe(com.prettygoodcomputing.m4.player.ScreenBrightnessTest)"
+        run_started = "01-01 16:21:11.095 15314 15662 I TestRunner: run started: 2 tests"
+        log = "\r\n".join([run_started, started, timeout, other, create, remote, rotation, pip])
+        self.assertEqual(kept_lines(log), [started, timeout, create, remote, rotation, pip])
+
+    def test_a_rotation_timeout_keeps_every_window_it_names(self):
+        windows = ", ".join(f"WindowToken{{{token} type={kind} android.os.BinderProxy@1c790c2}}=Operation{{a=2 pending=false}}"
+                            for token, kind in (("34616d9", 2019), ("62209f6", 2024), ("dab802c", 2024), ("db78266", 2000)))
+        timeout = f"12-11 07:37:22.391   617   677 I AsyncRotation: Async rotation timeout: unfinished windows {{{windows}}}"
+        self.assertGreater(timeout.index("type=2000"), 300)
+        self.assertEqual(kept_lines(timeout), [timeout])
 
 
 if __name__ == "__main__":

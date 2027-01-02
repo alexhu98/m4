@@ -25,7 +25,8 @@ ADB_TIMEOUT = 120
 DEADLINE_GRACE = 10 * 60
 MIN_CALL_TIMEOUT = 60
 KEPT_LINES = re.compile(r"TestRunner: (?:started|finished|failed): |Async rotation timeout|rotation changed to|"
-                        r"wm_on_create_called: .*MainActivity|wm_enter_pip|to take a touch")
+                        r"wm_on_create_called: .*\.(?:Main|Remote)Activity,|wm_enter_pip|to take a touch")
+KEPT_LINE_LENGTH = 1000
 TRACE_PATH = "/data/misc/perfetto-traces/flake-hunt.pftrace"
 TRACE_CONFIG = """
 buffers { size_kb: 65536 fill_policy: RING_BUFFER }
@@ -37,6 +38,7 @@ data_sources { config { name: "android.protolog" protolog_config {
   group_overrides { group_name: "WM_DEBUG_ANIM" log_from: PROTOLOG_LEVEL_DEBUG }
   group_overrides { group_name: "WM_SHOW_TRANSACTIONS" log_from: PROTOLOG_LEVEL_DEBUG } } } }
 """
+TRACE_SOURCES = re.findall(r'config \{ name: "([^"]+)"', TRACE_CONFIG)
 
 
 class HarnessError(Exception):
@@ -180,14 +182,14 @@ class Device:
 
 
 def kept_lines(log):
-    return [line.strip()[:300] for line in log.splitlines() if KEPT_LINES.search(line)]
+    return [line.strip()[:KEPT_LINE_LENGTH] for line in log.splitlines() if KEPT_LINES.search(line)]
 
 
 class Trace:
     def __init__(self, device):
         self.device = device
         device.shell(f"rm -f {TRACE_PATH}")
-        started = subprocess.run(device.command("shell", f"perfetto --background --txt -c - -o {TRACE_PATH}"),
+        started = subprocess.run(device.command("shell", f"perfetto --background-wait --txt -c - -o {TRACE_PATH}"),
                                  input=TRACE_CONFIG.encode(), capture_output=True, timeout=ADB_TIMEOUT)
         output = (started.stdout + started.stderr).decode(errors="replace").strip()
         self.pid = next((line.strip() for line in output.splitlines() if line.strip().isdigit()), None)
@@ -195,8 +197,10 @@ class Trace:
             raise HarnessError(f"perfetto didn't start: {output}")
 
     def stop(self):
-        self.device.shell(f"kill -TERM {self.pid}; for i in $(seq 60); do "
-                          f"[ -s {TRACE_PATH} ] && [ ! -d /proc/{self.pid} ] && break; sleep 0.5; done")
+        done = self.device.shell(f"kill -TERM {self.pid}; for i in $(seq 60); do "
+                                 f"[ -s {TRACE_PATH} ] && [ ! -d /proc/{self.pid} ] && echo written && break; sleep 0.5; done")
+        if done.strip() != "written":
+            print(f"[flake_hunt] perfetto didn't finish its trace: {done.strip()}", flush=True)
 
     def save(self, path):
         self.device.save(path, "exec-out", "cat", TRACE_PATH)
@@ -277,6 +281,11 @@ class Hunt:
         self.device.adb("install", *bypass, "-t", "--user", "0", self.app_apk, check=True, timeout=600)
         self.device.adb("install", *bypass, "-t", "-g", "--user", "0", self.test_apk, check=True, timeout=600)
         self.device.shell(f"mkdir -p {self.output_dir()}")
+        if self.args.trace:
+            registered = self.device.shell("perfetto --query --long 2>&1")
+            for source in TRACE_SOURCES:
+                if source not in registered:
+                    print(f"[flake_hunt] this device has no {source} data source, so its traces won't hold any", flush=True)
 
     def output_dir(self):
         return f"/sdcard/Android/media/{self.package}/additional_test_output"
@@ -353,11 +362,13 @@ class Hunt:
         if self.args.watch:
             watch = StallWatch(folder / "logcat.txt", self.args.watch, lambda line: self.dump_stall(folder, line))
             watch.start()
-        trace = Trace(self.device) if self.args.trace else None
+        trace = None
         calls = [self.names] if self.args.mode == "together" else [[name] for name in self.names]
         record = {"iteration": number, "started_at": time.time(), "calls": []}
         failed = False
         try:
+            if self.args.trace:
+                trace = Trace(self.device)
             for index, names in enumerate(calls, start=1):
                 if index > 1 and self.past_deadline():
                     self.results["stopped"] = f"deadline reached during iteration {number}, before {names[0]}"

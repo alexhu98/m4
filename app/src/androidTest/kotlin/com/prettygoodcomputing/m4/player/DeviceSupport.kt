@@ -151,11 +151,16 @@ class DeviceSupport {
     }
 
     fun waitForRotationToSettle() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
+        var settledSince: Long? = null
         while (true) {
             val display = shell("dumpsys window displays")
-            if (ASYNC_ROTATION !in display) return
-            if (SystemClock.elapsedRealtime() >= end) {
+            val now = SystemClock.elapsedRealtime()
+            val settled = INSETS_STATE_CONTROLLER in display && ASYNC_ROTATION !in display
+            settledSince = if (settled) settledSince ?: now else null
+            if (settledSince != null && now - settledSince >= ROTATION_SETTLED_MS) return
+            if (now >= end) {
                 throw AssertionError("timed out waiting for the last rotation to settle: ${display.substringAfter(ASYNC_ROTATION).take(500)}")
             }
             SystemClock.sleep(100)
@@ -252,6 +257,7 @@ class DeviceSupport {
 
     companion object {
         const val TIMEOUT_MS = 20_000L
+        private const val ROTATION_SETTLED_MS = 1_000L
         private const val FULL_SCREEN_HINT = "immersive_mode_confirmations"
         private const val NOTIFICATION_RATE_LIMIT = "max_notification_enqueue_rate"
         private const val LIFTED_NOTIFICATION_RATE = "1000"
