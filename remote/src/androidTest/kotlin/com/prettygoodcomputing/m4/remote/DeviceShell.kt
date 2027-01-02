@@ -17,15 +17,16 @@ object DeviceShell {
     }
 
     fun markFullScreenHintSeen() {
-        if (run("settings get secure $FULL_SCREEN_HINT").trim() == "confirmed") return
+        if (systemUiLoadedHint) return
         run("settings put secure $FULL_SCREEN_HINT confirmed")
         val seen = run("settings get secure $FULL_SCREEN_HINT").trim()
         check(seen == "confirmed") { "Android's full-screen hint not marked seen: $seen" }
         waitForSystemUiToLoadSettings()
+        systemUiLoadedHint = true
     }
 
     private fun waitForSystemUiToLoadSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || run("getprop ro.boot.qemu").trim() != "1") return
         val found = run("settings get secure $PRIVATE_NOTIFICATIONS").trim()
         val allowed = found !in listOf("null", "", "0")
         try {
@@ -38,8 +39,10 @@ object DeviceShell {
     }
 
     private fun waitForSystemUiToAllowPrivateNotifications(allowed: Boolean) {
-        waitFor("System UI to load its settings, private notifications $allowed", SYSTEM_UI_TIMEOUT_MILLIS, ::privateNotificationsInSystemUi) {
-            "{0=$allowed" in privateNotificationsInSystemUi()
+        var seen = ""
+        waitFor("System UI to load its settings, private notifications $allowed", SYSTEM_UI_TIMEOUT_MILLIS, { seen }) {
+            seen = privateNotificationsInSystemUi()
+            "{0=$allowed" in seen
         }
     }
 
@@ -54,6 +57,7 @@ object DeviceShell {
     private const val PRIVATE_NOTIFICATIONS_DUMP = "NotificationLockscreenUserManagerImpl"
     private const val PRIVATE_NOTIFICATIONS_DUMP_LINE = "mUsersUsersAllowingPrivateNotifications="
     private const val SYSTEM_UI_TIMEOUT_MILLIS = 20000L
+    private var systemUiLoadedHint = false
 
     fun waitFor(what: String, timeoutMillis: Long = 10000L, state: () -> String = { "" }, condition: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + timeoutMillis
