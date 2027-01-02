@@ -1,6 +1,8 @@
 package com.prettygoodcomputing.m4.remote
 
 import android.app.KeyguardManager
+import android.graphics.Rect
+import android.os.Build
 import android.view.WindowManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -14,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -107,9 +110,24 @@ class RemoteWindowTest {
         DeviceShell.waitFor("screen off") { !device.isScreenOn }
         device.wakeUp()
         DeviceShell.waitFor("lock screen up") { keyguard.isKeyguardLocked }
-        assertTrue(device.wait(Until.hasObject(By.pkg(context.packageName)), TIMEOUT))
+        assertRemoteShows()
         DeviceShell.waitFor("Remote resumed") { scenario!!.state == Lifecycle.State.RESUMED }
         assertTrue("still locked", keyguard.isKeyguardLocked)
+    }
+
+    private fun assertRemoteShows() {
+        if (device.wait(Until.hasObject(By.pkg(context.packageName)), TIMEOUT)) return
+        val seen = accessibilityWindows()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) instrumentation.uiAutomation.clearCache()
+        val window = DeviceShell.run("dumpsys window").lines()
+        val input = DeviceShell.run("dumpsys input").lines()
+        val details = window.filter { WINDOW_STATE.containsMatchIn(it) } + input.filter { INPUT_WINDOW.containsMatchIn(it) }
+        fail("no window of the Remote: $seen, uncached ${accessibilityWindows()}\n" + details.joinToString("\n") { it.trim().take(400) })
+    }
+
+    private fun accessibilityWindows() = instrumentation.uiAutomation.windows.map { window ->
+        val bounds = Rect().also(window::getBoundsInScreen)
+        "${window.title} ${window.root?.packageName} ${bounds.toShortString()}"
     }
 
     @Test
@@ -153,5 +171,7 @@ class RemoteWindowTest {
 
     companion object {
         const val TIMEOUT = 10000L
+        private val WINDOW_STATE = Regex("^\\s*Window #|mCurrentFocus=|mFocusedApp=|isOnScreen=|isKeyguardShowing=|mKeyguardOccluded=|screenState=")
+        private val INPUT_WINDOW = Regex("^\\s*\\d+: name=[0-9a-f]+ ")
     }
 }

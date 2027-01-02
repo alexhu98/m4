@@ -25,7 +25,8 @@ ADB_TIMEOUT = 120
 DEADLINE_GRACE = 10 * 60
 MIN_CALL_TIMEOUT = 60
 KEPT_LINES = re.compile(r"TestRunner: (?:started|finished|failed): |Async rotation timeout|rotation changed to|"
-                        r"wm_on_create_called: .*\.(?:Main|Remote)Activity,|wm_enter_pip|to take a touch")
+                        r"wm_on_create_called: .*\.(?:Main|Remote)Activity,|wm_enter_pip|to take a touch|"
+                        r"UiDevice: (?:Turning|Searching .*\[PKG=)|KeyguardTransitionRepository: \(Internal\) ")
 KEPT_LINE_LENGTH = 1000
 TRACE_PATH = "/data/misc/perfetto-traces/flake-hunt.pftrace"
 TRACE_CONFIG = """

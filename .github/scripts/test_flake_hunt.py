@@ -139,6 +139,16 @@ class KeptLinesTest(unittest.TestCase):
         self.assertGreater(timeout.index("type=2000"), 300)
         self.assertEqual(kept_lines(timeout), [timeout])
 
+    def test_a_sleep_and_wake_keeps_the_lock_screens_transitions_and_the_package_searches(self):
+        prefix = "12-12 01:26:17.065  7337  7350 "
+        off = prefix + "D UiDevice: Turning off screen."
+        gone = (prefix + "D KeyguardTransitionRepository: (Internal) Setting current transition info: TransitionInfo("
+                "ownerName=FromDozingTransitionInteractor(canDismissLockscreen()), from=DOZING, to=GONE, animated)")
+        step = prefix + "I KeyguardTransitionRepository: STARTED transition: TransitionStep(from=DOZING, to=GONE)"
+        package = prefix + "D UiDevice: Searching for node with selector: BySelector [PKG='\\Qcom.prettygoodcomputing.m4.remote\\E']."
+        text = prefix + "D UiDevice: Searching for node with selector: BySelector [TEXT='\\QM4\\E']."
+        self.assertEqual(kept_lines("\n".join([off, gone, step, package, text])), [off, gone, package])
+
 
 if __name__ == "__main__":
     unittest.main()
