@@ -150,6 +150,18 @@ class DeviceSupport {
         it.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
     }
 
+    fun waitForRotationToSettle() {
+        val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
+        while (true) {
+            val display = shell("dumpsys window displays")
+            if (ASYNC_ROTATION !in display) return
+            if (SystemClock.elapsedRealtime() >= end) {
+                throw AssertionError("timed out waiting for the last rotation to settle: ${display.substringAfter(ASYNC_ROTATION).take(500)}")
+            }
+            SystemClock.sleep(100)
+        }
+    }
+
     fun waitForTouchesToReach(window: String, x: Float, y: Float) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val end = SystemClock.elapsedRealtime() + TIMEOUT_MS
@@ -246,6 +258,7 @@ class DeviceSupport {
         private const val DEFAULT_NOTIFICATION_RATE = "5"
         private const val NOTIFICATION_RATE_DUMP = "mMaxPackageEnqueueRate="
         private const val INPUT_DISPATCHER = "Input Dispatcher State"
+        private const val ASYNC_ROTATION = "AsyncRotationController"
         private const val INSETS_STATE_CONTROLLER = "WindowInsetsStateController"
         private const val CONTROL_MAP = "Control map:"
         private const val SOURCE_PROVIDERS = "InsetsSourceProviders:"

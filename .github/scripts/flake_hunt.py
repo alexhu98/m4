@@ -24,6 +24,19 @@ STATUS_KINDS = {-1: "error", -2: "failure", -3: "ignored", -4: "assumption-failu
 ADB_TIMEOUT = 120
 DEADLINE_GRACE = 10 * 60
 MIN_CALL_TIMEOUT = 60
+KEPT_LINES = re.compile(r"TestRunner: (?:started|finished|failed): |Async rotation timeout|rotation changed to|"
+                        r"wm_on_create_called: .*MainActivity|wm_enter_pip|to take a touch")
+TRACE_PATH = "/data/misc/perfetto-traces/flake-hunt.pftrace"
+TRACE_CONFIG = """
+buffers { size_kb: 65536 fill_policy: RING_BUFFER }
+data_sources { config { name: "android.surfaceflinger.transactions"
+  surfaceflinger_transactions_config { mode: MODE_ACTIVE } } }
+data_sources { config { name: "android.protolog" protolog_config {
+  group_overrides { group_name: "WM_DEBUG_WINDOW_INSETS" log_from: PROTOLOG_LEVEL_DEBUG }
+  group_overrides { group_name: "WM_DEBUG_ORIENTATION" log_from: PROTOLOG_LEVEL_DEBUG }
+  group_overrides { group_name: "WM_DEBUG_ANIM" log_from: PROTOLOG_LEVEL_DEBUG }
+  group_overrides { group_name: "WM_SHOW_TRANSACTIONS" log_from: PROTOLOG_LEVEL_DEBUG } } } }
+"""
 
 
 class HarnessError(Exception):
@@ -164,6 +177,29 @@ class Device:
             path.write_bytes(done.stdout + (b"\n[stderr] " + done.stderr if done.stderr.strip() else b""))
         except subprocess.TimeoutExpired:
             path.write_text(f"adb {' '.join(args)} timed out after {ADB_TIMEOUT} s\n")
+
+
+def kept_lines(log):
+    return [line.strip()[:300] for line in log.splitlines() if KEPT_LINES.search(line)]
+
+
+class Trace:
+    def __init__(self, device):
+        self.device = device
+        device.shell(f"rm -f {TRACE_PATH}")
+        started = subprocess.run(device.command("shell", f"perfetto --background --txt -c - -o {TRACE_PATH}"),
+                                 input=TRACE_CONFIG.encode(), capture_output=True, timeout=ADB_TIMEOUT)
+        output = (started.stdout + started.stderr).decode(errors="replace").strip()
+        self.pid = next((line.strip() for line in output.splitlines() if line.strip().isdigit()), None)
+        if self.pid is None:
+            raise HarnessError(f"perfetto didn't start: {output}")
+
+    def stop(self):
+        self.device.shell(f"kill -TERM {self.pid}; for i in $(seq 60); do "
+                          f"[ -s {TRACE_PATH} ] && [ ! -d /proc/{self.pid} ] && break; sleep 0.5; done")
+
+    def save(self, path):
+        self.device.save(path, "exec-out", "cat", TRACE_PATH)
 
 
 class LogWatch:
@@ -317,6 +353,7 @@ class Hunt:
         if self.args.watch:
             watch = StallWatch(folder / "logcat.txt", self.args.watch, lambda line: self.dump_stall(folder, line))
             watch.start()
+        trace = Trace(self.device) if self.args.trace else None
         calls = [self.names] if self.args.mode == "together" else [[name] for name in self.names]
         record = {"iteration": number, "started_at": time.time(), "calls": []}
         failed = False
@@ -345,6 +382,8 @@ class Hunt:
                 if timed_out:
                     self.force_stop()
         finally:
+            if trace:
+                trace.stop()
             if watch:
                 watch.stop()
             time.sleep(1)
@@ -354,6 +393,7 @@ class Hunt:
             except subprocess.TimeoutExpired:
                 logcat.kill()
             logcat_file.close()
+        record["lines"] = kept_lines((folder / "logcat.txt").read_text(errors="replace"))
         stalled = watch.matched if watch else None
         if stalled is not None:
             record["stall"] = stalled.strip()[:500]
@@ -365,6 +405,8 @@ class Hunt:
         self.results["iterations"].append(record)
         if not failed and stalled is None:
             shutil.rmtree(folder)
+        elif trace:
+            trace.save(folder / "trace.pftrace")
         return failed, record
 
     def write_results(self):
@@ -480,6 +522,7 @@ def main():
     run.add_argument("--job-start", type=float, default=float(env("HUNT_JOB_START", "0")))
     run.add_argument("--deadline", type=float, default=float(env("HUNT_DEADLINE", "0")))
     run.add_argument("--watch", default=env("HUNT_WATCH", ""))
+    run.add_argument("--trace", action="store_true", default=env("HUNT_TRACE", "false") == "true")
     run.add_argument("--out", default=env("HUNT_OUT", "hunt-out"))
     run.add_argument("--serial")
     merged = commands.add_parser("merge")

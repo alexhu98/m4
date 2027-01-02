@@ -1,6 +1,6 @@
 import unittest
 
-from flake_hunt import HarnessError, LogWatch, outcomes, parse_instrumentation, parse_tests, summarize
+from flake_hunt import HarnessError, LogWatch, kept_lines, outcomes, parse_instrumentation, parse_tests, summarize
 
 A = "com.prettygoodcomputing.m4.ListLandscapeTest#theListIsLockedToLandscapeEitherSide"
 B = "com.prettygoodcomputing.m4.player.ScreenBrightnessTest#aSwipe"
@@ -116,6 +116,14 @@ class LogWatchTest(unittest.TestCase):
         watch = LogWatch("timed out waiting for playing")
         self.assertIsNone(watch.feed("E TestRunner: java.lang.AssertionError: timed out waiting for playing"))
         self.assertIsNotNone(watch.feed(" state 2\n"))
+
+
+class KeptLinesTest(unittest.TestCase):
+    def test_only_the_rotation_and_test_lines_are_kept(self):
+        timeout = "01-01 19:31:52.094   684   712 I AsyncRotation: Async rotation timeout: unfinished windows {}"
+        create = "01-01 19:31:59.042  9976  9976 I wm_on_create_called: [72991940,com.prettygoodcomputing.m4.MainActivity,performCreate,12]"
+        other = "01-01 19:31:59.042  3848  3848 I wm_on_create_called: [1,androidx.test.core.app.EmptyActivity,performCreate,1]"
+        self.assertEqual(kept_lines("\r\n".join([timeout, other, create])), [timeout, create])
 
 
 if __name__ == "__main__":

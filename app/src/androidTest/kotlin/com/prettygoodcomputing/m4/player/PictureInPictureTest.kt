@@ -45,6 +45,7 @@ class PictureInPictureTest {
     }
 
     private fun play(clips: List<String>, test: (MainActivity) -> Unit) {
+        device.waitForRotationToSettle()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var activity: MainActivity
             scenario.onActivity { activity = it }
