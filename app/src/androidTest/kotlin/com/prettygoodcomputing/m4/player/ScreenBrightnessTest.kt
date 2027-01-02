@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -164,22 +165,25 @@ class ScreenBrightnessTest {
             "translation $translationX, $translationY attached $isAttachedToWindow"
 
     // a straight swipe whose touches are timed 10 ms apart over 100 ms, so its speed doesn't depend on how fast the
-    // emulator takes them, as UiDevice.swipe's does; whether each touch was injected
-    private fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>): List<Boolean> {
+    // emulator takes them, as UiDevice.swipe's does; whether each touch was injected, and when its injection ended in ms
+    // from the swipe's start
+    private fun swipe(from: Pair<Int, Int>, to: Pair<Int, Int>): List<String> {
         val down = SystemClock.uptimeMillis()
-        val injected = mutableListOf<Boolean>()
+        val injected = mutableListOf<String>()
         fun touch(action: Int, step: Int) {
             val x = from.first + (to.first - from.first) * step / SWIPE_STEPS.toFloat()
             val y = from.second + (to.second - from.second) * step / SWIPE_STEPS.toFloat()
             val event = MotionEvent.obtain(down, down + step * STEP_MILLIS, action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            injected += device.instrumentation.uiAutomation.injectInputEvent(event, true)
+            val taken = device.instrumentation.uiAutomation.injectInputEvent(event, true)
+            injected += "$taken +${SystemClock.uptimeMillis() - down}"
             event.recycle()
             SystemClock.sleep(STEP_MILLIS)
         }
         touch(MotionEvent.ACTION_DOWN, 0)
         for (step in 1..SWIPE_STEPS) touch(MotionEvent.ACTION_MOVE, step)
         touch(MotionEvent.ACTION_UP, SWIPE_STEPS)
+        Log.i(TAG, "swipe injected $injected")
         return injected
     }
 
@@ -325,8 +329,10 @@ class ScreenBrightnessTest {
                 val location = device.onMain { IntArray(2).also(activity.window.decorView::getLocationOnScreen) }
                 val density = device.onMain { activity.resources.displayMetrics.density }
                 val x = location[0] + width - (15 * density).toInt()
-                swipe(x to location[1] + height * 7 / 10, x to location[1] + height / 10)
-                assertTrue("the access page opens", ui.wait(Until.hasObject(By.pkg(SETTINGS_PACKAGE)), PAGE_TIMEOUT_MS))
+                val handed = device.onMain { HandedTouches(activity.window) }
+                val injected = swipe(x to location[1] + height * 7 / 10, x to location[1] + height / 10)
+                val opened = ui.wait(Until.hasObject(By.pkg(SETTINGS_PACKAGE)), PAGE_TIMEOUT_MS)
+                assertTrue("the access page opens: injected $injected, handed $handed", opened)
                 device.waitFor("M4 to close") { activity.isFinishing || activity.isDestroyed }
                 assertFalse("the player closed", device.onMain { activity.playerShown })
                 device.waitFor("the service to shut") { !device.serviceRunning() }
@@ -341,6 +347,7 @@ class ScreenBrightnessTest {
     }
 
     private companion object {
+        const val TAG = "ScreenBrightnessTest"
         const val SWIPE_STEPS = 10
         const val STEP_MILLIS = 10L
         const val SETTLE_MILLIS = 1_000L

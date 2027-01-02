@@ -1,6 +1,7 @@
 import unittest
 
-from flake_hunt import HarnessError, LogWatch, kept_lines, outcomes, parse_instrumentation, parse_tests, summarize
+from flake_hunt import (HarnessError, LogWatch, check_first_run, kept_lines, outcomes, parse_instrumentation, parse_tests,
+                        summarize, wiped_launch)
 
 A = "com.prettygoodcomputing.m4.ListLandscapeTest#theListIsLockedToLandscapeEitherSide"
 B = "com.prettygoodcomputing.m4.player.ScreenBrightnessTest#aSwipe"
@@ -102,7 +103,38 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("1 shard(s) left no results.json", text)
         self.assertIn("setup 10.0 min", text)
         self.assertIn("a\\|b", text)
+        self.assertNotIn("First runs", text)
 
+    def test_first_runs_are_counted_by_their_boots(self):
+        shard = self.shard(1, {"pass": 2})
+        shard["iterations"] = [{"seconds": 40.0, "first_run": {"boot_id": boot, "uptime": uptime, "full_screen_hint": "null"}}
+                               for boot, uptime in (("a", "71.52"), ("b", "103.10"))]
+        self.assertIn("First runs: 2 boots with wiped data in 2 iterations, each iteration started 72 to 103 s after its boot.",
+                      summarize([shard], 1))
+
+
+class FirstRunTest(unittest.TestCase):
+    RUNNING = ["/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64-headless", "-port", "5554", "-avd", "test", "-no-window"]
+    BOOT, NEXT_BOOT = "8a5f0a3e-3f43-4f0e-9a3b-0a7f0c1f9f11", "1c9d2f54-77aa-4a43-8f6e-5f2b8f2f4e0d"
+
+    def test_the_emulator_starts_again_with_its_own_options_and_wiped_data(self):
+        self.assertEqual(wiped_launch(self.RUNNING, "/sdk/emulator/emulator", True),
+                         ["/sdk/emulator/emulator", "-port", "5554", "-avd", "test", "-no-window", "-wipe-data"])
+        again = ["/sdk/emulator/emulator", *self.RUNNING[1:], "-wipe-data"]
+        self.assertEqual(wiped_launch(again, "/sdk/emulator/emulator", True), again)
+
+    def test_a_kept_emulators_data_is_never_wiped(self):
+        with self.assertRaises(HarnessError):
+            wiped_launch(self.RUNNING, "/sdk/emulator/emulator", False)
+        self.assertEqual(wiped_launch([*self.RUNNING, "-read-only"], "/sdk/emulator/emulator", False)[-2:], ["-read-only", "-wipe-data"])
+
+    def test_a_first_run_needs_a_new_boot_and_wiped_data(self):
+        for hint in ("null", ""):
+            check_first_run(self.BOOT, {"boot_id": self.NEXT_BOOT, "uptime": "40.1", "full_screen_hint": hint}, "")
+        for boot, hint, installed in ((self.BOOT, "null", ""), ("", "null", ""), (self.NEXT_BOOT, "confirmed", ""),
+                                      (self.NEXT_BOOT, "null", "package:/data/app/base.apk")):
+            with self.assertRaises(HarnessError):
+                check_first_run(self.BOOT, {"boot_id": boot, "uptime": "40.1", "full_screen_hint": hint}, installed)
 
 
 class LogWatchTest(unittest.TestCase):
@@ -151,6 +183,14 @@ class KeptLinesTest(unittest.TestCase):
         text = prefix + "D UiDevice: Searching for node with selector: BySelector [TEXT='\\QM4\\E']."
         self.assertEqual(kept_lines("\n".join([off, gone, canceled, step, finished, package, text])),
                          [off, gone, canceled, finished, package])
+
+
+class SwipeLinesTest(unittest.TestCase):
+    def test_a_swipes_delays_and_the_full_screen_hints_focus_are_kept(self):
+        swipe = "01-02 02:21:17.907  7469  7498 I ScreenBrightnessTest: swipe injected [true +27, true +59]"
+        hint = "01-02 02:21:17.432   762   863 I input_focus: [Focus entering 30694ad ImmersiveModeConfirmation,reason=Window became focusable]"
+        other = "01-02 02:21:17.432   762   863 I input_focus: [Focus entering 1 com.prettygoodcomputing.m4/.MainActivity,reason=x]"
+        self.assertEqual(kept_lines("\n".join([swipe, hint, other])), [swipe, hint])
 
 
 if __name__ == "__main__":

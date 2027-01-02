@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -24,8 +25,13 @@ STATUS_KINDS = {-1: "error", -2: "failure", -3: "ignored", -4: "assumption-failu
 ADB_TIMEOUT = 120
 DEADLINE_GRACE = 10 * 60
 MIN_CALL_TIMEOUT = 60
+BOOT_TIMEOUT = 600
+KILL_TIMEOUT = 60
+ANIMATION_SCALES = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
+FULL_SCREEN_HINT = "immersive_mode_confirmations"
 KEPT_LINES = re.compile(r"TestRunner: (?:started|finished|failed): |Async rotation timeout|rotation changed to|"
                         r"wm_on_create_called: .*\.(?:Main|Remote)Activity,|wm_enter_pip|to take a touch|"
+                        r"ScreenBrightnessTest: swipe injected|input_focus: .*ImmersiveModeConfirmation|"
                         r"UiDevice: (?:Turning|Searching .*\[PKG=)|"
                         r"KeyguardTransitionRepository: (?:\(Internal\)|CANCELED|FINISHED) ")
 KEPT_LINE_LENGTH = 1000
@@ -187,6 +193,85 @@ def kept_lines(log):
     return [line.strip()[:KEPT_LINE_LENGTH] for line in log.splitlines() if KEPT_LINES.search(line)]
 
 
+def wiped_launch(arguments, launcher, disposable):
+    if "-wipe-data" not in arguments and "-read-only" not in arguments and not disposable:
+        raise HarnessError("a first run wipes the emulator's data: outside GitHub Actions, start the emulator with -read-only, "
+                           "which keeps the AVD as it is")
+    return [launcher, *arguments[1:], *([] if "-wipe-data" in arguments else ["-wipe-data"])]
+
+
+class Emulator:
+    def __init__(self, device, package, log_path):
+        found = re.fullmatch(r"emulator-(\d+)", device.serial)
+        if not found:
+            raise HarnessError(f"a first run needs an emulator, got {device.serial}")
+        self.device = device
+        self.package = package
+        self.port = found.group(1)
+        self.log_path = log_path
+        self.boot_id = None
+        self.process = None
+
+    def running(self):
+        for path in Path("/proc").glob("[0-9]*/cmdline"):
+            try:
+                arguments = path.read_bytes().decode(errors="replace").rstrip("\0").split("\0")
+            except OSError:
+                continue
+            if Path(arguments[0]).name.startswith(("emulator", "qemu-system-")) and any(
+                    pair == ("-port", self.port) for pair in zip(arguments, arguments[1:])):
+                return int(path.parent.name), arguments
+        raise HarnessError(f"no emulator process with -port {self.port}")
+
+    def gone(self, pid):
+        if self.process is not None:
+            self.process.poll()
+        return not Path(f"/proc/{pid}").exists()
+
+    def stop(self, pid):
+        self.device.shell("sync")
+        self.device.adb("emu", "kill")
+        end = time.time() + KILL_TIMEOUT
+        while not self.gone(pid):
+            if time.time() > end:
+                os.kill(pid, signal.SIGKILL)
+                end = time.time() + KILL_TIMEOUT
+            time.sleep(0.5)
+
+    def boot_wiped(self):
+        before = self.device.shell("cat /proc/sys/kernel/random/boot_id").strip()
+        pid, arguments = self.running()
+        sdk = Path(self.device.adb_path).resolve().parent.parent
+        command = wiped_launch(arguments, str(sdk / "emulator" / "emulator"), os.environ.get("GITHUB_ACTIONS") == "true")
+        self.stop(pid)
+        with self.log_path.open("ab") as log:
+            self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+        end = time.time() + BOOT_TIMEOUT
+        while self.device.shell("getprop sys.boot_completed", timeout=30).strip() != "1":
+            if self.process.poll() is not None:
+                raise HarnessError(f"the emulator exited with {self.process.returncode} while it booted")
+            if time.time() > end:
+                raise HarnessError(f"the emulator didn't boot within {BOOT_TIMEOUT} s")
+            time.sleep(2)
+        self.device.shell("input keyevent 82")
+        for scale in ANIMATION_SCALES:
+            self.device.shell(f"settings put global {scale} 0.0")
+        check_first_run(before, self.state(), self.device.shell(f"pm path {self.package}").strip())
+
+    def state(self):
+        boot_id, uptime, hint = (self.device.shell(command).strip() for command in (
+            "cat /proc/sys/kernel/random/boot_id", "cat /proc/uptime", f"settings get secure {FULL_SCREEN_HINT}"))
+        return {"boot_id": boot_id, "uptime": uptime.split(" ")[0], "full_screen_hint": hint}
+
+
+def check_first_run(boot_id_before, state, installed):
+    if not re.fullmatch(r"[0-9a-f-]{36}", state["boot_id"]) or state["boot_id"] == boot_id_before:
+        raise HarnessError(f"the emulator didn't boot again: boot id {state['boot_id']}, before {boot_id_before}")
+    if state["full_screen_hint"] not in ("", "null") or installed:
+        raise HarnessError(f"the emulator's data wasn't wiped: {FULL_SCREEN_HINT} is {state['full_screen_hint'] or 'empty'}, "
+                           f"M4 installed: {installed or 'no'}")
+
+
 class Trace:
     def __init__(self, device):
         self.device = device
@@ -263,11 +348,12 @@ class Hunt:
         if not serial:
             raise HarnessError("no device: pass --serial or set ANDROID_SERIAL")
         self.device = Device(serial)
+        self.emulator = Emulator(self.device, package, self.out / "emulator.log") if args.first_run else None
         self.results = {
             "shard": args.shard, "module": args.module, "mode": args.mode, "serial": serial,
             "tests": self.names, "iterations_asked": args.iterations,
             "counts": {name: {} for name in self.names}, "failures": [], "iterations": [],
-            "order_differs": 0, "started_at": time.time(), "job_started_at": args.job_start,
+            "first_run": args.first_run, "order_differs": 0, "started_at": time.time(), "job_started_at": args.job_start,
             "first_iteration_at": None, "stopped": None,
         }
 
@@ -365,8 +451,11 @@ class Hunt:
             watch = StallWatch(folder / "logcat.txt", self.args.watch, lambda line: self.dump_stall(folder, line))
             watch.start()
         trace = None
+        first_run = self.emulator.state() if self.emulator else None
         calls = [self.names] if self.args.mode == "together" else [[name] for name in self.names]
         record = {"iteration": number, "started_at": time.time(), "calls": []}
+        if first_run:
+            record["first_run"] = first_run
         failed = False
         try:
             if self.args.trace:
@@ -427,8 +516,21 @@ class Hunt:
         temporary.write_text(json.dumps(self.results, indent=1))
         temporary.replace(self.out / "results.json")
 
+    def prepare_first_run(self, number):
+        started = time.time()
+        try:
+            self.emulator.boot_wiped()
+            self.install()
+        except (HarnessError, subprocess.TimeoutExpired) as error:
+            self.results["stopped"] = f"no first run for iteration {number}: {error}"
+            self.write_results()
+            raise
+        print(f"[flake_hunt] shard {self.args.shard} iteration {number}: wiped, booted and installed in "
+              f"{time.time() - started:.0f} s", flush=True)
+
     def run(self):
-        self.install()
+        if not self.emulator:
+            self.install()
         failures = 0
         self.write_results()
         for number in range(1, self.args.iterations + 1):
@@ -438,6 +540,8 @@ class Hunt:
             if self.args.stop_after_failures and failures >= self.args.stop_after_failures:
                 self.results["stopped"] = f"{failures} failing iterations reached before iteration {number}"
                 break
+            if self.emulator:
+                self.prepare_first_run(number)
             if self.results["first_iteration_at"] is None:
                 self.results["first_iteration_at"] = time.time()
             failed, record = self.iterate(number)
@@ -483,6 +587,11 @@ def summarize(shards, expected_shards):
         ordered = sorted(seconds)
         lines.append(f"Iteration time: median {ordered[len(ordered) // 2]:.1f} s, min {ordered[0]:.1f} s, "
                      f"max {ordered[-1]:.1f} s.")
+    first_runs = [i["first_run"] for i in iterations if i.get("first_run")]
+    if first_runs:
+        uptimes = sorted(float(f["uptime"]) for f in first_runs)
+        lines.append(f"First runs: {len({f['boot_id'] for f in first_runs})} boots with wiped data in {len(iterations)} iterations, "
+                     f"each iteration started {uptimes[0]:.0f} to {uptimes[-1]:.0f} s after its boot.")
     for shard in shards:
         setup = ""
         if shard.get("job_started_at") and shard.get("first_iteration_at"):
@@ -536,6 +645,7 @@ def main():
     run.add_argument("--deadline", type=float, default=float(env("HUNT_DEADLINE", "0")))
     run.add_argument("--watch", default=env("HUNT_WATCH", ""))
     run.add_argument("--trace", action="store_true", default=env("HUNT_TRACE", "false") == "true")
+    run.add_argument("--first-run", action="store_true", default=env("HUNT_FIRST_RUN", "false") == "true")
     run.add_argument("--out", default=env("HUNT_OUT", "hunt-out"))
     run.add_argument("--serial")
     merged = commands.add_parser("merge")

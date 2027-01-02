@@ -47,8 +47,12 @@ on:
         description: 'Record SurfaceFlinger transactions and window manager insets logs with perfetto, kept as trace.pftrace for a failing or watched iteration (API 36)'
         type: boolean
         default: false
+      first-run:
+        description: 'Make every iteration a first run after boot and after install: before each, the emulator restarts with its data wiped and the APKs are installed (1 to 2 min more an iteration)'
+        type: boolean
+        default: false
 
-run-name: Flake hunt API ${{ inputs.api-level }} ${{ inputs.mode }} ${{ inputs.iterations }}x${{ inputs.shards }} cores ${{ inputs.cores }} ${{ inputs.tests }}
+run-name: Flake hunt API ${{ inputs.api-level }} ${{ inputs.mode }} ${{ inputs.iterations }}x${{ inputs.shards }} cores ${{ inputs.cores }}${{ inputs.first-run && ' first runs' || '' }} ${{ inputs.tests }}
 
 permissions:
   contents: read
@@ -131,6 +135,7 @@ jobs:
           HUNT_STOP_AFTER_FAILURES: ${{ inputs.stop-after-failures }}
           HUNT_WATCH: ${{ inputs.watch }}
           HUNT_TRACE: ${{ inputs.trace }}
+          HUNT_FIRST_RUN: ${{ inputs.first-run }}
           HUNT_SHARD: ${{ matrix.shard }}
           HUNT_OUT: hunt-out/shard-${{ matrix.shard }}
         with:
