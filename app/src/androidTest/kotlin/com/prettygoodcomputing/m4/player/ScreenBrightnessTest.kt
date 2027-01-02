@@ -3,6 +3,7 @@ package com.prettygoodcomputing.m4.player
 import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -43,7 +44,8 @@ import org.junit.runner.RunWith
  * The brightness swipes on a device, writing the system's screen brightness: on the list's toolbar sideways, and on the
  * player's right strip up or down, only from 08:00 to 21:59 (the hour set by the test). "Modify system settings" is
  * granted here through app ops, so no swipe opens the page asking for it, except in the one test that takes it away
- * (P3-D06, P3-D141); the brightness, its mode, the access and the long press's time, 10 s here, are put back after.
+ * (P3-D06, P3-D141); the brightness, its mode, the access and the long press's time, 10 s here from Android 10 on, are
+ * put back after.
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenBrightnessTest {
@@ -52,7 +54,7 @@ class ScreenBrightnessTest {
     private var brightness = ""
     private var mode = ""
     private var access = ""
-    private var longPressTimeout = ""
+    private var longPressTimeout: String? = null
 
     @Before
     fun grantWriteSettings() {
@@ -61,13 +63,9 @@ class ScreenBrightnessTest {
         brightness = device.shell("settings get system screen_brightness").trim()
         mode = device.shell("settings get system screen_brightness_mode").trim()
         access = writeSettingsAccess()
-        longPressTimeout = device.shell("settings get secure long_press_timeout").trim()
         device.shell("settings put system screen_brightness_mode 0")
         device.shell("appops set $packageName WRITE_SETTINGS allow")
-        device.shell("settings put secure long_press_timeout $LONG_PRESS_MILLIS")
-        device.waitFor("the long press timeout", { "${ViewConfiguration.getLongPressTimeout()}" }) {
-            ViewConfiguration.getLongPressTimeout() == LONG_PRESS_MILLIS
-        }
+        lengthenLongPress()
     }
 
     @After
@@ -77,12 +75,25 @@ class ScreenBrightnessTest {
         } finally {
             if (access.isNotEmpty()) device.shell("appops set $packageName WRITE_SETTINGS $access")
             if (brightness.toIntOrNull() != null) device.shell("settings put system screen_brightness $brightness")
-            if (longPressTimeout.toIntOrNull() != null) {
-                device.shell("settings put secure long_press_timeout $longPressTimeout")
-            } else if (longPressTimeout.isNotEmpty()) {
-                device.shell("settings delete secure long_press_timeout")
-            }
             if (mode.toIntOrNull() != null) device.shell("settings put system screen_brightness_mode $mode")
+            putBackLongPress()
+        }
+    }
+
+    private fun lengthenLongPress() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        longPressTimeout = device.shell("settings get secure $LONG_PRESS_TIMEOUT").trim()
+        device.shell("settings put secure $LONG_PRESS_TIMEOUT $LONG_PRESS_MILLIS")
+        device.waitFor("the long press timeout", { "${ViewConfiguration.getLongPressTimeout()}" }) {
+            ViewConfiguration.getLongPressTimeout() == LONG_PRESS_MILLIS
+        }
+    }
+
+    private fun putBackLongPress() {
+        val found = (longPressTimeout ?: return).toIntOrNull()?.takeUnless { it == LONG_PRESS_MILLIS }
+        device.shell(if (found == null) "settings delete secure $LONG_PRESS_TIMEOUT" else "settings put secure $LONG_PRESS_TIMEOUT $found")
+        device.waitFor("the long press timeout put back", { "${ViewConfiguration.getLongPressTimeout()}" }) {
+            ViewConfiguration.getLongPressTimeout() != LONG_PRESS_MILLIS
         }
     }
 
@@ -361,6 +372,7 @@ class ScreenBrightnessTest {
 
     private companion object {
         const val TAG = "ScreenBrightnessTest"
+        const val LONG_PRESS_TIMEOUT = "long_press_timeout"
         const val LONG_PRESS_MILLIS = 10_000
         const val SWIPE_STEPS = 10
         const val STEP_MILLIS = 10L
