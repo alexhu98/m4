@@ -144,10 +144,13 @@ class KeptLinesTest(unittest.TestCase):
         off = prefix + "D UiDevice: Turning off screen."
         gone = (prefix + "D KeyguardTransitionRepository: (Internal) Setting current transition info: TransitionInfo("
                 "ownerName=FromDozingTransitionInteractor(canDismissLockscreen()), from=DOZING, to=GONE, animated)")
+        canceled = prefix + "I KeyguardTransitionRepository: CANCELED transition: TransitionStep(from=GONE, to=OCCLUDED)"
         step = prefix + "I KeyguardTransitionRepository: STARTED transition: TransitionStep(from=DOZING, to=GONE)"
+        finished = prefix + "I KeyguardTransitionRepository: FINISHED transition: TransitionStep(from=DOZING, to=GONE)"
         package = prefix + "D UiDevice: Searching for node with selector: BySelector [PKG='\\Qcom.prettygoodcomputing.m4.remote\\E']."
         text = prefix + "D UiDevice: Searching for node with selector: BySelector [TEXT='\\QM4\\E']."
-        self.assertEqual(kept_lines("\n".join([off, gone, step, package, text])), [off, gone, package])
+        self.assertEqual(kept_lines("\n".join([off, gone, canceled, step, finished, package, text])),
+                         [off, gone, canceled, finished, package])
 
 
 if __name__ == "__main__":
