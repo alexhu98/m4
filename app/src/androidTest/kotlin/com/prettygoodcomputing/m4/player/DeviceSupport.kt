@@ -41,15 +41,16 @@ class DeviceSupport {
     }
 
     fun markFullScreenHintSeen() {
-        if (shell("settings get secure $FULL_SCREEN_HINT").trim() == "confirmed") return
+        if (systemUiLoadedHint) return
         shell("settings put secure $FULL_SCREEN_HINT confirmed")
         val seen = shell("settings get secure $FULL_SCREEN_HINT").trim()
         assertEquals("Android's full-screen hint marked seen", "confirmed", seen)
         waitForSystemUiToLoadSettings()
+        systemUiLoadedHint = true
     }
 
     private fun waitForSystemUiToLoadSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || shell("getprop ro.boot.qemu").trim() != "1") return
         val found = shell("settings get secure $PRIVATE_NOTIFICATIONS").trim()
         val allowed = found !in listOf("null", "", "0")
         try {
@@ -62,8 +63,10 @@ class DeviceSupport {
     }
 
     private fun waitForSystemUiToAllowPrivateNotifications(allowed: Boolean) {
-        waitFor("System UI to load its settings, private notifications $allowed", ::privateNotificationsInSystemUi) {
-            "{0=$allowed" in privateNotificationsInSystemUi()
+        var seen = ""
+        waitFor("System UI to load its settings, private notifications $allowed", { seen }) {
+            seen = privateNotificationsInSystemUi()
+            "{0=$allowed" in seen
         }
     }
 
@@ -289,6 +292,7 @@ class DeviceSupport {
         private const val SYSTEM_UI_SERVICE = "com.android.systemui/.SystemUIService"
         private const val PRIVATE_NOTIFICATIONS_DUMP = "NotificationLockscreenUserManagerImpl"
         private const val PRIVATE_NOTIFICATIONS_DUMP_LINE = "mUsersUsersAllowingPrivateNotifications="
+        private var systemUiLoadedHint = false
         private const val NOTIFICATION_RATE_LIMIT = "max_notification_enqueue_rate"
         private const val LIFTED_NOTIFICATION_RATE = "1000"
         private const val DEFAULT_NOTIFICATION_RATE = "5"
